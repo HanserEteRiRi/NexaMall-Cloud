@@ -30,7 +30,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * job 定时任务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping("job")

@@ -10,7 +10,7 @@ import lombok.experimental.Accessors;
 /**
  * 优惠券模板
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

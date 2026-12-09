@@ -7,7 +7,7 @@ import quick.pager.shop.handler.AbstractHandler;
 /**
  * 人工手动触发 执行器
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 public class ManualHandler extends AbstractHandler {

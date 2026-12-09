@@ -6,7 +6,7 @@ import quick.pager.shop.model.Field;
 import quick.pager.shop.service.FieldService;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class FieldServiceImpl extends ServiceImpl<FieldMapper, Field> implements FieldService {

@@ -10,7 +10,7 @@ import quick.pager.shop.user.request.Request;
 /**
  * 用户提交订单请求对象
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

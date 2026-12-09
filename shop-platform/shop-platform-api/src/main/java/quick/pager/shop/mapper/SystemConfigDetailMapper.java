@@ -7,7 +7,7 @@ import quick.pager.shop.model.SystemConfigDetail;
 /**
  * SystemConfigDetailMapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface SystemConfigDetailMapper extends BaseMapper<SystemConfigDetail> {

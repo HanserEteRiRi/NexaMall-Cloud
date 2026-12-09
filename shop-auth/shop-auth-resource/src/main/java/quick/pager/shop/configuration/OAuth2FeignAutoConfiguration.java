@@ -19,7 +19,7 @@ import org.springframework.util.CollectionUtils;
 /**
  * OAuth2Feign 自动配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Configuration
 @EnableConfigurationProperties(Oauth2ClientProperties.class)

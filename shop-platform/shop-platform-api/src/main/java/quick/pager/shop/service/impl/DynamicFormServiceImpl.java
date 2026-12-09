@@ -14,7 +14,7 @@ import quick.pager.shop.utils.BeanCopier;
  * 服务实现类
  * </p>
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @since 2019-12-14
  */
 @Service

@@ -38,7 +38,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * Banner service impl
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @Service

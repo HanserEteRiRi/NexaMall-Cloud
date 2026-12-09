@@ -14,7 +14,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 用户订单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.ORDER_CLIENT, path = ConstantsClient.ORDER, fallbackFactory = UserOrderClientFallbackFactory.class)
 public interface UserOrderClient {

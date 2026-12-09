@@ -8,7 +8,7 @@ import quick.pager.shop.user.request.Request;
 /**
  * 优惠券模板SaveRequest
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

@@ -14,7 +14,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 商户ES订单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.ELASTICSEARCH_CLIENT, path = ConstantsClient.ELASTICSEARCH)
 public interface ESSellerOrderClient {

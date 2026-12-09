@@ -12,7 +12,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * Banner 服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface BannerService extends IService<Banner> {
 

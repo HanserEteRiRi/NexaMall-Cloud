@@ -11,7 +11,7 @@ import quick.pager.shop.constants.ConstantsClient;
 /**
  * job任务测试
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.RISK)

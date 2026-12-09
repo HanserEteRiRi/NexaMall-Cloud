@@ -8,7 +8,7 @@ import quick.pager.shop.user.request.Request;
 /**
  * Banner PageRequest
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

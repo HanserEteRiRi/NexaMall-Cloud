@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 通用枚举类响应
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class EnumResponse implements Serializable {

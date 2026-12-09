@@ -12,7 +12,7 @@ import quick.pager.shop.user.response.Response;
  * Service 层请求日志拦截<br />
  * 只处理入参与响应的参数
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 @Aspect

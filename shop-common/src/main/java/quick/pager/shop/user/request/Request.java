@@ -8,7 +8,7 @@ import java.io.Serializable;
 /**
  * 请求基类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class Request implements Serializable {

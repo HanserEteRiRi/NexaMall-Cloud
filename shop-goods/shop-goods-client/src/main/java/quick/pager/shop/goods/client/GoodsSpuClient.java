@@ -15,7 +15,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 商品spu服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @FeignClient(value = ConstantsClient.GOODS_CLIENT, path = ConstantsClient.GOODS, fallbackFactory = GoodsSpuClientFallbackFactory.class)

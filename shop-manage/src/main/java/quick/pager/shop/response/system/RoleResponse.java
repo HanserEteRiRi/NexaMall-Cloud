@@ -7,7 +7,7 @@ import quick.pager.shop.user.response.BasicResponse;
 /**
  * 角色
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @EqualsAndHashCode(callSuper = true)

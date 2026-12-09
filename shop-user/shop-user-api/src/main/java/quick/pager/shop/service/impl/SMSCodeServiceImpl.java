@@ -11,7 +11,7 @@ import quick.pager.shop.service.SMSCodeService;
 /**
  * SMSCodeServiceImpl
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 @Slf4j

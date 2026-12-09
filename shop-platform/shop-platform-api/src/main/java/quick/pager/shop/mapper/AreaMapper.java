@@ -7,7 +7,7 @@ import quick.pager.shop.model.Area;
 /**
  * 地区
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface AreaMapper extends BaseMapper<Area> {

@@ -25,7 +25,7 @@ import quick.pager.shop.service.ExchangeService;
 /**
  * 满赠换购
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class ExchangeServiceImpl implements ExchangeService {

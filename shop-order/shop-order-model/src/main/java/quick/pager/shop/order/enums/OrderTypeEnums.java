@@ -5,7 +5,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * 订单类型
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum OrderTypeEnums implements IEnum<Integer> {
     SPECIAL(1, "专区订单"),

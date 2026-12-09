@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 /**
  * spring 上下文
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 public class OSSContext implements ApplicationContextAware {

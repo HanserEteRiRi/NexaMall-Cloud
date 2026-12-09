@@ -8,7 +8,7 @@ import org.springframework.messaging.SubscribableChannel;
 /**
  * 消息队列
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface PlatformMQ {
 

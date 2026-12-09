@@ -6,7 +6,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 /**
  * 获取Spring Security Principal
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class PrincipalUtils {
 

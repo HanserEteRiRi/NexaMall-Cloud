@@ -8,7 +8,7 @@ import quick.pager.shop.activity.client.DiscountCouponClient;
 /**
  * 优惠券服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 @Component

@@ -44,7 +44,7 @@ import quick.pager.shop.translator.DefaultWebResponseExceptionTranslator;
 /**
  * OAuth security 配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Configuration
 @EnableAuthorizationServer

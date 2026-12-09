@@ -19,7 +19,7 @@ import quick.pager.shop.enums.IEnum;
  * 13.当消费者取消订单后，消费者端与商家端状态BS009 <br />
  * 14.如果商家不方便发货，商家与消费者沟通，无法配送，商家取消订单 BS009 <br />
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum OrderStatusEnums implements IEnum<String> {
     BS001("BS001", "待付款"),

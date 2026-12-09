@@ -6,7 +6,7 @@ import lombok.EqualsAndHashCode;
 /**
  * 通用异常返回
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

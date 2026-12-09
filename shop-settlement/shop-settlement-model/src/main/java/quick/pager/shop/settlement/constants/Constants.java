@@ -3,7 +3,7 @@ package quick.pager.shop.settlement.constants;
 /**
  * 系统常量
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface Constants {
 

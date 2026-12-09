@@ -24,7 +24,7 @@ import quick.pager.shop.model.JobInfo;
 /**
  * 执行执行器
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 public class ExecuteHandler extends AbstractHandler {

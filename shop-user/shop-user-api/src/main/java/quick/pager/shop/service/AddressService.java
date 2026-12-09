@@ -10,7 +10,7 @@ import quick.pager.shop.model.Address;
 /**
  * 地址接口服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface AddressService extends IService<Address> {
 

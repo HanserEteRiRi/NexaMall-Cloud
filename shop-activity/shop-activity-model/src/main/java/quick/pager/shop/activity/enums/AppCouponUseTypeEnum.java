@@ -5,7 +5,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * APP 优惠券使用类型
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum AppCouponUseTypeEnum implements IEnum<String> {
 

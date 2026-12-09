@@ -14,7 +14,7 @@ import org.springframework.http.MediaType;
 /**
  * 应用通用配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Configuration
 @ConditionalOnClass(FastJsonHttpMessageConverter.class)

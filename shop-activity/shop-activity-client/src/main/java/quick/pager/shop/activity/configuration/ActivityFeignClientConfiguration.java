@@ -10,7 +10,7 @@
 //import org.springframework.security.oauth2.client.token.grant.client.ClientCredentialsResourceDetails;
 //
 ///**
-// * @author siguiyang
+// * @author XU CAIXIAO
 // */
 //@Configuration
 //public class ActivityFeignClientConfiguration {

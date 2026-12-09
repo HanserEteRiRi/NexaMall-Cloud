@@ -16,7 +16,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 代码生成器
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.MANAGE)

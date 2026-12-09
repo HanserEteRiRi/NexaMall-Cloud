@@ -5,7 +5,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * 交易方式
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum TradeTypeEnums implements IEnum<Integer> {
 

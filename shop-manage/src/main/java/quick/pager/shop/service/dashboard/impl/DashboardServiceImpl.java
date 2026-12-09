@@ -6,7 +6,7 @@ import quick.pager.shop.service.dashboard.DashboardService;
 /**
  * 首页数据服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class DashboardServiceImpl implements DashboardService {

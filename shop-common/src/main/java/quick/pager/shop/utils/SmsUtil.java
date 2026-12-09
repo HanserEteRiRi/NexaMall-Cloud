@@ -3,7 +3,7 @@ package quick.pager.shop.utils;
 /**
  * 发送短信工具类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class SmsUtil {
 

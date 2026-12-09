@@ -9,7 +9,7 @@ import quick.pager.shop.goods.dto.UploadDTO;
 import quick.pager.shop.user.request.Request;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

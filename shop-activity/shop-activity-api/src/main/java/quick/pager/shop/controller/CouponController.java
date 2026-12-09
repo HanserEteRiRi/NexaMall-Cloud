@@ -21,7 +21,7 @@ import quick.pager.shop.service.DiscountCouponService;
 /**
  * 优惠券接口
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

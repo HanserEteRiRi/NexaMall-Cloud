@@ -3,7 +3,7 @@ package quick.pager.shop.utils;
 /**
  * 经纬度计算工具
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class LatitudeLongitudeUtil {
 

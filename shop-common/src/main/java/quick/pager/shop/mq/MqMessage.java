@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 发送mq消息主体内容
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 @Builder

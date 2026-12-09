@@ -5,7 +5,7 @@ import quick.pager.shop.job.enums.JobEnums;
 /**
  * 执行job任务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface IHandler {
 

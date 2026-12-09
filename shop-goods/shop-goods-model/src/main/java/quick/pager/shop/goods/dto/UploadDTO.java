@@ -9,7 +9,7 @@ import lombok.Data;
  * uid: 1605958367686
  * url: "http://pager-static.oss-cn-shanghai.aliyuncs.com/jpg/2020-11-21/858ba9b8b33145c288477c2b0f2d790e.jpg?Expires=1921318364&OSSAccessKeyId=LTAI4G2ZKoXjqJpHZqzFG3cD&Signature=NKTnF8Y2H1wsy3QwZuOMDekDPP8%3D
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class UploadDTO implements Serializable {

@@ -9,7 +9,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 管理平台用户服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.MANAGE)

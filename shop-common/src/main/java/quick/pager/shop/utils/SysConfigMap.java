@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 系统变量存储与JVM 缓存
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class SysConfigMap {
 

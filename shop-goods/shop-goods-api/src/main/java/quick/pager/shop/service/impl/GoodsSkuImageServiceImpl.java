@@ -11,7 +11,7 @@ import quick.pager.shop.service.GoodsSkuImageService;
  * 商品主图集 服务实现类
  * </p>
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  * @since 2019-10-07
  */
 @Service

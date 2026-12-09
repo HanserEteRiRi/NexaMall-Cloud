@@ -5,7 +5,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * 支付方式
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum PayTypeEnums implements IEnum<Integer> {
 

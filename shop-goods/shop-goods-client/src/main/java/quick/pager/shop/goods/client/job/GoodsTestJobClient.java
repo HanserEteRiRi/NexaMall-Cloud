@@ -10,7 +10,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 商品服务测试定时任务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.GOODS_CLIENT, path = ConstantsClient.GOODS)
 public interface GoodsTestJobClient {

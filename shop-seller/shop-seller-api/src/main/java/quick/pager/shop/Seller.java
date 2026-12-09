@@ -6,7 +6,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 
 @SpringCloudApplication

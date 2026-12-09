@@ -12,7 +12,7 @@ import quick.pager.shop.constants.RedisKeys;
 /**
  * 项目初始化配置库入redis <br />
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class InitService {

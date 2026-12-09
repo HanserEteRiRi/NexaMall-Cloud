@@ -15,7 +15,7 @@ import quick.pager.shop.util.AuthUtils;
 /**
  * app意见反馈
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0.0
  * @since 3.0.0
  */

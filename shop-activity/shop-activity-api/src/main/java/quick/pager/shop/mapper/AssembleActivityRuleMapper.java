@@ -7,7 +7,7 @@ import quick.pager.shop.model.AssembleActivityRule;
 /**
  * 拼团活动规则
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface AssembleActivityRuleMapper extends BaseMapper<AssembleActivityRule> {

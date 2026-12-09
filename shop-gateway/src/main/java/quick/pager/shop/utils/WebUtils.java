@@ -7,7 +7,7 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 /**
  * gateway 工具类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class WebUtils {
 

@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 商品sku检索
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class GoodsSkuOtherRequest implements Serializable {

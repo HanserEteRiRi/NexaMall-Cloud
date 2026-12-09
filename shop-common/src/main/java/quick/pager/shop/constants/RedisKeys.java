@@ -3,7 +3,7 @@ package quick.pager.shop.constants;
 /**
  * 公共Redis 常量前缀
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface RedisKeys {
 

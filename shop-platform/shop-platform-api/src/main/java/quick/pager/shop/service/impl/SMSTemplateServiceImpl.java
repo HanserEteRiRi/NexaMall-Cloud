@@ -22,7 +22,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * SMSTemplateServiceImpl
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class SMSTemplateServiceImpl extends ServiceImpl<SMSTemplateMapper, SMSTemplate> implements SMSTemplateService {

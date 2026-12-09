@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * Job请求
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class JobRequest implements Serializable {

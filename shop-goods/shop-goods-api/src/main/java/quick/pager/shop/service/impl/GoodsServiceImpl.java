@@ -38,7 +38,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * GoodsServiceImpl
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class GoodsServiceImpl extends ServiceImpl<GoodsMapper, Goods> implements GoodsService {

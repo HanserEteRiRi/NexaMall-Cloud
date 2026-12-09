@@ -3,7 +3,7 @@ package quick.pager.shop.handler;
 /**
  * 业务处理上下文
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface HandlerContext {
 

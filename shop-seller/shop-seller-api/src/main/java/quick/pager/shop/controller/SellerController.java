@@ -13,7 +13,7 @@ import quick.pager.shop.param.SellerSubscribeParam;
 /**
  * 商家服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.SELLER)

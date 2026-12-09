@@ -7,7 +7,7 @@ import quick.pager.shop.model.FieldProps;
 /**
  * FieldPropsMapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface FieldPropsMapper extends BaseMapper<FieldProps> {

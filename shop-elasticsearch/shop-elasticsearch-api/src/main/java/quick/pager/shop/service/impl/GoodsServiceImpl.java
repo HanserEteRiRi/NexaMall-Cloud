@@ -23,7 +23,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 商品ES服务实现
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class GoodsServiceImpl implements GoodsService {

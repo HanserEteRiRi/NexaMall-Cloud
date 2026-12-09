@@ -9,7 +9,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 满赠换购规则服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface ExchangeActivityRuleService extends IService<ExchangeActivityRule> {
 

@@ -7,7 +7,7 @@ import quick.pager.shop.user.enums.NativeMessageStatusEnums;
 /**
  * 站内信
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = false)
 @Data

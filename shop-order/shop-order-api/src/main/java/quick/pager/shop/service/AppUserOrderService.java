@@ -9,7 +9,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * App订单服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface AppUserOrderService {
     /**

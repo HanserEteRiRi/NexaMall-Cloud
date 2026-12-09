@@ -7,7 +7,7 @@ import quick.pager.shop.model.SysUser;
 /**
  * 系统用户Mapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface SysUserMapper extends BaseMapper<SysUser> {

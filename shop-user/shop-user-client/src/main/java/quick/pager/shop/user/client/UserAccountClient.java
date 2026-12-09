@@ -12,7 +12,7 @@ import quick.pager.shop.user.response.UserAccountResponse;
 /**
  * 用户账户信息
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.USER_CLIENT, path = ConstantsClient.USER, fallbackFactory = UserAccountFallbackFactory.class)
 public interface UserAccountClient {

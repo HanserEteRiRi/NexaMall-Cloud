@@ -8,7 +8,7 @@ import quick.pager.shop.goods.dto.GoodsSkuDTO;
 /**
  * spu分类商品
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class AppGoodsSkuResponse implements Serializable {

@@ -19,7 +19,7 @@ import quick.pager.shop.util.AuthUtils;
 /**
  * App 用户订单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.ORDER)

@@ -204,7 +204,7 @@ CREATE TABLE `t_generator_config` (
 --  Records of `t_generator_config`
 -- ----------------------------
 BEGIN;
-INSERT INTO `t_generator_config` VALUES ('1', '/Users/siguiyang/IdeaProjects/vue-shop-admin/temp', b'0', 'quick.pager.shop', 'siguiyang', 'shop-activity2');
+INSERT INTO `t_generator_config` VALUES ('1', '/Users/siguiyang/IdeaProjects/vue-shop-admin/temp', b'0', 'quick.pager.shop', 'XU CAIXIAO', 'shop-activity2');
 COMMIT;
 
 -- ----------------------------

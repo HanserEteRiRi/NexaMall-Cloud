@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * Job任务组
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class JobGroupSaveRequest implements Serializable {

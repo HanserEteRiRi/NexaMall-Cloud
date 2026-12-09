@@ -5,7 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import quick.pager.shop.model.BlackList;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface BlacklistMapper extends BaseMapper<BlackList> {

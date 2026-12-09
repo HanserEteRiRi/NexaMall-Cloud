@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 图片对象
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class ImageModel implements Serializable {

@@ -14,7 +14,7 @@ import org.apache.ibatis.type.MappedTypes;
 /**
  * 自定义LocalDate类型转换器
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @MappedJdbcTypes(JdbcType.DATE)
 @MappedTypes(LocalDate.class)

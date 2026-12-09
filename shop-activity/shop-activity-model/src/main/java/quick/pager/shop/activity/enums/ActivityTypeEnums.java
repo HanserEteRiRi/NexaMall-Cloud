@@ -5,7 +5,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * 活动类型
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum ActivityTypeEnums implements IEnum<Integer> {
 

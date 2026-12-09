@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * 不需要权限访问配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @ConfigurationProperties(OAuth2Properties.PREFIX)
 public class OAuth2Properties {

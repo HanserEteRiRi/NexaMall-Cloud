@@ -8,7 +8,7 @@ import quick.pager.shop.model.SellerOrder;
 /**
  * 商户订单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface SellerOrderMapper extends BaseMapper<SellerOrder> {

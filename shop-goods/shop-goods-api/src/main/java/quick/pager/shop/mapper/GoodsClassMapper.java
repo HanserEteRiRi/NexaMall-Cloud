@@ -9,7 +9,7 @@ import quick.pager.shop.model.GoodsClass;
  * 商品分类 Mapper 接口
  * </p>
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  * @since 2019-10-07
  */
 @Mapper

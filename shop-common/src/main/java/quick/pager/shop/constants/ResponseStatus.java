@@ -4,7 +4,7 @@ package quick.pager.shop.constants;
  * 响应码<br />
  * <p>
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface ResponseStatus {
 

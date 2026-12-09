@@ -8,7 +8,7 @@ import quick.pager.shop.model.Model;
 /**
  * 表属性
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

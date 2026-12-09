@@ -5,7 +5,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * 商品状态
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum GoodsPublishStatusEnum implements IEnum<Integer> {
 

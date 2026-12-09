@@ -14,7 +14,7 @@ import org.apache.ibatis.type.MappedTypes;
 /**
  * 自定义LocalDateTime类型转换器
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @MappedJdbcTypes(JdbcType.TIMESTAMP)
 @MappedTypes(LocalDateTime.class)

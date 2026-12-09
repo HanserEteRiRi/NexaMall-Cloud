@@ -3,7 +3,7 @@ package quick.pager.shop.goods.constants;
 /**
  * 商品中心redis key 配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface GoodsRedisKeys {
 

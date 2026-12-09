@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 清结算支付成功后回调请求参数
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class SettlementSubmitRequest implements Serializable {

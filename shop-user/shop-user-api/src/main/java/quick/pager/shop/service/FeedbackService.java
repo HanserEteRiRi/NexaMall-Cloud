@@ -7,7 +7,7 @@ import quick.pager.shop.user.request.FeedbackRequest;
 /**
  * 意见反馈
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface FeedbackService extends IService<Feedback> {
 

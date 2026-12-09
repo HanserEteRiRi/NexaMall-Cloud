@@ -10,7 +10,7 @@ import java.io.Serializable;
  * 数据响应类
  *
  * @param <T>
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class Response<T> implements Serializable {

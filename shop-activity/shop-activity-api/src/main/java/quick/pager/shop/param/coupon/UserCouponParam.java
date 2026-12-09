@@ -7,7 +7,7 @@ import quick.pager.shop.param.PageParam;
 /**
  * 用户优惠券
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

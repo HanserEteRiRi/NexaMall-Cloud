@@ -21,7 +21,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * 权限
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @Service

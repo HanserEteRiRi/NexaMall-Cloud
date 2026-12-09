@@ -8,7 +8,7 @@ import quick.pager.shop.activity.client.AssembleClient;
 /**
  * 拼团活动
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 @Component

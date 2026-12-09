@@ -21,7 +21,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 清结算生成订单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.SETTLEMENT)

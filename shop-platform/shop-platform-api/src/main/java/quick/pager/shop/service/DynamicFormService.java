@@ -9,7 +9,7 @@ import quick.pager.shop.platform.request.DynamicFormSaveRequest;
  * 服务类
  * </p>
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @since 2019-12-14
  */
 public interface DynamicFormService {

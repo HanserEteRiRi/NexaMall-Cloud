@@ -14,7 +14,7 @@ import quick.pager.shop.service.UserServiceImpl;
 /**
  * 安全配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EnableWebSecurity
 @Order(6)

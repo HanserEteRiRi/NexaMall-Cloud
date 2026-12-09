@@ -3,7 +3,7 @@ package quick.pager.shop.elasticsearch.field;
 /**
  * 商品字段
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface GoodsField {
 

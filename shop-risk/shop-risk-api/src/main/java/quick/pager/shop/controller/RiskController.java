@@ -8,7 +8,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 风控管理
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController(value = Constants.Module.RISK)
 public class RiskController {

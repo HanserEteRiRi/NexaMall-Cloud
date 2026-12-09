@@ -27,7 +27,7 @@ import quick.pager.shop.utils.BeanCopier;
 import quick.pager.shop.utils.DateUtils;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class FormServiceImpl extends ServiceImpl<FormMapper, Form> implements FormService {

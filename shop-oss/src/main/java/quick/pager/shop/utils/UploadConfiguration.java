@@ -17,7 +17,7 @@ import quick.pager.shop.constants.SysConfigKeys;
 /**
  * 七牛存储配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 class UploadConfiguration {
 

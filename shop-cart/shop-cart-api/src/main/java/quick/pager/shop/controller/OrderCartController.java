@@ -17,7 +17,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 订单购物车
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.CART)

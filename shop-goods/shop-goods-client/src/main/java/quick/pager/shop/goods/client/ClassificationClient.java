@@ -15,7 +15,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 商品 -> 分类服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.GOODS_CLIENT, path = ConstantsClient.GOODS, fallbackFactory = ClassificationClientFallbackFactory.class)
 public interface ClassificationClient {

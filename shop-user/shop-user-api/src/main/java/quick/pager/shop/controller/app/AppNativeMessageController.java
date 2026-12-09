@@ -18,7 +18,7 @@ import quick.pager.shop.util.AuthUtils;
 /**
  * 站内消息
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.USER)

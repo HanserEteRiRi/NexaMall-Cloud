@@ -5,7 +5,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * 查询订单枚举
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum OrderEnums implements IEnum<Integer> {
 

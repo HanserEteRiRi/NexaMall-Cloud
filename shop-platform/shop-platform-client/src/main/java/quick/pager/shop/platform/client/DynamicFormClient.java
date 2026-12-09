@@ -15,7 +15,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * feignClient 对外服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @FeignClient(value = ConstantsClient.PLATFORM_CLIENT, path = ConstantsClient.PLATFORM, fallbackFactory = DynamicFormClientFallback.class)

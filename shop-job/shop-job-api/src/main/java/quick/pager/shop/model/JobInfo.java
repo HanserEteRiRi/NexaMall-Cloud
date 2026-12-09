@@ -11,7 +11,7 @@ import lombok.ToString;
 /**
  * 定时任务信息
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 @ToString

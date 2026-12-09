@@ -7,7 +7,7 @@ import quick.pager.shop.mq.ActivityMQ;
 /**
  * 站内行发送监听器
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 public class SendStationMessageListener {

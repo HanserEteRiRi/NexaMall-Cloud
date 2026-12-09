@@ -7,7 +7,7 @@ import quick.pager.shop.model.Form;
 /**
  * FormMapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface FormMapper extends BaseMapper<Form> {

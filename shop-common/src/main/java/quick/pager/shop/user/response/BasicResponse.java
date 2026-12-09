@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 基础响应对象
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class BasicResponse implements Serializable {

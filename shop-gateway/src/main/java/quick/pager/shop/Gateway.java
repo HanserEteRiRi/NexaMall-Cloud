@@ -6,7 +6,7 @@ import org.springframework.cloud.client.SpringCloudApplication;
 /**
  * 启动类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @SpringCloudApplication
 public class Gateway {

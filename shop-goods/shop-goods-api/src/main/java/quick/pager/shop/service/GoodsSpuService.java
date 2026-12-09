@@ -13,7 +13,7 @@ import quick.pager.shop.user.response.Response;
  * 商品spu 服务类
  * </p>
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  * @since 2019-10-07
  */
 public interface GoodsSpuService {

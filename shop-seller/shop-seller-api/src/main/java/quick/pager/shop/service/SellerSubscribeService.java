@@ -3,7 +3,7 @@ package quick.pager.shop.service;
 /**
  * 商户开户服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface SellerSubscribeService {
 }

@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 购物车列表
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class GoodsCartResponse implements Serializable {

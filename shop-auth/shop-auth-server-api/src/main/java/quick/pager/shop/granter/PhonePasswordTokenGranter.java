@@ -20,7 +20,7 @@ import org.springframework.security.oauth2.provider.token.AuthorizationServerTok
 /**
  * 手机号密码授权
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class PhonePasswordTokenGranter extends AbstractTokenGranter {
 

@@ -13,7 +13,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 交易流水
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.ORDER)

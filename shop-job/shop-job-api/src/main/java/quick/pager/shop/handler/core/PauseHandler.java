@@ -15,7 +15,7 @@ import quick.pager.shop.trigger.JobTrigger;
 /**
  * 从定时任务池中暂停
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 public class PauseHandler extends AbstractHandler {

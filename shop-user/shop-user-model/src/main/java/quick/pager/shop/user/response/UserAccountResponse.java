@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 用户账户
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class UserAccountResponse implements Serializable {

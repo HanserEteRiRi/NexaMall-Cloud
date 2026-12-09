@@ -18,7 +18,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * SystemConfigDetailServiceImpl
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class SystemConfigDetailServiceImpl extends ServiceImpl<SystemConfigDetailMapper, SystemConfigDetail> implements SystemConfigDetailService {

@@ -21,7 +21,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 短信模板
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.PLATFORM)

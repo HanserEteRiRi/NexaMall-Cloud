@@ -21,7 +21,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * 满赠换购活动规则
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class ExchangeActivityRuleServiceImpl extends ServiceImpl<ExchangeActivityRuleMapper, ExchangeActivityRule> implements ExchangeActivityRuleService {

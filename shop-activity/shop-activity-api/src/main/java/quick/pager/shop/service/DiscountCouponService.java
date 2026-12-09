@@ -9,7 +9,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 优惠券服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 public interface DiscountCouponService {

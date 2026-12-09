@@ -7,7 +7,7 @@ import quick.pager.shop.model.Role;
 /**
  * 角色Mapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface RoleMapper extends BaseMapper<Role> {

@@ -11,7 +11,7 @@ import quick.pager.shop.risk.request.WhiteBlacklistSaveRequest;
 /**
  * 风控服务熔断
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 public class RiskClientFallbackFactory implements FallbackFactory<RiskClient> {

@@ -7,7 +7,7 @@ import quick.pager.shop.constants.Constants;
 /**
  * 商家管理
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.MANAGE)

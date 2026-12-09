@@ -16,7 +16,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 暴露服务系统配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @FeignClient(value = ConstantsClient.PLATFORM_CLIENT, path = ConstantsClient.PLATFORM, fallbackFactory = SystemConfigClientFallback.class)

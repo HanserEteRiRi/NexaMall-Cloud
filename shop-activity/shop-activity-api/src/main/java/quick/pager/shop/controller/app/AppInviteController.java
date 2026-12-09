@@ -11,7 +11,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 好友邀请
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.ACTIVITY)

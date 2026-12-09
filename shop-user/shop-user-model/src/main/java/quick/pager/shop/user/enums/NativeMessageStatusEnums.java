@@ -6,7 +6,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * 站内信状态枚举
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Getter
 public enum NativeMessageStatusEnums implements IEnum<Integer> {

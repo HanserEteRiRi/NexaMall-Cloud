@@ -13,7 +13,7 @@ import quick.pager.shop.service.AppGoodsSkuService;
 import quick.pager.shop.user.response.Response;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class AppGoodsSkuServiceImpl implements AppGoodsSkuService {

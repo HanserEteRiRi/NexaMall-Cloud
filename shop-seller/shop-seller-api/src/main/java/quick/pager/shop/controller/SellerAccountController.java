@@ -3,7 +3,7 @@ package quick.pager.shop.controller;
 /**
  * 商家财务账本
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class SellerAccountController {
 }

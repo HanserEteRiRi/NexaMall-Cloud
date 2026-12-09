@@ -16,7 +16,7 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 /**
  * redis 配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Configuration
 @ConditionalOnClass({RedisTemplate.class, RedisConnectionFactory.class})

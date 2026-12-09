@@ -12,7 +12,7 @@ import quick.pager.shop.response.SellerInfoResponse;
 /**
  * 商家服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.SELLER_CLIENT, path = ConstantsClient.SELLER, fallbackFactory = SellerFallbackFactory.class)
 public interface SellerClient {

@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 /**
  * 商品
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 @NoArgsConstructor

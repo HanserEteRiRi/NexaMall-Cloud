@@ -9,7 +9,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 订单清结算
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface SettlementOrderService {
 

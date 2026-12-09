@@ -22,7 +22,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * 系统配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, SystemConfig> implements SystemConfigService {

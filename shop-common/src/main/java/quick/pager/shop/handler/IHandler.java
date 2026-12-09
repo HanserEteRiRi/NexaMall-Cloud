@@ -5,7 +5,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 策略模式顶级接口
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface IHandler<T> {
 

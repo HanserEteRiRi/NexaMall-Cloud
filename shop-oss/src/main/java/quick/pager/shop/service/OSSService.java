@@ -7,7 +7,7 @@ import quick.pager.shop.enmus.OSSTypeEnum;
 /**
  * 上传服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface OSSService {
 

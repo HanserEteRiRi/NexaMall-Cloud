@@ -15,7 +15,7 @@ import quick.pager.shop.trigger.JobTrigger;
 /**
  * 任务更新
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 public class UpdateJobHandler extends AbstractHandler {

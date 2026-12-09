@@ -6,7 +6,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 订单交易流水
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface OrderTradeService {
 

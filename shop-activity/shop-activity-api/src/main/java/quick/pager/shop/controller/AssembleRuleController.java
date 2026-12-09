@@ -19,7 +19,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 拼团规则
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 用户请求
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @Data

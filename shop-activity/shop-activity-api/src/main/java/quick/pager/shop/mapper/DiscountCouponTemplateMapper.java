@@ -7,7 +7,7 @@ import quick.pager.shop.model.DiscountCouponTemplate;
 /**
  * 优惠券模板
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface DiscountCouponTemplateMapper extends BaseMapper<DiscountCouponTemplate> {

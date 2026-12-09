@@ -3,7 +3,7 @@ package quick.pager.shop.goods.enums;
 /**
  * 商品类型
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum GoodsTypeEnum {
 

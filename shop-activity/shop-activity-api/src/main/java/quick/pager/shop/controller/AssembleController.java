@@ -14,7 +14,7 @@ import quick.pager.shop.service.AssembleService;
 /**
  * 拼团
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

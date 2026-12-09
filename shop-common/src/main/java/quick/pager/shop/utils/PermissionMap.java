@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 权限缓存
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class PermissionMap {
 

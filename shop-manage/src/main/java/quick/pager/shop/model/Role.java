@@ -9,7 +9,7 @@ import quick.pager.shop.model.Model;
 /**
  * 系统角色
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

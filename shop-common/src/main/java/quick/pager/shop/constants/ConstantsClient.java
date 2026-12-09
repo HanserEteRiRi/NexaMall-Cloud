@@ -3,7 +3,7 @@ package quick.pager.shop.constants;
 /**
  * feign client 对外开放服务常量
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface ConstantsClient {
     /**

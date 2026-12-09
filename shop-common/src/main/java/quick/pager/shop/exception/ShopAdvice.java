@@ -11,7 +11,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 统一异常处理
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestControllerAdvice
 @Slf4j

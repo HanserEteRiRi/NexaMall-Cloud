@@ -15,7 +15,7 @@ import quick.pager.shop.model.DTO;
 /**
  * job 执行协助器
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public final class JobHelper {
 

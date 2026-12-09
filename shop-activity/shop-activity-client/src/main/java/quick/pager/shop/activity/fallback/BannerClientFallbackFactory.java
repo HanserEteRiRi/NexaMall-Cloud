@@ -15,7 +15,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * banner模块熔断工厂
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 @Component

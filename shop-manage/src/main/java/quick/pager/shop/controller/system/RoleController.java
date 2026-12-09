@@ -22,7 +22,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 角色管理
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

@@ -3,7 +3,7 @@ package quick.pager.shop.constants;
 /**
  * 长整数型常量集
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface LConsts {
 

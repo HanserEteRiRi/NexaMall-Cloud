@@ -8,7 +8,7 @@ import lombok.Data;
 /**
  * 清结算
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class SettlementCheckRequest implements Serializable {

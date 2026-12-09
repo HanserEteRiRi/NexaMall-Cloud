@@ -24,7 +24,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 商品spu
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.GOODS)

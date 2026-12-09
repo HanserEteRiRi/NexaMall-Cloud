@@ -7,7 +7,7 @@ import quick.pager.shop.user.request.PageRequest;
 /**
  * Job 分页请求
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

@@ -11,7 +11,7 @@ import quick.pager.shop.user.response.BasicResponse;
 /**
  * 商品主表信息
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

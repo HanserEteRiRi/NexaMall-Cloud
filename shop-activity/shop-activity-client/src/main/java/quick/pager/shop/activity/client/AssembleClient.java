@@ -21,7 +21,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 拼团活动Client
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 1.0
  */
 @FeignClient(value = ConstantsClient.ACTIVITY_CLIENT, path = ConstantsClient.ACTIVITY, fallbackFactory = FightGroupClientFallbackFactory.class)

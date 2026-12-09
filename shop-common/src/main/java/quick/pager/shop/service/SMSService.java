@@ -3,7 +3,7 @@ package quick.pager.shop.service;
 /**
  * 发送短信服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class SMSService {
 

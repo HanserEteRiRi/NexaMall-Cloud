@@ -8,7 +8,7 @@ import quick.pager.shop.job.enums.JobEnums;
 /**
  * 数据流转对象
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 @Builder

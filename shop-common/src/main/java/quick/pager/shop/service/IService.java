@@ -15,7 +15,7 @@ import quick.pager.shop.user.response.Response;
  * 所有服务service 都应实现此接口
  *
  * @param <T>
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 public interface IService<T> {

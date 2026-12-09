@@ -5,7 +5,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * OOS 云类型枚举
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum OSSTypeEnum implements IEnum<String> {
 

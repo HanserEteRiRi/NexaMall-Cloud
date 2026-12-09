@@ -21,7 +21,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 权限
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.MANAGE)

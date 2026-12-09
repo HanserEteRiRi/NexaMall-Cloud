@@ -9,7 +9,7 @@ import quick.pager.shop.model.GoodsSku;
  * 商品sku Mapper 接口
  * </p>
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  * @since 2019-10-07
  */
 @Mapper

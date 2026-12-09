@@ -15,7 +15,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 授权client
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = "shop-manage", path = "/admin", fallbackFactory = AuthClient.AuthClientFactory.class)
 public interface AuthClient {
@@ -41,7 +41,7 @@ public interface AuthClient {
     /**
      * 熔断工厂
      *
-     * @author siguiyang
+     * @author XU CAIXIAO
      */
     @Component
     class AuthClientFactory implements FallbackFactory<AuthClient> {

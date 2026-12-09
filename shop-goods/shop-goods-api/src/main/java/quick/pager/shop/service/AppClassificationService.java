@@ -8,7 +8,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * APP 商品分类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface AppClassificationService {
 

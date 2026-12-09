@@ -17,7 +17,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 用户验证码方面的接口
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.USER)

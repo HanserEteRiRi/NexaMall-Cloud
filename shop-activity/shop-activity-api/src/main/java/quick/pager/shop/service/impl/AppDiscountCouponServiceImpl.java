@@ -20,7 +20,7 @@ import quick.pager.shop.user.response.Response;
 import quick.pager.shop.utils.DateUtils;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class AppDiscountCouponServiceImpl implements AppDiscountCouponService {

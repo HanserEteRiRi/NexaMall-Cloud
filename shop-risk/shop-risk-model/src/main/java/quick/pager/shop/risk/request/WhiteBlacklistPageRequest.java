@@ -9,7 +9,7 @@ import quick.pager.shop.user.request.PageRequest;
 /**
  * 白/黑名单pageRequest
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

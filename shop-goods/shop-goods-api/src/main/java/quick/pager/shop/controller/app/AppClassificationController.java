@@ -16,7 +16,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 商品分类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

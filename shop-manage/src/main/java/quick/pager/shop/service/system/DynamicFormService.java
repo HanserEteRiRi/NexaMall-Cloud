@@ -8,7 +8,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 自定义表单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface DynamicFormService {
 

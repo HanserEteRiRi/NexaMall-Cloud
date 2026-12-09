@@ -14,7 +14,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 订单商品购物车
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.CART_CLIENT, path = ConstantsClient.CART, fallbackFactory = CartFallbackFactory.class)
 public interface OrderCartClient {

@@ -26,7 +26,7 @@ import quick.pager.shop.utils.BeanCopier;
 /**
  * 系统配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

@@ -23,7 +23,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 主活动
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.ACTIVITY)

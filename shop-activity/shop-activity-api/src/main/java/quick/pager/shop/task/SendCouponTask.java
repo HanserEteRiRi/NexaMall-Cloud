@@ -14,7 +14,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * 发送优惠券线程
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 public class SendCouponTask extends RecursiveTask<List<String>> {

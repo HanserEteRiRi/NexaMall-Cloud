@@ -32,7 +32,7 @@ import quick.pager.shop.user.response.Response;
  * specification in terms of error response format and HTTP status code.
  *
  * @author Dave Syer
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 public class DefaultWebResponseExceptionTranslator implements WebResponseExceptionTranslator<OAuth2Exception> {

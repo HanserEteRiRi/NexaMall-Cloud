@@ -6,7 +6,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 /**
  * 获取当前登录用户信息
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  */
 public class AuthUtils {
 

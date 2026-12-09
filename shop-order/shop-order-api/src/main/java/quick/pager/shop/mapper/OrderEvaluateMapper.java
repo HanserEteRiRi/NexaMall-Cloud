@@ -7,7 +7,7 @@ import quick.pager.shop.model.OrderEvaluate;
 /**
  * 订单评价
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface OrderEvaluateMapper extends BaseMapper<OrderEvaluate> {

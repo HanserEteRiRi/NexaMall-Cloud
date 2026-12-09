@@ -8,7 +8,7 @@ import quick.pager.shop.service.SystemConfigService;
 /**
  * 初始化系统配置参数加入到redis缓存中
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @Component

@@ -9,7 +9,7 @@ import lombok.EqualsAndHashCode;
  * <p>购买商品生成的购物车</p>
  * <p>这里的购物车是用户已经下单，与订单绑定关联关系</p>
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

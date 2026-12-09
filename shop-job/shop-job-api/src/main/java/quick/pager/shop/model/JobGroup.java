@@ -9,7 +9,7 @@ import lombok.Data;
 /**
  * Job Group 组
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @TableName("QUARTZ_JOB_GROUP")
 @Data

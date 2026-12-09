@@ -10,7 +10,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * APP 商户订单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.ORDER)

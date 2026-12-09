@@ -8,7 +8,7 @@ import quick.pager.shop.user.response.BasicResponse;
 /**
  * 满赠换购规则
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @EqualsAndHashCode(callSuper = true)

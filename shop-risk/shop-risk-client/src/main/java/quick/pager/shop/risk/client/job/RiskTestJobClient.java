@@ -10,7 +10,7 @@ import quick.pager.shop.constants.ConstantsClient;
 /**
  * 测试定时任务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.RISK_CLIENT, path = ConstantsClient.RISK)
 public interface RiskTestJobClient {

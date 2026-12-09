@@ -13,7 +13,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * Job Service 服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface JobService {
 

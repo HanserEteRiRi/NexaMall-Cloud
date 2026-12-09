@@ -3,7 +3,7 @@ package quick.pager.shop.enums;
 /**
  * 通用排序枚举
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0.0
  */
 public enum SortEnums implements IEnum<String> {

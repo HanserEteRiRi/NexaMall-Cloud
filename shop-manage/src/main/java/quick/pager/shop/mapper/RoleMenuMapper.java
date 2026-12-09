@@ -7,7 +7,7 @@ import quick.pager.shop.model.RoleMenu;
 /**
  * RoleMenuMapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface RoleMenuMapper extends BaseMapper<RoleMenu> {

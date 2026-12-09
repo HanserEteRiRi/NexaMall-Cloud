@@ -12,7 +12,7 @@ import quick.pager.shop.service.dashboard.DashboardService;
 /**
  * 首页统计数据
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.MANAGE)

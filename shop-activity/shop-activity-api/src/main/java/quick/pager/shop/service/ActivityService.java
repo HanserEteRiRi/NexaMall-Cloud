@@ -11,7 +11,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 主活动
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface ActivityService extends IService<Activity> {
 

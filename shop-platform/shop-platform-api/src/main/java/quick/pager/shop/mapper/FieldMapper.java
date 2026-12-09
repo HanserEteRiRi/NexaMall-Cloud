@@ -5,7 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import quick.pager.shop.model.Field;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface FieldMapper extends BaseMapper<Field> {

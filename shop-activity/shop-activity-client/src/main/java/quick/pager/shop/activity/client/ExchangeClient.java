@@ -22,7 +22,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 活动模块Client
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 1.0
  */
 @FeignClient(value = ConstantsClient.ACTIVITY_CLIENT, path = ConstantsClient.ACTIVITY, fallbackFactory = ExchangeClientFallbackFactory.class)

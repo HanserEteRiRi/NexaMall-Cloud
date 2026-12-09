@@ -17,7 +17,7 @@ import quick.pager.shop.service.UserServiceImpl;
 /**
  * 短信码授权登陆
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class SmsTokenGranter extends AbstractTokenGranter {
 

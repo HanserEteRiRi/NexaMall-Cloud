@@ -4,7 +4,7 @@ package quick.pager.shop.enums;
  * 顶级枚举接口
  *
  * @param <T> 泛型类型
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0.0
  * @date 2020年06月21日
  */

@@ -7,7 +7,7 @@ import quick.pager.shop.model.Banner;
 /**
  * banner
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface BannerMapper extends BaseMapper<Banner> {

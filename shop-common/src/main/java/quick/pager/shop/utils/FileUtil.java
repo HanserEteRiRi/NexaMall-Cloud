@@ -8,7 +8,7 @@ import java.net.URL;
 /**
  * 文件工具类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class FileUtil {
 

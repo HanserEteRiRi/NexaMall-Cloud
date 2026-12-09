@@ -11,7 +11,7 @@ import quick.pager.shop.activity.response.exchange.ExchangeActivityRuleResponse;
 /**
  * 满赠换购规则Mapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface ExchangeActivityRuleMapper extends BaseMapper<ExchangeActivityRule> {

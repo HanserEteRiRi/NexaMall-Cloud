@@ -5,7 +5,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 发送短信
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface SMSService {
 

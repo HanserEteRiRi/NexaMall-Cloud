@@ -10,7 +10,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 黑名单服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface BlacklistService extends IService<BlackList> {
 

@@ -9,7 +9,7 @@ import java.util.Date;
 /**
  * 时间操作工具类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class DateUtils {
 

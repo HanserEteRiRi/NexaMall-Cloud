@@ -7,7 +7,7 @@ import quick.pager.shop.model.AssembleActivityGoods;
 /**
  * 评团活动
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface AssembleActivityGoodsMapper extends BaseMapper<AssembleActivityGoods> {

@@ -7,7 +7,7 @@ import quick.pager.shop.model.Menu;
 /**
  * MenuMapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface MenuMapper extends BaseMapper<Menu> {

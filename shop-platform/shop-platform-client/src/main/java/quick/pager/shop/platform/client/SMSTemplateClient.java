@@ -17,7 +17,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 短信模板对外开放接口
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.PLATFORM_CLIENT, path = ConstantsClient.PLATFORM, fallbackFactory = SMSTemplateFallback.class)
 public interface SMSTemplateClient {

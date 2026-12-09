@@ -10,7 +10,7 @@ import quick.pager.shop.model.JobLog;
 /**
  * 抽离记录日志的方式
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public abstract class AbstractHandler implements IHandler {
 

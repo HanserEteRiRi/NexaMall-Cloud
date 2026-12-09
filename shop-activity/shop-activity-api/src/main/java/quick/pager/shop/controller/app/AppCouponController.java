@@ -15,7 +15,7 @@ import quick.pager.shop.util.AuthUtils;
 /**
  * app 优惠券列表
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

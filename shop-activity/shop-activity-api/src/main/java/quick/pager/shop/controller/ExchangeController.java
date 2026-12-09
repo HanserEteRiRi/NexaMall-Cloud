@@ -18,7 +18,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 满赠换购
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.ACTIVITY)

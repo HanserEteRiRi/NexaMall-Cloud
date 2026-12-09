@@ -13,7 +13,7 @@ import quick.pager.shop.settlement.dto.SettlementSkuDTO;
 /**
  * 支付订单页面数据
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class SettlementSkuResponse implements Serializable {

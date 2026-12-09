@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 /**
  * 签到服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface SignService {
 

@@ -19,7 +19,7 @@ import quick.pager.shop.service.UserOrderService;
  * 订单列表
  * 订单详情
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.ORDER)

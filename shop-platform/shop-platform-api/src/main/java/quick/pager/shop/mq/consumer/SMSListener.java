@@ -9,7 +9,7 @@ import quick.pager.shop.mq.PlatformMQ;
 /**
  * 发送短信消息监听器
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 @Slf4j

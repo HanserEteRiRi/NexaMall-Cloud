@@ -7,7 +7,7 @@ import quick.pager.shop.model.OrderCart;
 /**
  * OrderCartMapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface OrderCartMapper extends BaseMapper<OrderCart> {

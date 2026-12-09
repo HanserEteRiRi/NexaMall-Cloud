@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 树形结构响应对象
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @Data

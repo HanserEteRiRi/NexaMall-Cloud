@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 /**
  * 短信发送请求对象
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 @NoArgsConstructor

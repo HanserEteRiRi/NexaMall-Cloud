@@ -7,7 +7,7 @@ import quick.pager.shop.model.ExchangeActivityGoods;
 /**
  * 满赠换购商品
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface ExchangeActivityGoodsMapper extends BaseMapper<ExchangeActivityGoods> {

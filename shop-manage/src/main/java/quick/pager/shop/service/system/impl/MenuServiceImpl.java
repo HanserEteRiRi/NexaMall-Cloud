@@ -23,7 +23,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * MenuServiceImpl
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements MenuService {

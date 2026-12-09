@@ -9,7 +9,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 购物车
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface CartService {
     /**

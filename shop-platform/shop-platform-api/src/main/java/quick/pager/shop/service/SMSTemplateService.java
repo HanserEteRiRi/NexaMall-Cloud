@@ -10,7 +10,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 短信模板服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface SMSTemplateService extends IService<SMSTemplate> {
 

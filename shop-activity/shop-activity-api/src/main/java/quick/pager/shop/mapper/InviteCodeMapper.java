@@ -7,7 +7,7 @@ import quick.pager.shop.model.InviteCode;
 /**
  * 邀请码
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface InviteCodeMapper extends BaseMapper<InviteCode> {

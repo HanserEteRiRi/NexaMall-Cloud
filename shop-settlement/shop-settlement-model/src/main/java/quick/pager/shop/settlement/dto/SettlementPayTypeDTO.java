@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 支付方式
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class SettlementPayTypeDTO implements Serializable {

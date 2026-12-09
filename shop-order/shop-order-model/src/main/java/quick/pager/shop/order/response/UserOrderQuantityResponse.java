@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 订单气泡数
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class UserOrderQuantityResponse implements Serializable {

@@ -7,7 +7,7 @@ import quick.pager.shop.user.request.Request;
 /**
  * FormOtherRequest
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

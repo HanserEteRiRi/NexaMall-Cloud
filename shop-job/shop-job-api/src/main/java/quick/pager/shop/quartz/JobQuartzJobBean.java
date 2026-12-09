@@ -12,7 +12,7 @@ import quick.pager.shop.model.DTO;
 /**
  * QuartzJobBean
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @PersistJobDataAfterExecution
 @DisallowConcurrentExecution

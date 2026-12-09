@@ -5,7 +5,7 @@ import lombok.Data;
 
 /**
  * 风控模型
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class RiskRequest implements Serializable {

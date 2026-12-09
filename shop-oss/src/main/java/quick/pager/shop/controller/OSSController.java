@@ -28,7 +28,7 @@ import quick.pager.shop.utils.FileUtil;
 /**
  * 上传 | 下载文件
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 @RestController

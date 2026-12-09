@@ -15,7 +15,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 系统配置熔断
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @Component

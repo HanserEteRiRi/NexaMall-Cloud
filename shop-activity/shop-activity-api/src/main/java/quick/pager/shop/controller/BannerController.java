@@ -25,7 +25,7 @@ import quick.pager.shop.utils.BeanCopier;
 /**
  * banner管理
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.ACTIVITY)

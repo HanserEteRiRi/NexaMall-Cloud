@@ -13,7 +13,7 @@ import quick.pager.shop.service.GoodsSkuStockService;
 用于后期扩展使用 服务实现类
  * </p>
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  * @since 2019-10-07
  */
 @Service

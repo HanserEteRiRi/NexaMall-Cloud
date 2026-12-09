@@ -5,7 +5,7 @@ import quick.pager.shop.enums.IEnum;
 /**
  * job定时任务状态枚举
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum JobStatusEnums implements IEnum<Integer> {
     /**

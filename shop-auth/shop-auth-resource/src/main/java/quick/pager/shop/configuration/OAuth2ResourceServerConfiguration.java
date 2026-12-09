@@ -28,7 +28,7 @@ import org.springframework.util.CollectionUtils;
 /**
  * 资源服务器配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Configuration
 @EnableResourceServer

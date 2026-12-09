@@ -16,7 +16,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 用户信息
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class SysUserClientService {

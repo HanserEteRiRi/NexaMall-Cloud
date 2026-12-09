@@ -9,7 +9,7 @@ import quick.pager.shop.model.NativeMessage;
 /**
  * 站内信
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface NativeMessageService extends IService<NativeMessage> {
 

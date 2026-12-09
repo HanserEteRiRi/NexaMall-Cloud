@@ -8,7 +8,7 @@ import lombok.experimental.Accessors;
 /**
  * 首页banner
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @EqualsAndHashCode(callSuper = true)

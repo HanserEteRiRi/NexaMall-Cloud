@@ -9,7 +9,7 @@ import quick.pager.shop.service.SystemConfigService;
 /**
  * 定时更新配置缓存
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 @EnableScheduling

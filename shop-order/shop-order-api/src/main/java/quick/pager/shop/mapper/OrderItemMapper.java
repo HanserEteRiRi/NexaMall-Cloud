@@ -6,7 +6,7 @@ import quick.pager.shop.model.OrderItem;
 
 /**
  * 订单商品明细
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface OrderItemMapper extends BaseMapper<OrderItem> {

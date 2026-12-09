@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * banner渠道
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class BannerChannelResponse implements Serializable {

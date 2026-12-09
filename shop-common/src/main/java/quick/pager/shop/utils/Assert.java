@@ -8,7 +8,7 @@ import quick.pager.shop.exception.ShopException;
 /**
  * 断言
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class Assert {
 

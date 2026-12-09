@@ -7,7 +7,7 @@ import quick.pager.shop.user.request.Request;
 /**
  * 商品spu
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @EqualsAndHashCode(callSuper = true)

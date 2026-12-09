@@ -7,7 +7,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 购物车生成订单商品信息
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface OrderCartService {
 

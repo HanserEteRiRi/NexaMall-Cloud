@@ -12,7 +12,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 表单服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface FormService extends IService<Form> {
 

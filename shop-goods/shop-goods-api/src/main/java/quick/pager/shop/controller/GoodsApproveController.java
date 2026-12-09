@@ -16,7 +16,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 商品审核
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.GOODS)

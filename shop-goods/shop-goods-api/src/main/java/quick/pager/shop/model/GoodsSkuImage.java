@@ -10,7 +10,7 @@ import lombok.experimental.Accessors;
  * 商品主图集
  * </p>
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  * @since 2019-10-07
  */
 @Data

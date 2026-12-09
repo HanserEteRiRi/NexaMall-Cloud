@@ -19,7 +19,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * 优惠券模板
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class CouponTemplateServiceImpl extends ServiceImpl<DiscountCouponTemplateMapper, DiscountCouponTemplate> implements CouponTemplateService {

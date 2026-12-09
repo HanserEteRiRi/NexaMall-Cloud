@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 结算商品
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class SettlementSkuRequest implements Serializable {

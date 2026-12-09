@@ -7,7 +7,7 @@ import quick.pager.shop.model.IntegralLog;
 /**
  * 积分日志
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface IntegralLogMapper extends BaseMapper<IntegralLog> {

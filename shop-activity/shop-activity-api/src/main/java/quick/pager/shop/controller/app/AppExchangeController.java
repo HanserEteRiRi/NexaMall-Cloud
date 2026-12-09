@@ -9,7 +9,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 满赠换购
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.ACTIVITY)

@@ -13,7 +13,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 短信验证码发送
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.PLATFORM)

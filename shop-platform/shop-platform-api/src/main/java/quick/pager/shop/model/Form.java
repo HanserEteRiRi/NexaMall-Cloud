@@ -7,7 +7,7 @@ import lombok.EqualsAndHashCode;
 /**
  * 表单模型
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

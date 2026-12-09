@@ -15,7 +15,7 @@ import quick.pager.shop.trigger.JobTrigger;
 /**
  * 从定时任务池中删除
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 public class DeleteHandler extends AbstractHandler {

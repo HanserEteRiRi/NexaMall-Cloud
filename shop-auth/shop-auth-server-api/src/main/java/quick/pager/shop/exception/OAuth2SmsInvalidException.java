@@ -5,7 +5,7 @@ import org.springframework.security.oauth2.common.exceptions.OAuth2Exception;
 /**
  * 短息登陆异常
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class OAuth2SmsInvalidException extends OAuth2Exception {
 

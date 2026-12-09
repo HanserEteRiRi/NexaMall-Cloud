@@ -3,7 +3,7 @@ package quick.pager.shop.job.enums;
 /**
  * job任务 执行枚举
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum JobEnums {
 

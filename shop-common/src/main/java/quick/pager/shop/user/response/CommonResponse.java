@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 通用响应对象
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class CommonResponse implements Serializable {

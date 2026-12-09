@@ -19,7 +19,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 优惠券服务Client
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @FeignClient(value = ConstantsClient.ACTIVITY_CLIENT, path = ConstantsClient.ACTIVITY, fallbackFactory = DiscountCouponClientFallbackFactory.class)

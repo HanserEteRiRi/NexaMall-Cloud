@@ -44,7 +44,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * 系统用户服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 @Slf4j

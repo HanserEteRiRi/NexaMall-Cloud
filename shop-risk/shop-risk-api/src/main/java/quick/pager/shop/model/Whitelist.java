@@ -8,7 +8,7 @@ import lombok.experimental.Accessors;
 /**
  * 黑名单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

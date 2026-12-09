@@ -3,7 +3,7 @@ package quick.pager.shop.activity.constants;
 /**
  * Redis缓存前缀
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface ActivityRedisKeys {
     /**

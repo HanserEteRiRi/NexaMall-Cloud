@@ -24,7 +24,7 @@ import quick.pager.shop.utils.FileUtil;
 /**
  * 阿里云OSS
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service("ALIYUN")
 @Slf4j

@@ -7,7 +7,7 @@ import quick.pager.shop.param.Param;
 /**
  * 菜单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

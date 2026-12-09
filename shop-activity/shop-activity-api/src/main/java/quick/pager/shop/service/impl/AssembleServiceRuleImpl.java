@@ -21,7 +21,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * 拼团规则
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class AssembleServiceRuleImpl extends ServiceImpl<AssembleActivityRuleMapper, AssembleActivityRule> implements AssembleRuleService {

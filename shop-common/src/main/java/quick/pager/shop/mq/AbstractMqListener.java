@@ -11,7 +11,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitHandler;
  * 包含实现消息确认，以及业务处理异常场景
  *
  * @param <T>
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 public abstract class AbstractMqListener<T> implements IListener<T> {

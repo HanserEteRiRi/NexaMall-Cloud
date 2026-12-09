@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 /**
  * 用户优惠券
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 @NoArgsConstructor

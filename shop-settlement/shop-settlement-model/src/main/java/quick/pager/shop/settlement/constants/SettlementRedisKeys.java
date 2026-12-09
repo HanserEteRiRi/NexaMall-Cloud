@@ -3,7 +3,7 @@ package quick.pager.shop.settlement.constants;
 /**
  * 清结算
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface SettlementRedisKeys {
     /**

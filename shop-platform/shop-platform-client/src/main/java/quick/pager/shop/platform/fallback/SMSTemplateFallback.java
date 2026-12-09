@@ -8,7 +8,7 @@ import quick.pager.shop.platform.client.SMSTemplateClient;
 /**
  * 短信模板熔断
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 @Slf4j

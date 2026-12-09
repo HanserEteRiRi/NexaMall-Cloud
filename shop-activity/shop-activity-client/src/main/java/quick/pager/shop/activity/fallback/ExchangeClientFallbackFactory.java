@@ -8,7 +8,7 @@ import quick.pager.shop.activity.client.ExchangeClient;
 /**
  * 满赠换购模块
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 @Component

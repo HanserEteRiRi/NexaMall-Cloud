@@ -9,7 +9,7 @@ import org.springframework.util.Assert;
  * feign client 请求拦截器
  * 请求消息头添加 <code>Authorization</code>
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class AuthFeignRequestInterceptor implements RequestInterceptor {
 

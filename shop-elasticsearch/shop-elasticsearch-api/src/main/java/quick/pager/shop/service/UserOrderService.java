@@ -8,7 +8,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 用户订单服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface UserOrderService {
 

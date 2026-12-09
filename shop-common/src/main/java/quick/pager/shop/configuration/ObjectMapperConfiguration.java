@@ -21,7 +21,7 @@ import org.springframework.context.annotation.Configuration;
 /**
  * 支持 LocalDateTime 时间
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Configuration
 @ConditionalOnClass(ObjectMapper.class)

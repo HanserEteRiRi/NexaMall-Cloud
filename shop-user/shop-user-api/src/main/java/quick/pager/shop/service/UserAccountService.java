@@ -6,7 +6,7 @@ import quick.pager.shop.user.response.UserAccountResponse;
 /**
  * 用户账户
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface UserAccountService {
 

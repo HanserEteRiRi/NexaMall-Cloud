@@ -15,7 +15,7 @@ import org.springframework.util.Assert;
 /**
  * 用户实体对象
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class UserDTO implements UserDetails {
 

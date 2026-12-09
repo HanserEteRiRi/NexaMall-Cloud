@@ -22,7 +22,7 @@ import quick.pager.shop.trigger.JobTrigger;
 /**
  * 应用加载完成后，向定时任务池加任务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 @Slf4j

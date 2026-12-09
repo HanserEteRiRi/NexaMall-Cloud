@@ -25,7 +25,7 @@ import quick.pager.shop.util.AuthUtils;
 /**
  * 系统管理
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

@@ -10,7 +10,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 用户订单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface UserOrderService extends IService<UserOrder> {
 

@@ -3,7 +3,7 @@ package quick.pager.shop.platform.enums;
 /**
  * 短信编号枚举
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public enum SMSCodeEnums {
 

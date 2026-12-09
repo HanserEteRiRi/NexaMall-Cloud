@@ -7,7 +7,7 @@ import quick.pager.shop.model.InviteRewardRecord;
 /**
  * 邀请奖励记录
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface InviteRewardRecordMapper extends BaseMapper<InviteRewardRecord> {

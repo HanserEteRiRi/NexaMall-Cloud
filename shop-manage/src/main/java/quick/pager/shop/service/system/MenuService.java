@@ -11,7 +11,7 @@ import quick.pager.shop.service.IService;
 /**
  * 菜单服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface MenuService extends IService<Menu> {
 

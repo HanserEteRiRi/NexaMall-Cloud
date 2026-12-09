@@ -15,7 +15,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 风控服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @FeignClient(value = ConstantsClient.RISK_CLIENT, path = ConstantsClient.RISK, fallbackFactory = RiskClientFallbackFactory.class)

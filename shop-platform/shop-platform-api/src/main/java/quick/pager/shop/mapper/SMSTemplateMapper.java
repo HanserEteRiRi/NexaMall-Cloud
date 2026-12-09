@@ -7,7 +7,7 @@ import quick.pager.shop.model.SMSTemplate;
 /**
  * SmsTemplateMapper
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface SMSTemplateMapper extends BaseMapper<SMSTemplate> {

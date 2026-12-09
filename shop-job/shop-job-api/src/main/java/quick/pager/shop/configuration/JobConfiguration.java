@@ -9,7 +9,7 @@ import org.springframework.web.client.RestTemplate;
 /**
  * Job 任务配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Configuration
 public class JobConfiguration {

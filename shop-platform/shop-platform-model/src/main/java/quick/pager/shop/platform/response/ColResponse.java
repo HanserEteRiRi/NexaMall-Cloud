@@ -5,7 +5,7 @@ import lombok.Data;
 /**
  * 布局列
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class ColResponse {

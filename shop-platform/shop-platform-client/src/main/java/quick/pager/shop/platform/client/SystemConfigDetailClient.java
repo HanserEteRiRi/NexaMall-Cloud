@@ -13,7 +13,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 配置详情
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @FeignClient(value = ConstantsClient.PLATFORM_CLIENT, path = ConstantsClient.PLATFORM, fallbackFactory = SystemConfigClientFallback.class)
 public interface SystemConfigDetailClient {

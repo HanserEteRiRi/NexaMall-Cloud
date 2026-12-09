@@ -3,7 +3,7 @@ package quick.pager.shop.service;
 /**
  * 地区服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 public interface AreaService {

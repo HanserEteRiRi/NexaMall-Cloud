@@ -8,7 +8,7 @@ import quick.pager.shop.model.GoodsSkuImage;
  * 商品主图集 服务类
  * </p>
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  * @since 2019-10-07
  */
 public interface GoodsSkuImageService extends IService<GoodsSkuImage> {

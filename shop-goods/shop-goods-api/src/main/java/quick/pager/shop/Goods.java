@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import quick.pager.shop.mq.GoodsMQ;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @SpringCloudApplication
 @EnableFeignClients

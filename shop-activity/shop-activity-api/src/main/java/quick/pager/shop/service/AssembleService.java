@@ -11,7 +11,7 @@ import quick.pager.shop.user.response.Response;
 /**
  * 拼团活动
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface AssembleService {
 

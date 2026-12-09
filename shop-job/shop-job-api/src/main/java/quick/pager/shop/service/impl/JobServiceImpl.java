@@ -33,7 +33,7 @@ import quick.pager.shop.utils.BeanCopier;
 /**
  * JobService 实现
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class JobServiceImpl implements JobService {

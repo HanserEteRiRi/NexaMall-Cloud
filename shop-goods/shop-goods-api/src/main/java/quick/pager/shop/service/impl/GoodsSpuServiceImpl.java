@@ -34,7 +34,7 @@ import quick.pager.shop.utils.DateUtils;
  * 商品spu 服务实现类
  * </p>
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  * @since 2019-10-07
  */
 @Service

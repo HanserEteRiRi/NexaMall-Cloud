@@ -13,7 +13,7 @@ import quick.pager.shop.properties.QiniuProperties;
 /**
  * 七牛云存储自动化配置
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Configuration
 @ConditionalOnClass(Auth.class)

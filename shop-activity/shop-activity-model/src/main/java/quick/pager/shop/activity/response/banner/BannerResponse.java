@@ -8,7 +8,7 @@ import quick.pager.shop.user.response.BasicResponse;
 /**
  * banner 数据响应对象
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

@@ -2,7 +2,7 @@ package quick.pager.shop.user.constants;
 
 /**
  * user 服务redis key前缀
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface UserRedisKeys {
 

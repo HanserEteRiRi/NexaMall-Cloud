@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 权限验证授权
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @Slf4j

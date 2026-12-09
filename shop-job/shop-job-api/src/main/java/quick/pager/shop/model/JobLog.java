@@ -10,7 +10,7 @@ import lombok.Data;
 /**
  * Job 执行日志
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @TableName("QUARTZ_JOB_LOG")
 @Data

@@ -7,7 +7,7 @@ import org.springframework.cloud.stream.annotation.EnableBinding;
 import quick.pager.shop.mq.ActivityMQ;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @SpringCloudApplication
 @EnableFeignClients

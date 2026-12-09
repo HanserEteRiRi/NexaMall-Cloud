@@ -23,7 +23,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 白名单
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.RISK)

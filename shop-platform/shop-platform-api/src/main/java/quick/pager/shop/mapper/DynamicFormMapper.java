@@ -9,7 +9,7 @@ import quick.pager.shop.model.DynamicForm;
  * Mapper 接口
  * </p>
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @since 2019-12-14
  */
 @Mapper

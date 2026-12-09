@@ -6,7 +6,7 @@ import quick.pager.shop.model.ESGoods;
 /**
  * ES 商品
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface GoodsRepository extends ElasticsearchRepository<ESGoods, Long> {
 }

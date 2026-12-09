@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 短信模板
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class SMSTemplateResponse implements Serializable {

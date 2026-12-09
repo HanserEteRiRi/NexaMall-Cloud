@@ -5,7 +5,7 @@ import quick.pager.shop.model.UserInfo;
 /**
  * 用户信息
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public interface UserInfoService extends IService<UserInfo> {
 }

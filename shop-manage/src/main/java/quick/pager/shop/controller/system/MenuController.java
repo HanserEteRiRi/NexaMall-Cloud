@@ -21,7 +21,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 菜单管理
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

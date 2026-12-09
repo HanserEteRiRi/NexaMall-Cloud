@@ -8,7 +8,7 @@ import org.springframework.amqp.core.Message;
  * 所有业务接口都应实现此接口
  *
  * @param <T> 消息返回的泛型对象
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 interface IListener<T> {
 

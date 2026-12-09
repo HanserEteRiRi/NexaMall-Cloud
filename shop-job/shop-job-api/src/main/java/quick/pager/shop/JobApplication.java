@@ -8,7 +8,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 /**
  * 高扩展分布式定时任务启动
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @SpringBootApplication
 @EnableDiscoveryClient

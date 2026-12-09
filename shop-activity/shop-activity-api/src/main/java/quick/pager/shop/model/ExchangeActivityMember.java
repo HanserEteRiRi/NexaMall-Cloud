@@ -8,7 +8,7 @@ import lombok.experimental.Accessors;
 /**
  * 参与满赠换购的人员
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

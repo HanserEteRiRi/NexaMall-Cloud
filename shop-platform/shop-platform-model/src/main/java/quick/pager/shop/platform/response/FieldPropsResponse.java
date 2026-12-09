@@ -6,7 +6,7 @@ import lombok.EqualsAndHashCode;
 /**
  * 字段属性
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class FieldPropsResponse {

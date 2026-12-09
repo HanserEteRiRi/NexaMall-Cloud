@@ -8,7 +8,7 @@ import lombok.experimental.Accessors;
 /**
  * 动态表单项
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 @Accessors(chain = true)

@@ -19,7 +19,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * 站内信实现
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class NativeMessageServiceImpl extends ServiceImpl<NativeMessageMapper, NativeMessage> implements NativeMessageService {

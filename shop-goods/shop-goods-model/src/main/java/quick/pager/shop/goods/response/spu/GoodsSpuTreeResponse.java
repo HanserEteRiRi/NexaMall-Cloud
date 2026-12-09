@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * spu与分类的树形结构
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class GoodsSpuTreeResponse implements Serializable {

@@ -6,7 +6,7 @@
 ///**
 // * 用户信息| 包含权限
 // *
-// * @author siguiyang
+// * @author XU CAIXIAO
 // * @version 3.0
 // */
 //

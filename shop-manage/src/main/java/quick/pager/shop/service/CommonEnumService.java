@@ -19,7 +19,7 @@ import quick.pager.shop.response.EnumResponse;
 /**
  * 通用枚举服务
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Service
 public class CommonEnumService {

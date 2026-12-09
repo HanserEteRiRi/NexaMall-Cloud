@@ -11,7 +11,7 @@ import quick.pager.shop.utils.DateUtils;
 /**
  * LocalDateTime 转换器
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public class LocalDateTimeConverter implements Converter<LocalDateTime> {
     @Override

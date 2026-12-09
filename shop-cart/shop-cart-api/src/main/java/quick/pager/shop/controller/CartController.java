@@ -19,7 +19,7 @@ import quick.pager.shop.util.AuthUtils;
 /**
  * 购物车
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(ConstantsClient.CART)

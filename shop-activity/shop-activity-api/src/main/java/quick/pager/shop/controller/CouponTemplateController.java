@@ -25,7 +25,7 @@ import quick.pager.shop.utils.Assert;
 /**
  * 优惠券模板管理
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @RestController

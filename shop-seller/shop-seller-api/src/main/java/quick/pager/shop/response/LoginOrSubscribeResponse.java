@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 登陆返回数据渲染
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class LoginOrSubscribeResponse implements Serializable {

@@ -15,7 +15,7 @@ import quick.pager.shop.service.system.impl.SysUserClientService;
 /**
  * 非需权限接口
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @RestController
 @RequestMapping(Constants.Module.MANAGE)

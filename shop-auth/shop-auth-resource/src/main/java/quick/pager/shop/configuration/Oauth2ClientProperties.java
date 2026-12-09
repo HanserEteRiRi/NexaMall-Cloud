@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * oauth2 client 配置属性
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @ConfigurationProperties(prefix = "security.oauth2.client")
 public class Oauth2ClientProperties {

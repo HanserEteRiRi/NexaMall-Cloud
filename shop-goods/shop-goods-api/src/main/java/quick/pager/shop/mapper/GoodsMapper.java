@@ -7,7 +7,7 @@ import quick.pager.shop.model.Goods;
 /**
  * 商品主表
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Mapper
 public interface GoodsMapper extends BaseMapper<Goods> {

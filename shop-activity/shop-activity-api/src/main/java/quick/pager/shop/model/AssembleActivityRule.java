@@ -8,7 +8,7 @@ import lombok.experimental.Accessors;
 /**
  * 拼团规则
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

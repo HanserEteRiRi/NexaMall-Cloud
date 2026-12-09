@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * 七牛配置参数
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @ConfigurationProperties(value = "qiniu")

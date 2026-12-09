@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 清结算返回默认地址
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class SettlementAddrDTO implements Serializable {

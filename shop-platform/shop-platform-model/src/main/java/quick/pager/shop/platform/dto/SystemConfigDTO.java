@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 系统配置缓存DTO
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  * @version 3.0
  */
 @Data

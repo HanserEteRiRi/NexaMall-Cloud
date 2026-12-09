@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 /**
  * 登录用户实体
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 @AllArgsConstructor

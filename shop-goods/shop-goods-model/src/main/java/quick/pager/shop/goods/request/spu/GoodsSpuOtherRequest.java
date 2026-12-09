@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * spu 其他查询
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Data
 public class GoodsSpuOtherRequest implements Serializable {

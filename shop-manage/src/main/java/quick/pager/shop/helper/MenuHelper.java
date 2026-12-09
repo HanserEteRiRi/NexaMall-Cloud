@@ -18,7 +18,7 @@ import quick.pager.shop.model.SysRole;
 /**
  * 菜单工具类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Component
 public class MenuHelper {

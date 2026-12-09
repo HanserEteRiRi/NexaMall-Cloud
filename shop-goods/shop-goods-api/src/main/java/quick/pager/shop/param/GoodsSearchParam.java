@@ -7,7 +7,7 @@ import quick.pager.shop.enums.SortEnums;
 /**
  * 商品搜索
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

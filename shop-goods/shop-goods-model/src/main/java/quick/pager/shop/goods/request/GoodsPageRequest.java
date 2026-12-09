@@ -5,7 +5,7 @@ import lombok.EqualsAndHashCode;
 import quick.pager.shop.user.request.PageRequest;
 
 /**
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

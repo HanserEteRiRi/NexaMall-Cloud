@@ -5,7 +5,7 @@ import quick.pager.shop.context.ShopSpringContext;
 /**
  * 抽象的handler 处理基类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 public abstract class AbstractHandler<T> implements IHandler<T> {
 

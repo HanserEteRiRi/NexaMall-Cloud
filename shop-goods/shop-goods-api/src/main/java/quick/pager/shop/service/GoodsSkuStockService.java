@@ -10,7 +10,7 @@ import quick.pager.shop.model.GoodsSkuStock;
 用于后期扩展使用 服务类
  * </p>
  *
- * @author Siguiyang
+ * @author XU CAIXIAO
  * @since 2019-10-07
  */
 public interface GoodsSkuStockService extends IService<GoodsSkuStock> {

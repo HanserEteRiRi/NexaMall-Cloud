@@ -31,7 +31,7 @@ import quick.pager.shop.quartz.JobQuartzJobBean;
 /**
  * 任务调度工具类
  *
- * @author siguiyang
+ * @author XU CAIXIAO
  */
 @Slf4j
 public final class JobTrigger {
