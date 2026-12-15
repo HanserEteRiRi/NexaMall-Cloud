@@ -12,7 +12,7 @@ target/
 
 # Local environment and secrets
 .env
-.env.local
+.env.*
 *.local.yml
 *.local.yaml
 *.local.properties

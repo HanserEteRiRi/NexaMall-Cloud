@@ -1,98 +1,22 @@
-# NexaMall Cloud
+# NexaMall Cloud V2
 
-## Project Overview
+当前 Maven 工程只构建 `inventory-service`。旧模块、旧说明和部署文件仍保留在仓库中，不参与 V2 构建。各阶段验证记录见 [开发进度](docs/PROGRESS.md)。
 
-NexaMall Cloud is a cloud-native e-commerce platform built with Java, Spring Boot, and Spring Cloud. Its domain-oriented microservices cover authentication, users, sellers, products, carts, orders, promotions, settlement, risk control, object storage, search, scheduled jobs, API routing, and administration.
+## 构建与验证
 
-The platform uses Nacos for service discovery and configuration, Spring Cloud Gateway for API routing, OpenFeign for service communication, MySQL and MyBatis-Plus for persistence, Redis for caching, RabbitMQ for asynchronous messaging, Elasticsearch for search, and Seata for distributed transactions. The project is organized as a Maven multi-module application and includes Docker Compose infrastructure for local development.
-
-## Getting Started
-
-### Prerequisites
-
-- JDK 21
-- Docker Engine with Docker Compose v2
-- At least 8 GB of available memory
-
-The Maven Wrapper is included, so a separate Maven installation is not required.
-
-### 1. Create the Local Environment File
-
-Linux or macOS:
-
-```bash
-cp .env.example .env
-```
-
-PowerShell:
+将 `JAVA_HOME` 和 `PATH` 指向 JDK 25。在仓库根目录执行以下命令。首次构建需要访问 Maven Central。
 
 ```powershell
-Copy-Item .env.example .env
+.\mvnw.cmd -version
+.\mvnw.cmd -B -ntp clean verify
 ```
 
-Review the values in `.env` before starting the services. The defaults are intended for local development only.
+在 Linux 或 macOS 上用 `./mvnw` 替换 `.\mvnw.cmd`。根 POM 继承 Spring Boot 4.1.3 的依赖和插件版本管理，Wrapper 3.3.4 固定 Maven 3.9.11 并校验下载包的 SHA-256。
 
-### 2. Start the Infrastructure
+## 启动库存服务
 
-```bash
-docker compose -f compose.legacy.yml up -d
-docker compose -f compose.legacy.yml ps
+```sh
+java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server.port=0
 ```
 
-This starts MySQL, Redis, RabbitMQ, Nacos, Seata, and Elasticsearch.
-
-### 3. Configure Nacos
-
-1. Open `http://localhost:8848/nacos`.
-2. Create the `shop` group.
-3. Create the required service Data IDs using the examples in `doc/properties`.
-4. Update database, Redis, RabbitMQ, and service addresses for the local environment.
-
-### 4. Build the Project
-
-Linux or macOS:
-
-```bash
-./mvnw -B -ntp -f shop-dependencies/pom.xml install
-./mvnw -B -ntp -DskipTests clean package
-```
-
-PowerShell:
-
-```powershell
-.\mvnw.cmd -B -ntp -f shop-dependencies\pom.xml install
-.\mvnw.cmd -B -ntp -DskipTests clean package
-```
-
-### 5. Start the Services
-
-Start services in the following order:
-
-1. `shop-auth`
-2. `shop-platform`, `shop-user`, and `shop-goods`
-3. `shop-order`, `shop-cart`, and `shop-activity`
-4. Other required business services
-5. `shop-gateway`
-6. `shop-manage`
-
-Run a service with the Maven Wrapper. For example:
-
-Linux or macOS:
-
-```bash
-./mvnw -pl shop-gateway -am spring-boot:run
-```
-
-PowerShell:
-
-```powershell
-.\mvnw.cmd -pl shop-gateway -am spring-boot:run
-```
-
-Confirm that each service is registered in Nacos before starting services that depend on it.
-
-### 6. Stop the Infrastructure
-
-```bash
-docker compose -f compose.legacy.yml down
-```
+日志中出现 `Started InventoryApplication` 后即可用 Ctrl+C 停止。端口由系统分配，当前没有库存 HTTP 接口。
