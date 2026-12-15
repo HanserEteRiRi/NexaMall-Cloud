@@ -24,3 +24,9 @@ java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server
 ```
 
 日志中出现 `Started InventoryApplication` 后即可用 Ctrl+C 停止。端口由系统分配，当前没有库存 HTTP 接口。
+
+## 内部库存预留
+
+`InventoryService.reserve(shopId, skuId, quantity)` 在 Spring 本地事务中执行一条条件更新。仅当店铺和 SKU 匹配且可用量充足时，才把指定数量从可用转到预留。更新一行返回 `true`，记录不存在或库存不足返回 `false`，数量小于等于零抛出 `IllegalArgumentException`。没有请求去重，每次调用都是一次独立的预留尝试。
+
+`InventoryReservationTest` 覆盖最后一件的并发竞争、跨店隔离、异常回滚和数量边界。完整验证使用上面的 `clean verify`，并发用例验证正确性，未测量吞吐量。

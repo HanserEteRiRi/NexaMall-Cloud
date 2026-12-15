@@ -3,6 +3,8 @@ package com.nexamall.inventory;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 interface InventoryMapper extends BaseMapper<Inventory> {
@@ -13,4 +15,14 @@ interface InventoryMapper extends BaseMapper<Inventory> {
                 .eq("shop_id", shopId)
                 .eq("sku_id", skuId));
     }
+
+    @Update("""
+            UPDATE inventory
+               SET available = available - #{quantity},
+                   reserved = reserved + #{quantity}
+             WHERE shop_id = #{shopId} AND sku_id = #{skuId}
+               AND #{quantity} > 0 AND available >= #{quantity}
+            """)
+    int reserve(@Param("shopId") long shopId, @Param("skuId") long skuId,
+                @Param("quantity") int quantity);
 }

@@ -18,3 +18,14 @@
 - MyBatis-Plus 写入 A、C 两店同一 SKU，分别读回可用量 10 和 5，另一 SKU 未命中。数据库拒绝重复键、负可用量、负预留量，日志中相应约束错误为测试预期。
 - `.\mvnw.cmd -B -ntp -pl inventory-service dependency:tree` 核对 MyBatis-Plus Boot 4 Starter 3.5.19、MyBatis 3.5.19、MyBatis-Spring 4.1.0、Flyway Core 和 PostgreSQL 模块 12.4.0、PostgreSQL JDBC 42.7.14、JUnit Jupiter 6.0.3。
 - 已知限制为 MyBatis-Plus 提示缺少单列 `@TableId`。数据库主键为 `(shop_id, sku_id)`，查询同时指定两列，不使用单列 ById 方法。下一步验证内部预留、并发和回滚。
+- 推送核验通过，提交 `08ea6c29b21a4ecccb57eb2347d22e89c828b6ab` 与推送后的 GitHub main 一致。
+
+## M0.3 · 内部预留和事务验证
+
+- `InventoryService.reserve` 使用 Spring 本地事务。手写 MyBatis UPDATE 同时检查店铺、SKU、正数和库存余额，通过受影响的行数判断结果。无对外库存接口。
+- 首次执行 `.\mvnw.cmd -B -ntp clean verify` 时 4 项通过、1 项出错。并发测试在同步前将 PostgreSQL 的 `xid8` 强转为 `bigint`，数据库拒绝转换。改用 `pg_current_xact_id()::text` 比较事务标识，保留独立事务数量断言。
+- 修复后重跑同一命令，构建成功。迁移与跨店读写 2 项、库存预留 3 项，共 5 项通过，失败、错误、跳过均为 0。
+- 并发测试在 8 个不同的 PostgreSQL 事务中取得事务标识，再通过同步屏障同时争抢 A 店 SKU 87 的最后一件。1 次成功、7 次返回 false。提交后 A 店（可用、预留）从 (1, 0) 变为 (0, 1)，C 店同款保持 (5, 0)。
+- 回滚测试先提交 SKU 87 的初始库存 (4, 1)。在同一事务内用 MyBatis-Plus 插入 SKU 88，通过手写 SQL 将 SKU 87 更新为 (2, 3)，读回两处变更后抛出异常。事务外确认 SKU 88 不存在，SKU 87 恢复 (4, 1)。
+- 边界测试覆盖零和负数、未知 SKU、余额不足及一次预留多件。仅验证本地事务正确性，未做性能压测或跨服务重试去重。
+- M0 开发范围到此为止。后续范围、跨服务协议、幂等标识和旧文件清理时点待架构确认。
