@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import static com.nexamall.inventory.Reservation.Status.CANCELLED;
 import static com.nexamall.inventory.Reservation.Status.CONFIRMED;
 import static com.nexamall.inventory.Reservation.Status.REJECTED;
 import static com.nexamall.inventory.Reservation.Status.RELEASED;
@@ -14,7 +15,7 @@ import static com.nexamall.inventory.Reservation.Status.RESERVED;
 @Service
 class InventoryService {
 
-    enum Completion { CONFIRMED, RELEASED, NOT_FOUND, STATUS_CONFLICT }
+    enum Completion { CONFIRMED, RELEASED, CANCELLED, REJECTED, NOT_FOUND, STATUS_CONFLICT }
 
     private final InventoryMapper inventory;
     private final ReservationMapper reservations;
@@ -28,23 +29,25 @@ class InventoryService {
         return reservations.find(id);
     }
 
-    @Transactional
-    public Reservation reserve(UUID id, long shopId, long skuId, int quantity) {
+    private static void validate(UUID id, int quantity) {
         if (id == null || id.version() != 7 || id.variant() != 2) {
             throw new IllegalArgumentException("A UUIDv7 reservation ID is required");
         }
         if (quantity <= 0) {
             throw new IllegalArgumentException("Reservation quantity must be positive");
         }
+    }
+
+    @Transactional
+    public Reservation reserve(UUID id, long shopId, long skuId, int quantity) {
+        validate(id, quantity);
 
         // Only the transaction that inserts the ID may touch stock. A duplicate waits
         // for that transaction, then reads its committed result under READ COMMITTED.
         var request = new Reservation(id, shopId, skuId, quantity, RESERVED);
         if (reservations.claim(request) == 0) {
             var existing = reservations.find(id).orElseThrow();
-            if (existing.shopId() != shopId || existing.skuId() != skuId || existing.quantity() != quantity) {
-                throw new IllegalArgumentException("Reservation ID already bound to different parameters");
-            }
+            existing.checkParameters(request);
             return existing;
         }
         if (inventory.reserve(request) == 1) {
@@ -54,6 +57,25 @@ class InventoryService {
             throw new IllegalStateException("Missing reservation after claim");
         }
         return new Reservation(id, shopId, skuId, quantity, REJECTED);
+    }
+
+    @Transactional
+    public Completion cancel(UUID id, long shopId, long skuId, int quantity) {
+        validate(id, quantity);
+        var cancellation = new Reservation(id, shopId, skuId, quantity, CANCELLED);
+        // Compete for the same unique key as reserve, including when neither has arrived yet.
+        if (reservations.claim(cancellation) == 1) {
+            return Completion.CANCELLED;
+        }
+        var existing = reservations.lock(id).orElseThrow();
+        existing.checkParameters(cancellation);
+        return switch (existing.status()) {
+            case CANCELLED -> Completion.CANCELLED;
+            case REJECTED -> Completion.REJECTED;
+            case CONFIRMED -> Completion.STATUS_CONFLICT;
+            case RELEASED -> Completion.RELEASED;
+            case RESERVED -> completeLocked(existing, RELEASED);
+        };
     }
 
     @Transactional
@@ -72,7 +94,11 @@ class InventoryService {
         if (locked.isEmpty()) {
             return Completion.NOT_FOUND;
         }
-        var record = locked.get();
+        return completeLocked(locked.get(), target);
+    }
+
+    private Completion completeLocked(Reservation record, Reservation.Status target) {
+        var id = record.reservationId();
         var result = target == CONFIRMED ? Completion.CONFIRMED : Completion.RELEASED;
         if (record.status() == target) {
             return result;

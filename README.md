@@ -19,7 +19,7 @@
 
 手动启动使用专用 PostgreSQL 数据库。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向个人已有业务库或提交本地配置。
 
-Flyway 在空库依次执行 V1 和 V2。对已完成 V1 的库存库只新增预留表，保留已有库存，不补造历史记录。V1 遗留的预留量没有对应标识，不能通过新操作单独确认或释放。
+Flyway 在空库依次执行 V1、V2、V3。V2 新增预留表，V3 扩展状态约束以支持提前取消。升级保留已有库存，不补造历史记录。V1 遗留的预留量没有对应标识，不能通过新操作单独确认或释放。
 
 ```sh
 java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server.port=0
@@ -41,9 +41,12 @@ java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server
 | `CONFIRMED` | 返回 `CONFIRMED`，库存不变 | `STATUS_CONFLICT` |
 | `RELEASED` | `STATUS_CONFLICT` | 返回 `RELEASED`，库存不变 |
 | `REJECTED` | `STATUS_CONFLICT` | `STATUS_CONFLICT` |
+| `CANCELLED` | `STATUS_CONFLICT` | `STATUS_CONFLICT` |
 | 未找到 | `NOT_FOUND` | `NOT_FOUND` |
 
 冲突和未找到均不写入数据。确认或释放时若库存行缺失或预留量不足，抛出 `IllegalStateException`，整个操作回滚。数据库写入异常也会回滚，调用方可用原标识核对结果。库存服务不会因超时自动释放，也不记录先于预留到达的释放请求。
+
+仅当调用方已决定放弃本次尝试时，使用原参数调用 `cancel(id, shopId, skuId, quantity)`。取消先到会写入 `CANCELLED`，迟到的同参预留返回该状态且 `accepted()` 为假。预留先到则按原记录释放一次并返回 `RELEASED`。重复取消保持 `CANCELLED`、`RELEASED` 或 `REJECTED`，已确认时返回 `STATUS_CONFLICT`。换参会触发参数冲突。超时或暂时查不到记录时，不能据此判定请求已失败或主动取消。
 
 ## 回归验证
 

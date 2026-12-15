@@ -26,7 +26,7 @@ interface ReservationMapper {
 
     @Insert("""
             INSERT INTO inventory_reservation (reservation_id, shop_id, sku_id, quantity, status)
-            VALUES (#{request.reservationId}, #{request.shopId}, #{request.skuId}, #{request.quantity}, 'RESERVED')
+            VALUES (#{request.reservationId}, #{request.shopId}, #{request.skuId}, #{request.quantity}, #{request.status})
             ON CONFLICT (reservation_id) DO NOTHING
             """)
     int claim(@Param("request") Reservation request);

@@ -47,7 +47,7 @@ class InventoryApplicationTest {
             try (var second = start(postgres)) {
                 assertThat(jdbc.queryForList("""
                         SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank
-                        """, String.class)).containsExactly("1", "2");
+                        """, String.class)).containsExactly("1", "2", "3");
                 assertThat(second.getBean(InventoryMapper.class).find(1, 87)).isEqualTo(stock);
             }
         }

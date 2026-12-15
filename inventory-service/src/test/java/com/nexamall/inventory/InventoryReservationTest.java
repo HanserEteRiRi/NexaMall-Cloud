@@ -82,6 +82,74 @@ class InventoryReservationTest {
     }
 
     @Test
+    void earlyCancellationSurvivesRestartAndBindsParameters() {
+        var initial = new Inventory(1, 87, 5, 0);
+        mapper.insert(initial);
+        assertThat(service.release(id(1))).isEqualTo(Completion.NOT_FOUND);
+        assertThat(service.cancel(id(1), 1, 87, 2)).isEqualTo(Completion.CANCELLED);
+        app.close();
+        openApplication();
+        assertThat(service.cancel(id(1), 1, 87, 2)).isEqualTo(Completion.CANCELLED);
+        var cancelled = service.reserve(id(1), 1, 87, 2);
+        assertThat(cancelled.status()).isEqualTo(Reservation.Status.CANCELLED);
+        assertThat(cancelled.accepted()).isFalse();
+        assertThat(service.confirm(id(1))).isEqualTo(Completion.STATUS_CONFLICT);
+        assertThat(service.release(id(1))).isEqualTo(Completion.STATUS_CONFLICT);
+        assertThatThrownBy(() -> service.reserve(id(1), 1, 87, 1)).isInstanceOf(Reservation.ParameterConflict.class);
+        assertThatThrownBy(() -> service.cancel(id(1), 3, 87, 2)).isInstanceOf(Reservation.ParameterConflict.class);
+        assertThatThrownBy(() -> service.cancel(id(1), 1, 88, 2)).isInstanceOf(Reservation.ParameterConflict.class);
+        assertThat(service.find(id(1))).contains(cancelled);
+        assertThat(mapper.find(1, 87)).isEqualTo(initial);
+        assertConserved(initial);
+    }
+
+    @Test
+    void cancellationReleasesOnceAndNeverReversesConfirmation() throws Exception {
+        var initial = new Inventory(1, 87, 7, 1);
+        mapper.insert(initial);
+        service.reserve(id(1), 1, 87, 2);
+        service.reserve(id(2), 1, 87, 3);
+        service.reserve(id(3), 1, 87, 6);
+        service.confirm(id(2));
+        assertThatThrownBy(() -> service.cancel(id(1), 1, 87, 3)).isInstanceOf(Reservation.ParameterConflict.class);
+        assertThat(service.find(id(1)).orElseThrow().status()).isEqualTo(RESERVED);
+        assertThat(race(4, i -> service.cancel(id(1), 1, 87, 2))).containsOnly(Completion.RELEASED);
+        assertThat(service.cancel(id(2), 1, 87, 3)).isEqualTo(Completion.STATUS_CONFLICT);
+        assertThat(service.cancel(id(3), 1, 87, 6)).isEqualTo(Completion.REJECTED);
+        assertThat(service.reserve(id(1), 1, 87, 2).status()).isEqualTo(Reservation.Status.RELEASED);
+        assertThat(mapper.find(1, 87)).isEqualTo(new Inventory(1, 87, 4, 1));
+        assertConserved(initial);
+    }
+
+    @Test
+    void concurrentReserveAndCancelLeaveNoOutstandingStock() throws Exception {
+        var initial = new Inventory(1, 87, 5, 0);
+        mapper.insert(initial);
+        var results = race(2, i -> i == 0 ? service.reserve(id(1), 1, 87, 2).status().name()
+                : service.cancel(id(1), 1, 87, 2).name());
+        assertThat(results).isIn(List.of("RESERVED", "RELEASED"), List.of("CANCELLED", "CANCELLED"));
+        assertThat(service.find(id(1)).orElseThrow().status().name()).isEqualTo(results.get(1));
+        assertThat(mapper.find(1, 87)).isEqualTo(initial);
+        assertConserved(initial);
+    }
+
+    @Test
+    void failedCancellationCanBeRetriedAfterRollback() {
+        var initial = new Inventory(1, 87, 5, 0);
+        mapper.insert(initial);
+        var pending = service.reserve(id(1), 1, 87, 2);
+        failBeforeStockWrite(id(1), Reservation.Status.RELEASED);
+        assertThatThrownBy(() -> service.cancel(id(1), 1, 87, 2)).hasRootCauseMessage("stock write probe");
+        app.close();
+        openApplication();
+        assertThat(service.find(id(1))).contains(pending);
+        assertThat(mapper.find(1, 87)).isEqualTo(new Inventory(1, 87, 3, 2));
+        assertThat(service.cancel(id(1), 1, 87, 2)).isEqualTo(Completion.RELEASED);
+        assertThat(mapper.find(1, 87)).isEqualTo(initial);
+        assertConserved(initial);
+    }
+
+    @Test
     void onlyOneTransactionReservesLastItemAndOtherShopIsUntouched() throws Exception {
         var shopC = new Inventory(3, 87, 5, 0);
         mapper.insert(new Inventory(1, 87, 1, 0));
