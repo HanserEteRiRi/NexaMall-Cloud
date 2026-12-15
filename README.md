@@ -54,12 +54,18 @@ java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server
 
 库存拒绝、未找到、参数冲突、状态冲突分别为 `REJECTED`、`NOT_FOUND`、`PARAMETER_CONFLICT`、`STATUS_CONFLICT`。无效请求使用 gRPC `INVALID_ARGUMENT`。遇到 `UNAVAILABLE` 或 `DEADLINE_EXCEEDED` 时，调用结果仍可能已经提交。查证和重试沿用原标识。
 
+gRPC 入口校验标准 UUIDv7 文本、正整数店铺和 SKU 标识及正数量。内部运行异常返回 `INTERNAL`，不透传异常细节。正常启动应用不开放 gRPC 端口。仅在测试中使用 Netty 以明文 TCP 绑定 `127.0.0.1` 的随机端口，独立客户端使用生成桩，关闭自动重试。单独复现联调时从根目录执行以下命令，`-am` 会同时编译契约模块。
+
+```powershell
+.\mvnw.cmd -B -ntp -pl inventory-service -am "-Dtest=InventoryGrpcTest" "-Dsurefire.failIfNoSpecifiedTests=false" clean test
+```
+
 ## 回归验证
 
 `InventoryApplicationTest` 覆盖空库、V1 升级和重启。重启用例复用同一个临时数据库，关闭第一个 Spring 应用上下文，再启动第二个，核对四种状态和重放后的余额。可以单独复现这项测试。
 
 ```powershell
-.\mvnw.cmd -B -ntp -pl inventory-service "-Dtest=InventoryApplicationTest#restartPreservesAllOutcomesAndReplaysDoNotMoveStock" test
+.\mvnw.cmd -B -ntp -pl inventory-service -am "-Dtest=InventoryApplicationTest#restartPreservesAllOutcomesAndReplaysDoNotMoveStock" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
 
 `InventoryReservationTest` 覆盖最后一件的并发竞争、同标识重试、跨店隔离、异常回滚、确认与释放互斥及库存守恒。完整验证使用上面的 `clean verify`，并发用例验证正确性，未测量吞吐量。

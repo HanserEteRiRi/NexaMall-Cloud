@@ -76,3 +76,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - M2.1 已核对 GitHub main 与本地 `20a5635dea81f2c8410ac411b12b0b729adf9fc9` 一致。新增 inventory-contract 模块，五个一元方法共享消息和生成桩。通信失败由 gRPC 状态表达，业务结果和参数冲突使用不同枚举。未引入业务实现依赖。
 - 采用 Spring Boot 4.1.3 父工程管理的 grpc-java 1.84.1、Protobuf Java 与 protoc 4.36.2、protobuf-maven-plugin 5.1.12。Java 25 执行 `.\mvnw.cmd -B -ntp -pl inventory-contract clean verify`，2 项通过。检查 JAR 包含 proto 和生成类，无库存实体和 Mapper。
 - `.\mvnw.cmd -B -ntp clean verify` 全量构建成功，契约 2 项、库存 19 项，无失败、错误或跳过。插件跳过本机 PATH 中一条无效路径，代码生成成功。本步未启动 gRPC 监听。
+
+## M2.3 · 回环 TCP 联调
+
+- M2.2 已核对 GitHub main 与本地 `56d71254c21876d29280f45c0f3db752b7ba5121` 一致。Spring 组件只做请求校验、业务委托与响应转换。grpc-netty-shaded 1.84.1 仅用于测试。服务器实际监听地址断言为单个 127.0.0.1 随机端口。客户端仅依赖生成桩和 gRPC 通道，禁用自动重试。
+- 首次测试编译时监听地址集合的通配符类型与 AssertJ 可变参数不匹配，改用单元素和地址相等断言。重跑 `.\mvnw.cmd -B -ntp -pl inventory-service -am "-Dtest=InventoryGrpcTest" "-Dsurefire.failIfNoSpecifiedTests=false" clean test`，3 项通过，失败、错误和跳过均为 0。
+- 覆盖五个操作、UUIDv7 与数值校验、两店同款隔离、业务拒绝和冲突。测试中制造库存不一致，确认客户端只收到 INTERNAL 和通用描述，原预留状态已回滚。未开放常驻 gRPC 端口。
