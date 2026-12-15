@@ -1,6 +1,8 @@
 package com.nexamall.inventory;
 
 import java.net.InetSocketAddress;
+import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import com.nexamall.client.InventoryTestClient;
@@ -139,6 +141,106 @@ class InventoryGrpcTest {
         assertThat(error.getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory_reservation", Long.class)).isZero();
         assertStock(1, 10, 0);
+    }
+
+    @Test
+    void verifiesCommittedReservationAfterLostReplyAndRetriesOnce() throws Exception {
+        var probe = RpcProbe.loseReserveReply();
+        connect(probe);
+        var request = request(1);
+        var error = assertThrows(StatusRuntimeException.class, () -> client.rpc().reserve(request));
+        assertThat(error.getStatus().getCode()).isEqualTo(Status.Code.UNAVAILABLE);
+        assertStock(1, 7, 3);
+        var found = client.rpc().find(key(request));
+        assertThat(found.getResult()).isEqualTo(Result.RESERVED);
+        assertThat(found.getDetails()).isEqualTo(request);
+        assertThat(client.rpc().reserve(request).getResult()).isEqualTo(Result.RESERVED);
+        verifyOutcome("lost-reply", probe, request, Result.RESERVED, 7, 3, Map.of("Reserve", 2, "Find", 2));
+    }
+
+    @Test
+    void explicitAbandonmentFencesDelayedReservation() throws Exception {
+        var probe = RpcProbe.pauseFirst("Reserve");
+        connect(probe);
+        var request = request(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var original = workers.submit(() -> client.rpc().reserve(request));
+            try {
+                probe.awaitRequests();
+                assertThat(client.rpc().find(key(request)).getResult()).isEqualTo(Result.NOT_FOUND);
+                assertThat(client.rpc().cancel(request).getResult()).isEqualTo(Result.CANCELLED);
+                assertStock(1, 10, 0);
+            } finally {
+                probe.resumeRequests();
+            }
+            assertThat(original.get(15, TimeUnit.SECONDS).getResult()).isEqualTo(Result.CANCELLED);
+        }
+        assertThat(client.rpc().cancel(request).getResult()).isEqualTo(Result.CANCELLED);
+        verifyOutcome("cancel-first", probe, request, Result.CANCELLED, 10, 0,
+                Map.of("Reserve", 1, "Cancel", 2, "Find", 2));
+    }
+
+    @Test
+    void notFoundDuringFlightAllowsSameIdRetryWithoutAbandonment() throws Exception {
+        var probe = RpcProbe.pauseFirst("Reserve");
+        connect(probe);
+        var request = request(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var original = workers.submit(() -> client.rpc().reserve(request));
+            try {
+                probe.awaitRequests();
+                assertThat(client.rpc().find(key(request)).getResult()).isEqualTo(Result.NOT_FOUND);
+                assertStock(1, 10, 0);
+                assertThat(client.rpc().reserve(request).getResult()).isEqualTo(Result.RESERVED);
+                assertStock(1, 7, 3);
+            } finally {
+                probe.resumeRequests();
+            }
+            assertThat(original.get(15, TimeUnit.SECONDS).getResult()).isEqualTo(Result.RESERVED);
+        }
+        verifyOutcome("in-flight", probe, request, Result.RESERVED, 7, 3, Map.of("Reserve", 2, "Find", 2));
+    }
+
+    @Test
+    void confirmAndCancelRaceThenReplayBothResults() throws Exception {
+        var probe = RpcProbe.pauseFirst("Confirm", "Cancel");
+        connect(probe);
+        var request = request(1);
+        assertThat(client.rpc().reserve(request).getResult()).isEqualTo(Result.RESERVED);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var confirm = workers.submit(() -> client.rpc().confirm(key(request)));
+            var cancel = workers.submit(() -> client.rpc().cancel(request));
+            try {
+                probe.awaitRequests();
+                assertStock(1, 7, 3);
+            } finally {
+                probe.resumeRequests();
+            }
+            var confirmed = confirm.get(15, TimeUnit.SECONDS).getResult();
+            var cancelled = cancel.get(15, TimeUnit.SECONDS).getResult();
+            boolean sold = confirmed == Result.CONFIRMED;
+            assertThat(confirmed).isEqualTo(sold ? Result.CONFIRMED : Result.STATUS_CONFLICT);
+            assertThat(cancelled).isEqualTo(sold ? Result.STATUS_CONFLICT : Result.RELEASED);
+            assertThat(client.rpc().confirm(key(request)).getResult()).isEqualTo(confirmed);
+            assertThat(client.rpc().cancel(request).getResult()).isEqualTo(cancelled);
+            verifyOutcome("confirm-cancel", probe, request, sold ? Result.CONFIRMED : Result.RELEASED,
+                    sold ? 7 : 10, 0, Map.of("Reserve", 1, "Confirm", 2, "Cancel", 2, "Find", 1));
+        }
+    }
+
+    private void verifyOutcome(String scenario, RpcProbe probe, ReservationRequest request, Result expected,
+                               int available, int reserved, Map<String, Integer> calls) {
+        var found = client.rpc().find(key(request));
+        assertThat(found.getResult()).isEqualTo(expected);
+        assertThat(found.getDetails()).isEqualTo(request);
+        assertThat(probe.attempts()).isEqualTo(calls);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory_reservation", Long.class)).isOne();
+        assertStock(1, available, reserved);
+        assertStock(3, 5, 0);
+        int confirmed = found.getResult() == Result.CONFIRMED ? found.getDetails().getQuantity() : 0;
+        assertThat(available + reserved + confirmed).isEqualTo(10);
+        System.out.printf("M2.4 %s state=%s A=(%d,%d) C=(5,0) calls=%s%n",
+                scenario, found.getResult(), available, reserved, probe.attempts());
     }
 
     @Test

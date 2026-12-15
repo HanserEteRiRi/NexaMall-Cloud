@@ -82,3 +82,18 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - M2.2 已核对 GitHub main 与本地 `56d71254c21876d29280f45c0f3db752b7ba5121` 一致。Spring 组件只做请求校验、业务委托与响应转换。grpc-netty-shaded 1.84.1 仅用于测试。服务器实际监听地址断言为单个 127.0.0.1 随机端口。客户端仅依赖生成桩和 gRPC 通道，禁用自动重试。
 - 首次测试编译时监听地址集合的通配符类型与 AssertJ 可变参数不匹配，改用单元素和地址相等断言。重跑 `.\mvnw.cmd -B -ntp -pl inventory-service -am "-Dtest=InventoryGrpcTest" "-Dsurefire.failIfNoSpecifiedTests=false" clean test`，3 项通过，失败、错误和跳过均为 0。
 - 覆盖五个操作、UUIDv7 与数值校验、两店同款隔离、业务拒绝和冲突。测试中制造库存不一致，确认客户端只收到 INTERNAL 和通用描述，原预留状态已回滚。未开放常驻 gRPC 端口。
+
+## M2.4 · 远程故障与全量回归
+
+- M2.3 已核对 GitHub main 与本地 `ed192b7d1951a301e12b078c62339a5353f2ac52` 一致。Windows x64、Temurin 25.0.5.1、Maven 3.9.11、Spring Boot 4.1.3、gRPC 1.84.1、临时 PostgreSQL 17.12。测试使用同 JVM 的独立客户端与服务器，通过随机端口的回环 TCP 通信。
+- 执行 `.\mvnw.cmd -B -ntp -pl inventory-service -am "-Dtest=InventoryGrpcTest" "-Dsurefire.failIfNoSpecifiedTests=false" clean test`，7 项通过。再执行 `.\mvnw.cmd -B -ntp clean verify`，构建成功，耗时 1 分 3 秒。契约 2 项、应用 4 项、预留 15 项、TCP 7 项，合计 28 项通过，无失败、错误或跳过。按 M1.5 基线测试名核对 Surefire 报告，原 15 项均已执行。
+- 测试拦截器在首次响应写出或请求完整到达时介入，使用锁存器控制派发。下表为全量构建的服务器实际收件次数与独立 SQL 核对结果。每次使用原标识，每个场景只留一条记录。A 店初始 (10, 0)，C 店始终 (5, 0)，余额顺序为可用、预留。
+
+| 场景 | 收到的调用及重试 | 最终状态 | A 店余额 |
+|---|---|---|---|
+| 提交后抑制响应正文并返回 UNAVAILABLE | Reserve 2 次（重试 1 次），Find 2 次 | RESERVED | (7, 3) |
+| 迟到预留前明确取消 | Reserve 1 次，Cancel 2 次（重试 1 次），Find 2 次 | CANCELLED | (10, 0) |
+| 原请求在途，查无记录后仍继续 | Reserve 2 次（重试 1 次），Find 2 次 | RESERVED | (7, 3) |
+| 同时放行确认和取消 | Reserve 1 次，Confirm、Cancel 各 2 次（各重试 1 次），Find 1 次 | RELEASED | (10, 0) |
+
+单跑 TCP 时竞争结果为 CONFIRMED，A 店 (7, 0)，累计确认 3 件。两次都只有一方成功，另一方重放仍冲突。未模拟跨主机网络分区、进程崩溃或数据库故障切换，未测量吞吐量。当前无阻塞项。

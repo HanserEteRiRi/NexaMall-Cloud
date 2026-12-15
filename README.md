@@ -60,6 +60,19 @@ gRPC 入口校验标准 UUIDv7 文本、正整数店铺和 SKU 标识及正数�
 .\mvnw.cmd -B -ntp -pl inventory-service -am "-Dtest=InventoryGrpcTest" "-Dsurefire.failIfNoSpecifiedTests=false" clean test
 ```
 
+### 远程故障复现
+
+上述命令同时运行四个故障用例。测试拦截器在服务端统计实际收到的 RPC，输出以 `M2.4` 开头的状态、两店余额和分方法调用次数。余额顺序为（可用量，预留量）。每个场景独立从 A 店 (10, 0)、C 店 (5, 0) 开始，申请 A 店 SKU 87 共 3 件。
+
+| 同步点 | 调用方行为 | A 店最终状态和余额 |
+|---|---|---|
+| 首次 Reserve 已提交，发送时丢弃响应正文并以 UNAVAILABLE 结束 | Find 查证，使用原标识重试 Reserve 一次 | RESERVED (7, 3) |
+| 原请求暂停，Find 返回 NOT_FOUND，调用方明确放弃 | 先 Cancel，再放行原请求，重试 Cancel 一次 | CANCELLED (10, 0) |
+| 原请求暂停，Find 返回 NOT_FOUND，调用方仍需预留 | 使用原标识重试 Reserve 一次，再放行原请求 | RESERVED (7, 3) |
+| Confirm 和 Cancel 都到达后同时放行 | 分别重试一次并查询终态 | CONFIRMED (7, 0) 或 RELEASED (10, 0)，另一操作冲突 |
+
+测试用锁存器控制顺序，超时只用于防止无限等待。每个场景还核对预留记录只有一条、C 店不变、A 店可用量加预留量加已确认数量等于 10。故障注入只存在于测试代码中。
+
 ## 回归验证
 
 `InventoryApplicationTest` 覆盖空库、V1 升级和重启。重启用例复用同一个临时数据库，关闭第一个 Spring 应用上下文，再启动第二个，核对四种状态和重放后的余额。可以单独复现这项测试。
