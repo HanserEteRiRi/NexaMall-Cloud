@@ -31,4 +31,6 @@ java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server
 
 响应丢失时使用相同标识和参数重试。返回值的 `accepted()` 表示原预留是否成功，`status()` 表示当前状态。已拒绝的标识在补货后仍返回拒绝，新尝试需要新标识。无效标识、非正数量或使用同一标识更换参数均抛出 `IllegalArgumentException`。
 
-`InventoryReservationTest` 覆盖最后一件的并发竞争、跨店隔离、异常回滚和数量边界。完整验证使用上面的 `clean verify`，并发用例验证正确性，未测量吞吐量。
+`confirm(id)` 扣减原预留量，`release(id)` 将原预留量转回可用。两者只接受预留标识，使用记录里的店铺、SKU 和数量。重复同一操作返回原终态，反向操作或处理被拒绝记录返回 `STATUS_CONFLICT`，找不到记录返回 `NOT_FOUND`。服务没有自动到期释放逻辑。
+
+`InventoryReservationTest` 覆盖最后一件的并发竞争、同标识重试、跨店隔离、异常回滚、确认与释放互斥及库存守恒。完整验证使用上面的 `clean verify`，并发用例验证正确性，未测量吞吐量。

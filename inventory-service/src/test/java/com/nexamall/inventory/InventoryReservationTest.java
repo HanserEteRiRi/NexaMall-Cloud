@@ -25,12 +25,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static com.nexamall.inventory.InventoryApplicationTest.start;
+import static com.nexamall.inventory.InventoryService.Completion;
 import static com.nexamall.inventory.Reservation.Status.REJECTED;
 import static com.nexamall.inventory.Reservation.Status.RESERVED;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -198,6 +201,108 @@ class InventoryReservationTest {
             assertThat(service.find(id(1))).isEmpty();
             assertThat(mapper.find(1, 87)).isEqualTo(original);
         });
+    }
+
+    @Test
+    void repeatedAndOppositeOperationsRespectTerminalStatesAndConserveEachStockRow() {
+        var a = new Inventory(1, 87, 10, 1);
+        var c = new Inventory(3, 87, 5, 0);
+        var otherSku = new Inventory(1, 88, 7, 0);
+        mapper.insert(a);
+        mapper.insert(c);
+        mapper.insert(otherSku);
+        service.reserve(id(1), 1, 87, 3);
+        service.reserve(id(2), 3, 87, 2);
+        service.reserve(id(3), 1, 88, 1);
+        service.reserve(id(4), 1, 87, 2);
+
+        assertThat(service.confirm(id(1))).isEqualTo(Completion.CONFIRMED);
+        assertThat(service.confirm(id(1))).isEqualTo(Completion.CONFIRMED);
+        assertThat(service.release(id(1))).isEqualTo(Completion.STATUS_CONFLICT);
+        assertThat(service.release(id(2))).isEqualTo(Completion.RELEASED);
+        assertThat(service.release(id(2))).isEqualTo(Completion.RELEASED);
+        assertThat(service.confirm(id(2))).isEqualTo(Completion.STATUS_CONFLICT);
+        assertThat(service.confirm(id(3))).isEqualTo(Completion.CONFIRMED);
+
+        var confirmed = service.reserve(id(1), 1, 87, 3);
+        var released = service.reserve(id(2), 3, 87, 2);
+        assertThat(confirmed.accepted()).isTrue();
+        assertThat(confirmed.status()).isEqualTo(Reservation.Status.CONFIRMED);
+        assertThat(released.accepted()).isTrue();
+        assertThat(released.status()).isEqualTo(Reservation.Status.RELEASED);
+        assertThat(mapper.find(1, 87)).isEqualTo(new Inventory(1, 87, 5, 3));
+        assertThat(mapper.find(3, 87)).isEqualTo(c);
+        assertThat(mapper.find(1, 88)).isEqualTo(new Inventory(1, 88, 6, 0));
+        assertConserved(a, c, otherSku);
+    }
+
+    @Test
+    void unknownAndRejectedReservationsCannotBeCompleted() {
+        var initial = new Inventory(1, 87, 1, 0);
+        mapper.insert(initial);
+        assertThat(service.release(id(1))).isEqualTo(Completion.NOT_FOUND);
+        assertThat(service.confirm(id(1))).isEqualTo(Completion.NOT_FOUND);
+        assertThat(service.find(id(1))).isEmpty();
+        var rejected = service.reserve(id(2), 1, 87, 2);
+        assertThat(service.release(id(2))).isEqualTo(Completion.STATUS_CONFLICT);
+        assertThat(service.confirm(id(2))).isEqualTo(Completion.STATUS_CONFLICT);
+        assertThat(service.find(id(2))).contains(rejected);
+        assertThat(mapper.find(1, 87)).isEqualTo(initial);
+        assertConserved(initial);
+    }
+
+    @Test
+    void concurrentConfirmAndReleaseHaveExactlyOneWinner() throws Exception {
+        var initial = new Inventory(1, 87, 5, 0);
+        mapper.insert(initial);
+        service.reserve(id(1), 1, 87, 3);
+        var results = race(2, i -> i == 0 ? service.confirm(id(1)) : service.release(id(1)));
+
+        var state = service.find(id(1)).orElseThrow().status();
+        if (state == Reservation.Status.CONFIRMED) {
+            assertThat(results).containsExactly(Completion.CONFIRMED, Completion.STATUS_CONFLICT);
+            assertThat(mapper.find(1, 87)).isEqualTo(new Inventory(1, 87, 2, 0));
+        } else {
+            assertThat(state).isEqualTo(Reservation.Status.RELEASED);
+            assertThat(results).containsExactly(Completion.STATUS_CONFLICT, Completion.RELEASED);
+            assertThat(mapper.find(1, 87)).isEqualTo(initial);
+        }
+        assertConserved(initial);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Reservation.Status.class, names = {"CONFIRMED", "RELEASED"})
+    void completionFailureRollsBackStatusAndStock(Reservation.Status target) {
+        var initial = new Inventory(1, 87, 5, 0);
+        mapper.insert(initial);
+        var reserved = service.reserve(id(1), 1, 87, 3);
+        failBeforeStockWrite(id(1), target);
+        assertThatThrownBy(() -> {
+            if (target == Reservation.Status.CONFIRMED) {
+                service.confirm(id(1));
+            } else {
+                service.release(id(1));
+            }
+        }).hasRootCauseMessage("stock write probe");
+        transactions.executeWithoutResult(tx -> {
+            assertThat(service.find(id(1))).contains(reserved);
+            assertThat(mapper.find(1, 87)).isEqualTo(new Inventory(1, 87, 2, 3));
+            assertConserved(initial);
+        });
+    }
+
+    private void assertConserved(Inventory... initialRows) {
+        for (var initial : initialRows) {
+            var current = mapper.find(initial.shopId(), initial.skuId());
+            long confirmed = jdbc.queryForObject("""
+                    SELECT COALESCE(SUM(quantity), 0) FROM inventory_reservation
+                     WHERE shop_id = ? AND sku_id = ? AND status = 'CONFIRMED'
+                    """, Long.class, initial.shopId(), initial.skuId());
+            assertThat(current.available()).isNotNegative();
+            assertThat(current.reserved()).isNotNegative();
+            assertThat(confirmed + current.available() + current.reserved())
+                    .isEqualTo((long) initial.available() + initial.reserved());
+        }
     }
 
     private void failBeforeStockWrite(UUID id, Reservation.Status expected) {

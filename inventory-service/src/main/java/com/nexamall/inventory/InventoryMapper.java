@@ -23,4 +23,18 @@ interface InventoryMapper extends BaseMapper<Inventory> {
                AND #{quantity} > 0 AND available >= #{quantity}
             """)
     int reserve(Reservation request);
+
+    @Update("""
+            UPDATE inventory SET reserved = reserved - #{quantity}
+             WHERE shop_id = #{shopId} AND sku_id = #{skuId} AND reserved >= #{quantity}
+            """)
+    int confirm(Reservation reservation);
+
+    @Update("""
+            UPDATE inventory
+               SET available = available + #{quantity},
+                   reserved = reserved - #{quantity}
+             WHERE shop_id = #{shopId} AND sku_id = #{skuId} AND reserved >= #{quantity}
+            """)
+    int release(Reservation reservation);
 }

@@ -12,12 +12,17 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 interface ReservationMapper {
 
-    @Select("""
+    String FIND = """
             SELECT reservation_id, shop_id, sku_id, quantity, status
               FROM inventory_reservation
              WHERE reservation_id = #{id}
-            """)
+            """;
+
+    @Select(FIND)
     Optional<Reservation> find(@Param("id") UUID id);
+
+    @Select(FIND + " FOR UPDATE")
+    Optional<Reservation> lock(@Param("id") UUID id);
 
     @Insert("""
             INSERT INTO inventory_reservation (reservation_id, shop_id, sku_id, quantity, status)
@@ -27,8 +32,8 @@ interface ReservationMapper {
     int claim(@Param("request") Reservation request);
 
     @Update("""
-            UPDATE inventory_reservation SET status = 'REJECTED'
+            UPDATE inventory_reservation SET status = #{next}
              WHERE reservation_id = #{id} AND status = 'RESERVED'
             """)
-    int reject(@Param("id") UUID id);
+    int changeReserved(@Param("id") UUID id, @Param("next") Reservation.Status next);
 }
