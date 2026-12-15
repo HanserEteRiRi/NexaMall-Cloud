@@ -58,3 +58,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - `.\mvnw.cmd -B -ntp -pl inventory-service "-Dtest=InventoryApplicationTest#restartPreservesAllOutcomesAndReplaysDoNotMoveStock" test` 单项通过。关闭并重新启动 Spring 应用上下文，复用同一临时 PostgreSQL。四种状态均可查询，原请求重放、终态重复操作及反向冲突均未改变余额（可用 5、预留 2、累计确认 3）。第二次启动无待执行迁移。
 - `.\mvnw.cmd -version` 确认 Temurin 25.0.5.1、Maven 3.9.11。使用 Zonky 启动独立 PostgreSQL 17.12，执行 `.\mvnw.cmd -B -ntp clean verify`，构建成功，耗时 45.204 秒。迁移、隔离与重启 4 项，预留、并发与回滚 11 项，合计 15 项通过，失败、错误、跳过均为 0。复现步骤与操作语义见 [README](../README.md)。
 - 覆盖范围限于单服务本地事务和同库应用重启。未模拟 JVM 强制终止、数据库宕机、跨服务乱序补偿或性能压测。V1 遗留的无标识预留量保持原值。未新增自动释放或对外接口。M1 到此结束，后续阶段待确认。
+
+## M1.5 · 清理旧版工程与旧版 LICENSE
+
+- M1.4 的本地提交和 GitHub main 均为 `022f3285926ec7e3408008f101fa25ad26b7ce42`。清理前核对 971 个已跟踪文件，待删的 952 个文件与旧版 `9a5ae37` 的路径、内容和模式一致，期间没有 V2 修改。
+- 移除旧业务模块、旧部署和基础设施配置、脚本、数据样例、图片、旧说明及根目录旧 LICENSE。未创建新许可证。保留 19 个已跟踪文件，包括 V2 库存服务、两版迁移、测试、构建文件、Maven Wrapper 及其 Apache 声明。保留 Git 历史及本地未跟踪、忽略的资料。
+- Temurin 25.0.5.1、Maven 3.9.11、一次性 PostgreSQL 17.12，执行 `.\mvnw.cmd -B -ntp clean verify`，构建成功，耗时 44.425 秒。应用测试 4 项、预留测试 11 项，合计 15 项通过，失败、错误和跳过均为 0。

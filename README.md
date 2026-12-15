@@ -1,6 +1,6 @@
 # NexaMall Cloud V2
 
-当前 Maven 工程只构建 `inventory-service`。旧模块、旧说明和部署文件仍保留在仓库中，不参与 V2 构建。各阶段验证记录见 [开发进度](docs/PROGRESS.md)。
+当前 Maven 工程只构建 [库存服务](inventory-service/)。旧版工程已从当前分支的文件树移除，可在 Git 历史提交 `9a5ae37` 中查阅。各阶段验证记录见 [开发进度](docs/PROGRESS.md)。
 
 ## 构建与验证
 
