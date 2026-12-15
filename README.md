@@ -13,7 +13,11 @@
 
 在 Linux 或 macOS 上用 `./mvnw` 替换 `.\mvnw.cmd`。根 POM 继承 Spring Boot 4.1.3 的依赖和插件版本管理，Wrapper 3.3.4 固定 Maven 3.9.11 并校验下载包的 SHA-256。
 
+测试在 x86-64 环境下通过 Zonky 启动临时 PostgreSQL 17.12 进程，使用独立数据目录和随机端口，结束时关闭并清理。无需本地数据库账号或 Docker。请使用允许启动子进程的普通用户运行，PostgreSQL 的 `initdb` 不支持以 root 运行。
+
 ## 启动库存服务
+
+手动启动需要专用的空 PostgreSQL 数据库，首次启动会自动运行 Flyway。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向已有业务库或提交本地配置。
 
 ```sh
 java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server.port=0
