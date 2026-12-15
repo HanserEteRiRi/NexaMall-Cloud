@@ -1,6 +1,8 @@
 package com.nexamall.inventory;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -35,13 +37,45 @@ class InventoryApplicationTest {
                 assertThat(first.getEnvironment().getRequiredProperty("local.server.port", Integer.class))
                         .isPositive();
                 assertThat(jdbc.queryForList(tables, String.class))
-                        .containsExactlyInAnyOrder("inventory", "flyway_schema_history");
+                        .containsExactlyInAnyOrder("inventory", "inventory_reservation", "flyway_schema_history");
                 assertThat(first.getBean(InventoryMapper.class).insert(stock)).isOne();
             }
             try (var second = start(postgres)) {
-                assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success",
-                        String.class)).containsExactly("1");
+                assertThat(jdbc.queryForList("""
+                        SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank
+                        """, String.class)).containsExactly("1", "2");
                 assertThat(second.getBean(InventoryMapper.class).find(1, 87)).isEqualTo(stock);
+            }
+        }
+    }
+
+    @Test
+    void upgradesV1WithoutInventingReservationsAndEnforcesRecordConstraints() throws Exception {
+        try (var postgres = EmbeddedPostgres.start()) {
+            var source = postgres.getPostgresDatabase();
+            var jdbc = new JdbcTemplate(source);
+            Flyway.configure().dataSource(source).target("1").load().migrate();
+            jdbc.update("INSERT INTO inventory VALUES (1, 87, 8, 2), (3, 87, 5, 0)");
+            assertThat(jdbc.queryForObject("SELECT to_regclass('inventory_reservation')", String.class)).isNull();
+
+            try (var app = start(postgres)) {
+                var mapper = app.getBean(InventoryMapper.class);
+                assertThat(mapper.find(1, 87)).isEqualTo(new Inventory(1, 87, 8, 2));
+                assertThat(mapper.find(3, 87)).isEqualTo(new Inventory(3, 87, 5, 0));
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory_reservation", Long.class)).isZero();
+
+                var service = app.getBean(InventoryService.class);
+                var id = UUID.fromString("019b1234-0001-7000-8000-000000000001");
+                assertThat(service.find(id)).isEmpty();
+                String insert = "INSERT INTO inventory_reservation VALUES (?, 1, 87, ?, ?)";
+                assertThatThrownBy(() -> jdbc.update(insert, id, 0, "RESERVED"))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+                assertThatThrownBy(() -> jdbc.update(insert, id, 1, "INVALID"))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+                jdbc.update(insert, id, 9, "REJECTED");
+                assertThatThrownBy(() -> jdbc.update(insert, id, 2, "RESERVED"))
+                        .isInstanceOf(DuplicateKeyException.class);
+                assertThat(service.find(id)).contains(new Reservation(id, 1, 87, 9, Reservation.Status.REJECTED));
             }
         }
     }
