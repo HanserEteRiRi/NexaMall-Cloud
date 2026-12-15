@@ -1,6 +1,6 @@
 # NexaMall Cloud V2
 
-当前 Maven 工程只构建 [库存服务](inventory-service/)。旧版工程已从当前分支的文件树移除，可在 Git 历史提交 `9a5ae37` 中查阅。各阶段验证记录见 [开发进度](docs/PROGRESS.md)。
+当前 Maven 工程包含 [库存服务](inventory-service/) 和 [内部契约](inventory-contract/)。旧版工程可在 Git 历史提交 `9a5ae37` 中查阅。各阶段验证记录见 [开发进度](docs/PROGRESS.md)。
 
 ## 构建与验证
 
@@ -47,6 +47,12 @@ java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server
 冲突和未找到均不写入数据。确认或释放时若库存行缺失或预留量不足，抛出 `IllegalStateException`，整个操作回滚。数据库写入异常也会回滚，调用方可用原标识核对结果。库存服务不会因超时自动释放，也不记录先于预留到达的释放请求。
 
 仅当调用方已决定放弃本次尝试时，使用原参数调用 `cancel(id, shopId, skuId, quantity)`。取消先到会写入 `CANCELLED`，迟到的同参预留返回该状态且 `accepted()` 为假。预留先到则按原记录释放一次并返回 `RELEASED`。重复取消保持 `CANCELLED`、`RELEASED` 或 `REJECTED`，已确认时返回 `STATUS_CONFLICT`。换参会触发参数冲突。超时或暂时查不到记录时，不能据此判定请求已失败或主动取消。
+
+## 内部 Protobuf 契约
+
+[InventoryReservations](inventory-contract/src/main/proto/inventory/v1/reservations.proto) 定义五个一元调用。调用方只依赖 `inventory-contract` 的消息与生成桩。Reserve 和 Cancel 传入完整原始参数，Find、Confirm、Release 传入 UUIDv7。Find 命中时同时返回原始明细。
+
+库存拒绝、未找到、参数冲突、状态冲突分别为 `REJECTED`、`NOT_FOUND`、`PARAMETER_CONFLICT`、`STATUS_CONFLICT`。无效请求使用 gRPC `INVALID_ARGUMENT`。遇到 `UNAVAILABLE` 或 `DEADLINE_EXCEEDED` 时，调用结果仍可能已经提交。查证和重试沿用原标识。
 
 ## 回归验证
 

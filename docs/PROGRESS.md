@@ -70,3 +70,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - 起点为已核验的 M1.5 提交 `47d012db8c086347291a0b4eef0b4175f7868fc2`。V3 只扩展状态约束，保留 V1、V2。取消和预留使用相同 UUIDv7、店铺、SKU、数量及唯一键。普通释放遇到未知标识仍返回 NOT_FOUND。
 - 取消先到持久化 CANCELLED，重启后重试和迟到预留均不占库存。已有预留只释放一次，拒绝保持原结果，已确认不能反转，换参报冲突。超时不触发取消。
 - Java 25、独立 PostgreSQL 17.12 执行 `.\mvnw.cmd -B -ntp clean verify`，19 项通过，失败、错误、跳过均为 0。覆盖并发两种合法顺序、4 个独立事务重复取消、注入异常回滚及重启后重试，逐行核对库存守恒。
+
+## M2.2 · 内部 Protobuf 契约
+
+- M2.1 已核对 GitHub main 与本地 `20a5635dea81f2c8410ac411b12b0b729adf9fc9` 一致。新增 inventory-contract 模块，五个一元方法共享消息和生成桩。通信失败由 gRPC 状态表达，业务结果和参数冲突使用不同枚举。未引入业务实现依赖。
+- 采用 Spring Boot 4.1.3 父工程管理的 grpc-java 1.84.1、Protobuf Java 与 protoc 4.36.2、protobuf-maven-plugin 5.1.12。Java 25 执行 `.\mvnw.cmd -B -ntp -pl inventory-contract clean verify`，2 项通过。检查 JAR 包含 proto 和生成类，无库存实体和 Mapper。
+- `.\mvnw.cmd -B -ntp clean verify` 全量构建成功，契约 2 项、库存 19 项，无失败、错误或跳过。插件跳过本机 PATH 中一条无效路径，代码生成成功。本步未启动 gRPC 监听。

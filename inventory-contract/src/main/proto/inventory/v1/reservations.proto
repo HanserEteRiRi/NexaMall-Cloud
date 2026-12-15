@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package nexamall.inventory.v1;
+
+option java_package = "com.nexamall.inventory.v1";
+option java_multiple_files = true;
+option java_outer_classname = "ReservationProtocol";
+
+// Invalid input uses gRPC INVALID_ARGUMENT. Transport failures such as UNAVAILABLE
+// and DEADLINE_EXCEEDED leave the outcome unknown. Query or retry with the same ID.
+service InventoryReservations {
+  rpc Reserve(ReservationRequest) returns (ReservationReply);
+  // NOT_FOUND is an observation. A request may still be in flight.
+  rpc Find(ReservationKey) returns (ReservationReply);
+  rpc Confirm(ReservationKey) returns (ReservationReply);
+  // Does not record intent if the reservation is absent.
+  rpc Release(ReservationKey) returns (ReservationReply);
+  // Explicit abandonment only. Binds the original parameters even if it arrives first.
+  rpc Cancel(ReservationRequest) returns (ReservationReply);
+}
+
+message ReservationKey {
+  string reservation_id = 1; // Canonical UUIDv7 text.
+}
+
+message ReservationRequest {
+  string reservation_id = 1; // Same UUIDv7 for all retries of this attempt.
+  int64 shop_id = 2;
+  int64 sku_id = 3;
+  int32 quantity = 4;
+}
+
+enum Result {
+  RESULT_UNSPECIFIED = 0;
+  RESERVED = 1;
+  REJECTED = 2; // Missing stock row or insufficient quantity.
+  CONFIRMED = 3;
+  RELEASED = 4;
+  CANCELLED = 5; // Cancel arrived before Reserve. No stock was taken.
+  NOT_FOUND = 6;
+  PARAMETER_CONFLICT = 7; // ID already bound to other details.
+  STATUS_CONFLICT = 8; // Requested transition is not allowed.
+}
+
+message ReservationReply {
+  // Reserve replays return the current persisted state, including terminal states.
+  Result result = 1;
+  // Present only for Find when a record exists.
+  ReservationRequest details = 2;
+}
