@@ -17,7 +17,9 @@
 
 ## 启动库存服务
 
-手动启动需要专用的空 PostgreSQL 数据库，首次启动会自动运行 Flyway。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向已有业务库或提交本地配置。
+手动启动使用专用 PostgreSQL 数据库。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向个人已有业务库或提交本地配置。
+
+Flyway 在空库依次执行 V1 和 V2。对已完成 V1 的库存库只新增预留表，保留已有库存，不补造历史记录。V1 遗留的预留量没有对应标识，不能通过新操作单独确认或释放。
 
 ```sh
 java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server.port=0
@@ -31,6 +33,24 @@ java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server
 
 响应丢失时使用相同标识和参数重试。返回值的 `accepted()` 表示原预留是否成功，`status()` 表示当前状态。已拒绝的标识在补货后仍返回拒绝，新尝试需要新标识。无效标识、非正数量或使用同一标识更换参数均抛出 `IllegalArgumentException`。
 
-`confirm(id)` 扣减原预留量，`release(id)` 将原预留量转回可用。两者只接受预留标识，使用记录里的店铺、SKU 和数量。重复同一操作返回原终态，反向操作或处理被拒绝记录返回 `STATUS_CONFLICT`，找不到记录返回 `NOT_FOUND`。服务没有自动到期释放逻辑。
+`confirm(id)` 和 `release(id)` 只接受预留标识。服务在事务内锁定原记录，按已存的店铺、SKU 和数量更新库存。同一标识的确认与释放互斥。
+
+| 当前状态 | `confirm(id)` | `release(id)` |
+|---|---|---|
+| `RESERVED` | 转为 `CONFIRMED`，预留量减少 | 转为 `RELEASED`，预留量转回可用 |
+| `CONFIRMED` | 返回 `CONFIRMED`，库存不变 | `STATUS_CONFLICT` |
+| `RELEASED` | `STATUS_CONFLICT` | 返回 `RELEASED`，库存不变 |
+| `REJECTED` | `STATUS_CONFLICT` | `STATUS_CONFLICT` |
+| 未找到 | `NOT_FOUND` | `NOT_FOUND` |
+
+冲突和未找到均不写入数据。确认或释放时若库存行缺失或预留量不足，抛出 `IllegalStateException`，整个操作回滚。数据库写入异常也会回滚，调用方可用原标识核对结果。库存服务不会因超时自动释放，也不记录先于预留到达的释放请求。
+
+## 回归验证
+
+`InventoryApplicationTest` 覆盖空库、V1 升级和重启。重启用例复用同一个临时数据库，关闭第一个 Spring 应用上下文，再启动第二个，核对四种状态和重放后的余额。可以单独复现这项测试。
+
+```powershell
+.\mvnw.cmd -B -ntp -pl inventory-service "-Dtest=InventoryApplicationTest#restartPreservesAllOutcomesAndReplaysDoNotMoveStock" test
+```
 
 `InventoryReservationTest` 覆盖最后一件的并发竞争、同标识重试、跨店隔离、异常回滚、确认与释放互斥及库存守恒。完整验证使用上面的 `clean verify`，并发用例验证正确性，未测量吞吐量。

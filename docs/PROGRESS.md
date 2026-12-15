@@ -1,6 +1,6 @@
-# NexaMall V2 · M0 验证记录
+# NexaMall V2 · 库存服务验证记录
 
-规划版本 R99。各步的命令在对应提交的仓库根目录执行。使用 Windows x64、Temurin JDK 25.0.5.1+2、Maven Wrapper 3.3.4、Maven 3.9.11 和 Spring Boot 4.1.3。测试明细可在本地 `inventory-service/target/surefire-reports/` 查看。
+M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库根目录执行。使用 Windows x64、Temurin JDK 25.0.5.1+2、Maven Wrapper 3.3.4、Maven 3.9.11 和 Spring Boot 4.1.3。测试明细可在本地 `inventory-service/target/surefire-reports/` 查看。
 
 ## M0.1 · 工程构建通过
 
@@ -51,3 +51,10 @@
 - 先锁定预留记录，再按记录的原始店铺、SKU 和数量变更库存。仅 RESERVED 可确认或释放。重复同向操作返回原结果，反向操作和已拒绝记录返回 STATUS_CONFLICT，未知标识返回 NOT_FOUND。
 - Java 25、临时 PostgreSQL 17.12，执行 `.\mvnw.cmd -B -ntp clean verify`，14 项通过，失败、错误和跳过均为 0。两个独立事务并发确认和释放，只有一个终态生效。终态后重放原请求未再次占用。
 - 分别在写入确认、释放状态后阻断库存更新，独立事务读回原 RESERVED 状态和原库存。两店多 SKU 场景按行核对初始总量等于最终可用量、预留量与累计确认量之和，未出现负数。下一步检查应用重启后的重放。
+
+## M1.4 · 重启与回归（R100）
+
+- M1.3 推送核验通过，远端 main 与本地 `5da1eee33ce56b1ce00a1dd71311e80332b956aa` 一致。
+- `.\mvnw.cmd -B -ntp -pl inventory-service "-Dtest=InventoryApplicationTest#restartPreservesAllOutcomesAndReplaysDoNotMoveStock" test` 单项通过。关闭并重新启动 Spring 应用上下文，复用同一临时 PostgreSQL。四种状态均可查询，原请求重放、终态重复操作及反向冲突均未改变余额（可用 5、预留 2、累计确认 3）。第二次启动无待执行迁移。
+- `.\mvnw.cmd -version` 确认 Temurin 25.0.5.1、Maven 3.9.11。使用 Zonky 启动独立 PostgreSQL 17.12，执行 `.\mvnw.cmd -B -ntp clean verify`，构建成功，耗时 45.204 秒。迁移、隔离与重启 4 项，预留、并发与回滚 11 项，合计 15 项通过，失败、错误、跳过均为 0。复现步骤与操作语义见 [README](../README.md)。
+- 覆盖范围限于单服务本地事务和同库应用重启。未模拟 JVM 强制终止、数据库宕机、跨服务乱序补偿或性能压测。V1 遗留的无标识预留量保持原值。未新增自动释放或对外接口。M1 到此结束，后续阶段待确认。

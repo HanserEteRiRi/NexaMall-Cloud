@@ -1,7 +1,9 @@
 package com.nexamall.inventory;
 
-import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.util.List;
 import java.util.UUID;
+
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
@@ -10,6 +12,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import static com.nexamall.inventory.InventoryService.Completion;
+import static com.nexamall.inventory.Reservation.Status;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -45,6 +49,54 @@ class InventoryApplicationTest {
                         SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank
                         """, String.class)).containsExactly("1", "2");
                 assertThat(second.getBean(InventoryMapper.class).find(1, 87)).isEqualTo(stock);
+            }
+        }
+    }
+
+    @Test
+    void restartPreservesAllOutcomesAndReplaysDoNotMoveStock() throws Exception {
+        var pending = UUID.fromString("019b1234-0001-7000-8000-000000000011");
+        var confirmed = UUID.fromString("019b1234-0001-7000-8000-000000000012");
+        var released = UUID.fromString("019b1234-0001-7000-8000-000000000013");
+        var rejected = UUID.fromString("019b1234-0001-7000-8000-000000000014");
+        var expected = List.of(
+                new Reservation(pending, 1, 87, 2, Status.RESERVED),
+                new Reservation(confirmed, 1, 87, 3, Status.CONFIRMED),
+                new Reservation(released, 1, 87, 4, Status.RELEASED),
+                new Reservation(rejected, 1, 87, 3, Status.REJECTED));
+        var balance = new Inventory(1, 87, 5, 2);
+
+        try (var postgres = EmbeddedPostgres.start()) {
+            try (var first = start(postgres)) {
+                var mapper = first.getBean(InventoryMapper.class);
+                var service = first.getBean(InventoryService.class);
+                mapper.insert(new Inventory(1, 87, 10, 0));
+                service.reserve(pending, 1, 87, 2);
+                service.reserve(confirmed, 1, 87, 3);
+                service.reserve(released, 1, 87, 4);
+                // Only one unit remains. Release later makes a fresh request possible.
+                assertThat(service.reserve(rejected, 1, 87, 3).status()).isEqualTo(Status.REJECTED);
+                assertThat(service.confirm(confirmed)).isEqualTo(Completion.CONFIRMED);
+                assertThat(service.release(released)).isEqualTo(Completion.RELEASED);
+                assertThat(mapper.find(1, 87)).isEqualTo(balance);
+            }
+
+            try (var second = start(postgres)) {
+                var mapper = second.getBean(InventoryMapper.class);
+                var service = second.getBean(InventoryService.class);
+                for (var record : expected) {
+                    assertThat(service.find(record.reservationId())).contains(record);
+                    assertThat(service.reserve(record.reservationId(), 1, 87, record.quantity())).isEqualTo(record);
+                    assertThat(mapper.find(1, 87)).isEqualTo(balance);
+                }
+                assertThat(service.confirm(confirmed)).isEqualTo(Completion.CONFIRMED);
+                assertThat(service.release(released)).isEqualTo(Completion.RELEASED);
+                assertThat(service.release(confirmed)).isEqualTo(Completion.STATUS_CONFLICT);
+                assertThat(service.confirm(released)).isEqualTo(Completion.STATUS_CONFLICT);
+                for (var record : expected) {
+                    assertThat(service.find(record.reservationId())).contains(record);
+                }
+                assertThat(mapper.find(1, 87)).isEqualTo(balance);
             }
         }
     }
