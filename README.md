@@ -27,6 +27,8 @@ java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server
 
 ## 内部库存预留
 
-`InventoryService.reserve(shopId, skuId, quantity)` 在 Spring 本地事务中执行一条条件更新。仅当店铺和 SKU 匹配且可用量充足时，才把指定数量从可用转到预留。更新一行返回 `true`，记录不存在或库存不足返回 `false`，数量小于等于零抛出 `IllegalArgumentException`。没有请求去重，每次调用都是一次独立的预留尝试。
+`InventoryService.reserve(id, shopId, skuId, quantity)` 接收调用方提供的 UUIDv7。预留记录和库存条件更新在同一个 Spring 本地事务中提交。库存充足时返回 `RESERVED`，库存不足或没有库存行时记录 `REJECTED`。调用方可以用 `find(id)` 查询，未找到返回空 Optional。
+
+响应丢失时使用相同标识和参数重试。返回值的 `accepted()` 表示原预留是否成功，`status()` 表示当前状态。已拒绝的标识在补货后仍返回拒绝，新尝试需要新标识。无效标识、非正数量或使用同一标识更换参数均抛出 `IllegalArgumentException`。
 
 `InventoryReservationTest` 覆盖最后一件的并发竞争、跨店隔离、异常回滚和数量边界。完整验证使用上面的 `clean verify`，并发用例验证正确性，未测量吞吐量。
