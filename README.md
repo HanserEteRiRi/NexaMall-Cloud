@@ -67,6 +67,12 @@ python scripts/verify_m3.py
 
 投影只在交易库内记录，不发送外部通知。消费职责和事件 ID 共同去重。缺序、冲突或格式错误的消息单独存放在 `trade.isolated`，保留原始键、内容、分区和偏移。补齐前序后用原始键和内容重投，成功后记录解决时间。数据库异常会阻止消费进度推进。
 
+### M4 故障复现
+
+执行根工程 `clean verify`，然后依次运行 `python scripts/verify_m3.py` 与 `python scripts/verify_m4.py`。M4 脚本检查随机 Compose 项目标签后，仅终止本次创建的故障容器，验证退出码 137。三个同步点为交易提交后、Kafka 确认后和 Inbox 提交后。脚本还在一次性库内注入通知写入失败，验证事务回滚和未推进的 Kafka 消费进度。日志中的 `reject_notice` 是该断言预期触发的约束。
+
+以 `M4.5` 开头的输出记录发布积压、分区偏移差、重试次数、事件创建至投递完成的最大延迟，以及独立进程启动到本批恢复命令退出的耗时。脚本只在临时库推进中断任务的租期和样例交易的核查期限，恢复计时不含等待原租约到期的时间。数据用于功能复验，不代表生产吞吐或延迟。
+
 ## 启动库存服务
 
 手动启动使用专用 PostgreSQL 数据库。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向个人已有业务库或提交本地配置。

@@ -16,3 +16,5 @@ jobs:
       - run: ./mvnw -B -ntp clean verify
       - name: Verify isolated trade and inventory containers
         run: python3 scripts/verify_m3.py
+      - name: Verify Kafka delivery, recovery and due checks
+        run: python3 scripts/verify_m4.py

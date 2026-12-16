@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("local")
 record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckout checkout,
-                        TradeMapper trades, TradeSaga saga, LocalWorker worker, LocalKafka kafka) implements ApplicationRunner {
+                        TradeMapper trades, TradeSaga saga, LocalWorker worker, LocalKafka kafka,
+                        LocalCheckpoint checkpoint) implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(LocalTradeRunner.class);
 
     @Override
@@ -57,6 +58,9 @@ record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckou
         LOG.info("trade-start trace={} purchase={} action={}", trace, purchase.id(), action);
         String result = "prepare".equals(action) || "PARAMETER_CONFLICT".equals(purchase.phase())
                 ? purchase.phase() : saga.run(purchase.id(), trace, "abandon".equals(action));
+        if ("submit".equals(action) && "AWAITING_PAYMENT".equals(result)) {
+            checkpoint.reach("submitted");
+        }
         LOG.info("trade-result trace={} purchase={} result={}", trace, purchase.id(), result);
         if (result.equals("SHORTAGE")) {
             var items = trades.lines(purchase.id()).stream().collect(Collectors.partitioningBy(

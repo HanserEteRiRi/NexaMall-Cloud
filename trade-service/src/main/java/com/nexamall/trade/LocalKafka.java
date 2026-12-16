@@ -56,6 +56,7 @@ record LocalKafka(WorkMapper work, NoticeMapper notices, NoticeInbox inbox, Loca
     void consume(int count) {
         try (var consumer = new KafkaConsumer<String, String>(Map.of(
                 "bootstrap.servers", broker, "group.id", "payment-notice-v1", "enable.auto.commit", false,
+                "group.protocol", "classic", "session.timeout.ms", 12000, "heartbeat.interval.ms", 3000,
                 "max.poll.records", 1, "auto.offset.reset", "earliest"),
                 new StringDeserializer(), new StringDeserializer())) {
             consumer.subscribe(List.of(TOPIC));
