@@ -37,15 +37,17 @@ record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckou
             LOG.info("trade-result result=NOT_FOUND");
             return;
         }
+        var trace = UUID.randomUUID();
+        LOG.info("trade-start trace={} purchase={} action={}", trace, purchase.id(), action);
         String result = "prepare".equals(action) || "PARAMETER_CONFLICT".equals(purchase.phase())
-                ? purchase.phase() : saga.run(purchase.id(), "abandon".equals(action));
-        LOG.info("trade-result trace={} result={}", purchase.id(), result);
+                ? purchase.phase() : saga.run(purchase.id(), trace, "abandon".equals(action));
+        LOG.info("trade-result trace={} purchase={} result={}", trace, purchase.id(), result);
         if (result.equals("SHORTAGE")) {
             var items = trades.lines(purchase.id()).stream().collect(Collectors.partitioningBy(
                     line -> line.state().equals("REJECTED"),
                     Collectors.mapping(line -> line.shopId() + ":" + line.skuId() + ":" + line.quantity(),
                             Collectors.joining(","))));
-            LOG.info("trade-shortage trace={} shortage={} remaining={}", purchase.id(), items.get(true), items.get(false));
+            LOG.info("trade-shortage purchase={} shortage={} remaining={}", purchase.id(), items.get(true), items.get(false));
         }
     }
 }

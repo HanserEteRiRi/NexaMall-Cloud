@@ -19,7 +19,9 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
         }
     }
 
-    String run(UUID id, boolean abandon) {
+    private record Outcome(String state, String failure) {}
+
+    String run(UUID id, UUID trace, boolean abandon) {
         while (true) {
             // The row lock serializes decisions only. Commit the intent before leaving for the network.
             Step step = transaction.execute(status -> decide(id, abandon));
@@ -27,11 +29,12 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
                 return step.phase;
             }
             var line = step.line;
-            String outcome = call(id, step);
+            Outcome outcome = call(trace, step);
             // A late reply cannot overwrite an outcome already recorded by another worker.
-            int changed = trades.move(line.reservationId(), step.intent, outcome);
-            LOG.info("trade-step trace={} reservation={} outcome={} applied={}", id, line.reservationId(), outcome, changed);
-            if (changed == 1 && (outcome.equals("UNKNOWN") || outcome.equals(step.intent))) {
+            int changed = trades.move(line.reservationId(), step.intent, outcome.state, outcome.failure);
+            LOG.info("trade-step trace={} purchase={} reservation={} outcome={} applied={}",
+                    trace, id, line.reservationId(), outcome, changed);
+            if (changed == 1 && (outcome.state.equals("UNKNOWN") || outcome.state.equals(step.intent))) {
                 return step.phase;
             }
         }
@@ -79,7 +82,7 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
     }
 
     private Step intent(String phase, TradeMapper.Line line, String intent) {
-        trades.move(line.reservationId(), line.state(), intent);
+        trades.move(line.reservationId(), line.state(), intent, null);
         return new Step(phase, intent, line);
     }
 
@@ -88,25 +91,33 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
         return Step.done(phase);
     }
 
-    private String call(UUID id, Step step) {
+    private Outcome call(UUID trace, Step step) {
         var line = step.line;
         String uncertain = step.intent.equals("RESERVING") ? "UNKNOWN" : step.intent;
         try {
             Result result = switch (step.intent) {
-                case "RESERVING" -> inventory.reserve(id, line);
-                case "RELEASING" -> inventory.release(id, line.reservationId());
-                case "CANCELLING" -> inventory.cancel(id, line);
+                case "RESERVING" -> inventory.reserve(trace, line);
+                case "RELEASING" -> inventory.release(trace, line.reservationId());
+                case "CANCELLING" -> inventory.cancel(trace, line);
                 default -> throw new IllegalStateException("Invalid inventory operation");
             };
-            return switch (result) {
+            String state = switch (result) {
                 case RESERVED -> step.intent.equals("RESERVING") ? "RESERVED" : "CONFLICT";
                 case REJECTED, RELEASED, CANCELLED -> result.name();
                 case NOT_FOUND, RESULT_UNSPECIFIED, UNRECOGNIZED -> uncertain;
                 case CONFIRMED, STATUS_CONFLICT, PARAMETER_CONFLICT -> "CONFLICT";
             };
+            return new Outcome(state, state.equals("CONFLICT") || state.equals(uncertain) ? result.name() : null);
         } catch (StatusRuntimeException failure) {
-            LOG.warn("trade-unknown trace={} reservation={} status={}", id, line.reservationId(), failure.getStatus().getCode());
-            return uncertain;
+            var code = failure.getStatus().getCode();
+            String kind = switch (code) {
+                case INVALID_ARGUMENT, FAILED_PRECONDITION, OUT_OF_RANGE, PERMISSION_DENIED,
+                        UNAUTHENTICATED, UNIMPLEMENTED -> "PERMANENT";
+                case UNAVAILABLE, RESOURCE_EXHAUSTED -> "TRANSIENT";
+                default -> "VERIFY";
+            };
+            LOG.warn("trade-failure trace={} reservation={} category={} status={}", trace, line.reservationId(), kind, code);
+            return new Outcome(kind.equals("PERMANENT") ? "CONFLICT" : uncertain, kind + "/" + code);
         }
     }
 }

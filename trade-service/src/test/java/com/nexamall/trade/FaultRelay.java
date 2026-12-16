@@ -25,7 +25,7 @@ import io.grpc.stub.StreamObserver;
 // One checkout per relay. All stock operations still run in the separate inventory JAR.
 final class FaultRelay extends InventoryReservationsGrpc.InventoryReservationsImplBase
         implements ServerInterceptor, AutoCloseable {
-    enum Fault { DROP_RESPONSE, HOLD_RESERVE, HOLD_RELEASE, DELAY_REQUEST }
+    enum Fault { INVALID, DROP_RESPONSE, HOLD_RESERVE, HOLD_RELEASE, DELAY_REQUEST }
 
     private static final Metadata.Key<String> TRACE = Metadata.Key.of("x-correlation-id", Metadata.ASCII_STRING_MARSHALLER);
     private final Server server;
@@ -72,6 +72,10 @@ final class FaultRelay extends InventoryReservationsGrpc.InventoryReservationsIm
 
     @Override
     public void reserve(ReservationRequest request, StreamObserver<ReservationReply> observer) {
+        if (fault == Fault.INVALID) {
+            observer.onError(Status.INVALID_ARGUMENT.asRuntimeException());
+            return;
+        }
         if (fault == Fault.DELAY_REQUEST && delayed.complete(request)) {
             observer.onError(Status.UNAVAILABLE.asRuntimeException());
             return;

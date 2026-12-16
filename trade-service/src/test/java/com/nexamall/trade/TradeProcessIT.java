@@ -61,8 +61,10 @@ class TradeProcessIT {
             String log = first.success();
             String replay = second.success();
             UUID id = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
-            assertThat(log).contains("trace=" + id + " result=PREPARING");
-            assertThat(replay).contains("trace=" + id + " result=PREPARING");
+            assertThat(id.version()).isEqualTo(7);
+            assertThat(callTrace(log)).isNotEqualTo(callTrace(replay)).isNotEqualTo(id);
+            assertThat(log).contains("purchase=" + id + " result=PREPARING");
+            assertThat(replay).contains("purchase=" + id + " result=PREPARING");
             System.out.printf("M3.2 concurrent tradePids=%d,%d purchase=%s%n",
                     first.process.pid(), second.process.pid(), id);
         }
@@ -117,12 +119,13 @@ class TradeProcessIT {
             assertThat(submit(silent.getLocalPort(), "retry", BASKET))
                     .contains("status=DEADLINE_EXCEEDED", "result=PREPARING");
         }
+        assertThat(lastFailure()).isEqualTo("VERIFY/DEADLINE_EXCEEDED");
         assertThat(states()).containsExactly("UNKNOWN", "NEW", "NEW");
         assertThat(tradeDb.queryForObject("SELECT expires_at IS NULL FROM trade.purchase", Boolean.class)).isTrue();
         UUID id = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
         UUID first = tradeDb.queryForObject("SELECT reservation_id FROM trade.line WHERE state='UNKNOWN'", UUID.class);
         assertThat(submit(port, "retry", BASKET)).contains("method=Find reservation=" + first,
-                "method=Reserve reservation=" + first, "trace=" + id + " result=AWAITING_PAYMENT");
+                "method=Reserve reservation=" + first, "purchase=" + id + " result=AWAITING_PAYMENT");
         assertThat(states()).containsExactly("RESERVED", "RESERVED", "RESERVED");
         String expiry = tradeDb.queryForObject("SELECT expires_at::text FROM trade.purchase", String.class);
         assertThat(expiry).isNotBlank();
@@ -131,7 +134,7 @@ class TradeProcessIT {
         assertThat(stockDb.queryForList("SELECT reservation_id FROM inventory_reservation", UUID.class))
                 .containsExactlyInAnyOrderElementsOf(tradeDb.queryForList("SELECT reservation_id FROM trade.line", UUID.class));
         balances("9/1", "3/2", "1/1", "9/0");
-        System.out.printf("M3.3 trace=%s retry=%s expires=%s%n", id, first, expiry);
+        System.out.printf("M3.3 purchase=%s retry=%s expires=%s%n", id, first, expiry);
     }
 
     private static String resume(int target, String action, String key) throws Exception {
@@ -177,14 +180,14 @@ class TradeProcessIT {
     }
 
     private static UUID verifySingleCheckout() {
-        UUID trace = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
+        UUID purchase = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
         assertThat(tradeDb.queryForObject("SELECT count(*) FROM trade.shop_order", Integer.class)).isEqualTo(2);
         assertThat(states()).containsExactly("RESERVED", "RESERVED", "RESERVED");
         assertThat(stockDb.queryForList("SELECT reservation_id FROM inventory_reservation WHERE status='RESERVED'", UUID.class))
                 .containsExactlyInAnyOrderElementsOf(tradeDb.queryForList("SELECT reservation_id FROM trade.line", UUID.class));
         balances("9/1", "3/2", "1/1", "9/0");
-        assertThat(inventory.output.toString()).contains("trace=" + trace + " method=Reserve");
-        return trace;
+        assertThat(purchase.version()).isEqualTo(7);
+        return purchase;
     }
 
     @Test
@@ -193,15 +196,17 @@ class TradeProcessIT {
         try (var relay = new FaultRelay(port, FaultRelay.Fault.DROP_RESPONSE)) {
             assertThat(submit(relay.port(), "lost", BASKET)).contains("status=UNAVAILABLE", "result=PREPARING");
             assertThat(relay.awaitCommit().getResult()).isEqualTo(Result.RESERVED);
+            assertThat(lastFailure()).isEqualTo("TRANSIENT/UNAVAILABLE");
         }
         assertThat(states()).containsExactly("UNKNOWN", "NEW", "NEW");
         balances("9/1", "5/0", "2/0", "9/0");
         UUID first = stockDb.queryForObject("SELECT reservation_id FROM inventory_reservation", UUID.class);
         String logs = resume(port, "recover", "lost");
-        UUID trace = verifySingleCheckout();
-        assertThat(logs).contains("method=Find reservation=" + first, "trace=" + trace + " result=AWAITING_PAYMENT")
+        UUID purchase = verifySingleCheckout();
+        assertThat(inventory.output.toString()).contains("trace=" + callTrace(logs) + " method=Find");
+        assertThat(logs).contains("method=Find reservation=" + first, "purchase=" + purchase + " result=AWAITING_PAYMENT")
                 .doesNotContain("method=Reserve reservation=" + first);
-        System.out.printf("M3.5 lost response trace=%s reconciled=%s%n", trace, first);
+        System.out.printf("M3.5 lost response purchase=%s reconciled=%s%n", purchase, first);
     }
 
     @Test
@@ -224,10 +229,10 @@ class TradeProcessIT {
             assertThat(caller.process.isAlive()).isTrue();
             assertThat(caller.process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)).isTrue();
             assertThat(caller.process.exitValue()).isNotZero();
-            UUID trace = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
-            System.out.printf("M3.5 %s inventoryPid=%d killedTradePid=%d trace=%s states=%s%n",
-                    fault, inventory.process.pid(), caller.process.pid(), trace, states());
-            assertThat(caller.output.toString()).contains("trace=" + trace).doesNotContain("trade-result");
+            UUID purchase = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
+            System.out.printf("M3.5 %s inventoryPid=%d killedTradePid=%d purchase=%s states=%s%n",
+                    fault, inventory.process.pid(), caller.process.pid(), purchase, states());
+            assertThat(caller.output.toString()).contains("purchase=" + purchase).doesNotContain("trade-result");
         }
     }
 
@@ -272,12 +277,33 @@ class TradeProcessIT {
                 gate.commit();
                 String one = first.success();
                 String two = second.success();
-                UUID trace = verifySingleCheckout();
-                assertThat(one).contains("trace=" + trace + " result=AWAITING_PAYMENT");
-                assertThat(two).contains("trace=" + trace + " result=AWAITING_PAYMENT");
-                System.out.printf("M3.5 blocked writers=%d,%d trace=%s%n", first.process.pid(), second.process.pid(), trace);
+                UUID purchase = verifySingleCheckout();
+                assertThat(one).contains("purchase=" + purchase + " result=AWAITING_PAYMENT");
+                assertThat(two).contains("purchase=" + purchase + " result=AWAITING_PAYMENT");
+                System.out.printf("M3.5 blocked writers=%d,%d purchase=%s%n", first.process.pid(), second.process.pid(), purchase);
             }
         }
+    }
+
+    private static UUID callTrace(String log) {
+        var match = Pattern.compile("trade-result trace=([0-9a-f-]+)").matcher(log);
+        assertThat(match.find()).as(log).isTrue();
+        return UUID.fromString(match.group(1));
+    }
+
+    private static String lastFailure() {
+        return tradeDb.queryForObject("SELECT last_failure FROM trade.line WHERE last_failure IS NOT NULL", String.class);
+    }
+
+    @Test
+    void invalidParametersStopAutomaticAndManualReplay() throws Exception {
+        seed(2);
+        try (var relay = new FaultRelay(port, FaultRelay.Fault.INVALID)) {
+            assertThat(submit(relay.port(), "bad", BASKET)).contains("result=CONFLICT");
+        }
+        assertThat(lastFailure()).isEqualTo("PERMANENT/INVALID_ARGUMENT");
+        assertThat(resume(port, "recover", "bad")).contains("result=CONFLICT").doesNotContain("trade-rpc");
+        balances("10/0", "5/0", "2/0", "9/0");
     }
 
     private static JdbcTemplate createDatabase(String name) {

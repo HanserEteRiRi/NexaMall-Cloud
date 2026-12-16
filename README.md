@@ -27,6 +27,8 @@ java -jar trade-service/target/trade-service-2.0.0-SNAPSHOT.jar --spring.profile
 
 ### 本地交易
 
+日志中 `purchase` 是交易主键，新建交易和预留使用独立 UUIDv7。`trace` 每次调用重新生成，独立于买家提交键。历史主键保持不变。库存参数错误与业务冲突停止推进，临时不可达和超时均保留查证路径。`trade.line.last_failure` 保留最近一次异常分类和状态码或业务冲突原因。
+
 沿用交易服务的本地启动方式，将探测参数换为 `--trade.action=prepare --trade.buyer=7 --trade.key=one --trade.items=1:87:1,1:88:2,2:87:1` 可只保存交易。明细格式为店铺、SKU、数量，用冒号分隔。仅 local 环境提供固定报价，1 店 87、88 和 2 店 87 分别为 8000、2000 和 7500 日元。示例生成两张子单，总额 19500 日元。提交时会按店铺和 SKU 排序并合并重复项。同一买家同键重放沿用原报价和预留标识，换参返回 PARAMETER_CONFLICT。
 
 将 `prepare` 换成 `submit` 会在提交本地事务后按店铺和 SKU 逐行预留。每次发送前先提交 RESERVING。通信异常保留 UNKNOWN，同键重试先用原标识 Find，查不到时继续使用相同标识和参数 Reserve。只有全部为 RESERVED 时交易才进入 AWAITING_PAYMENT，统一记录 15 分钟期限，重放不延长。此阶段不执行到期关单。
@@ -49,7 +51,7 @@ java -jar trade-service/target/trade-service-2.0.0-SNAPSHOT.jar --spring.profile
 python scripts/verify_m3.py
 ```
 
-脚本以随机项目名启动 [隔离的 Compose 环境](compose.m3.yaml)，需要能拉取 `postgres:17.12` 和 `eclipse-temurin:25-jre`。两个服务只读挂载各自的 JAR。两个数据库各用独立内部网络、临时密码和内存数据目录，服务间仅共享 RPC 网络，宿主机不发布端口。测试脚本在临时库存库写入样例，提交跨店交易、同键重放和缺货交易，按交易 ID 核对两端调用记录，分别查库断言子单、明细和余额。脚本退出时清理本次项目。
+脚本以随机项目名启动 [隔离的 Compose 环境](compose.m3.yaml)，需要能拉取 `postgres:17.12` 和 `eclipse-temurin:25-jre`。两个服务只读挂载各自的 JAR。两个数据库各用独立内部网络、临时密码和内存数据目录，服务间仅共享 RPC 网络，宿主机不发布端口。测试脚本在临时库存库写入样例，提交跨店交易、同键重放和缺货交易，按交易 ID 核对重放，按调用标识核对两端日志，分别查库断言子单、明细和余额。脚本退出时清理本次项目。
 
 ## 启动库存服务
 

@@ -60,26 +60,19 @@ class LocalCheckout {
             totals.merge(item.shop, Math.multiplyExact(price, quantity), Math::addExact);
         });
         long total = totals.values().stream().reduce(0L, Math::addExact);
-        UUID id = UUID.randomUUID();
+        UUID id = Ids.v7();
         if (trades.claim(id, buyer, key, request, total) == 0) {
             // PostgreSQL waited for the competing transaction. Read its committed snapshot.
             return replay(trades.find(buyer, key), request);
         }
         totals.forEach((shop, amount) -> trades.insertShop(id, shop, amount));
         quantities.forEach((item, quantity) -> trades.insertLine(id, item.shop, item.sku, quantity,
-                PRICES.get(item), reservationId()));
+                PRICES.get(item), Ids.v7()));
         return new TradeMapper.Purchase(id, request, "PREPARING");
     }
 
     private static TradeMapper.Purchase replay(TradeMapper.Purchase existing, String request) {
         return existing.request().equals(request) ? existing
                 : new TradeMapper.Purchase(existing.id(), existing.request(), "PARAMETER_CONFLICT");
-    }
-
-    private static UUID reservationId() {
-        UUID random = UUID.randomUUID();
-        // UUIDv7 uses a 48-bit millisecond timestamp and the same variant bits as v4.
-        return new UUID((System.currentTimeMillis() << 16) | 0x7000L | (random.getMostSignificantBits() & 0xfffL),
-                random.getLeastSignificantBits());
     }
 }

@@ -129,3 +129,8 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - 释放提交后中断交易 PID 38504，关联标识 `fde95fbe-b2f4-46ed-969f-03ed1ef2fc6d`，进度 RELEASING、RESERVED、REJECTED。恢复后两行 RELEASED，余额 10/0、5/0、0/0、9/0，再次恢复没有 RPC。延迟的预留在明确取消后送达，仍为 CANCELLED。
 - Docker 后端退出，重启残留的 Desktop 客户端后恢复，无数据重置。Docker 20.10.24、Compose 2.17.2、Python 3.12.10，`python scripts/verify_m3.py` 实测成功。两个 PostgreSQL 17.12 实例、两个 Temurin 25 JRE 服务。首笔与重放同为 `0987ce6b-a022-44ad-a9af-5d2873531cba`，缺货交易 `3930e7a6-61ec-4b9e-a915-468343521517`。共 4 张子单、6 条明细，3 条已预留、2 条已释放、1 条已拒绝。临时项目已清理。
 - Java 25 下 Netty 原生库加载有警告，未影响本次验证。未覆盖跨主机分区、数据库故障切换或压力测试。恢复需显式触发，未实现付款、到期处理或后台调度。M3 至此申请独立验收。
+
+## M4.1 · 标识与库存故障分类
+
+- M3 基线为 `49e1a9da0ad943a6eb75a38edff9f7324d838e25`，远端一致，GitHub Verify 49741104337 已通过。新交易和预留使用独立 UUIDv7。每次提交或恢复另有调用标识。V3 仅新增最近失败原因，既有主键不变。
+- ` .\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#concurrent*+invalid*+unknown*+faultLost*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、跨进程 4 项，无失败或跳过。两个进程共享交易 `01a27dff-02ca-76f1-bede-64da09d5c882`，调用标识不同。INVALID_ARGUMENT 持久化为永久失败，手工恢复未再发请求。UNAVAILABLE 与 DEADLINE_EXCEEDED 分别记录临时失败和待查证，继续使用原预留标识。

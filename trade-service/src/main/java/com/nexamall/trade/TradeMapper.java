@@ -24,10 +24,11 @@ interface TradeMapper {
     List<Line> lines(@Param("id") UUID id);
 
     @Update("""
-            UPDATE trade.line SET state = #{next}
+            UPDATE trade.line SET state = #{next}, last_failure = COALESCE(#{failure,jdbcType=VARCHAR}, last_failure)
              WHERE reservation_id = #{id} AND state = #{expected}
             """)
-    int move(@Param("id") UUID id, @Param("expected") String expected, @Param("next") String next);
+    int move(@Param("id") UUID id, @Param("expected") String expected, @Param("next") String next,
+             @Param("failure") String failure);
 
     @Update("""
             UPDATE trade.purchase SET phase = #{phase},

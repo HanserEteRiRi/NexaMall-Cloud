@@ -34,13 +34,13 @@ def check(actual, expected):
 def submit(key, items, expected):
     output = compose("run", "--rm", "-T", "--no-deps", "trade", "--trade.action=submit",
                      "--trade.buyer=7", "--trade.key=" + key, "--trade.items=" + items)
-    match = re.search(r"trade-result trace=([0-9a-f-]+) result=(\w+)", output)
+    match = re.search(r"trade-result trace=([0-9a-f-]+) purchase=([0-9a-f-]+) result=(\w+)", output)
     if not match:
         raise RuntimeError(output)
-    trace, phase = match.groups()
+    trace, purchase, phase = match.groups()
     check(phase, expected)
-    print(f"M3 Compose trace={trace} result={phase}", flush=True)
-    return trace
+    print(f"M3 Compose trace={trace} purchase={purchase} result={phase}", flush=True)
+    return trace, purchase
 
 
 def verify():
@@ -54,9 +54,11 @@ def verify():
 
     sql("inventory", "INSERT INTO inventory VALUES (1,87,10,0),(1,88,5,0),(2,87,1,0),(3,87,9,0)")
     items = "1:87:1,1:88:2,2:87:1"
-    trace = submit("success", items, "AWAITING_PAYMENT")
-    check(submit("success", items, "AWAITING_PAYMENT"), trace)
-    failed = submit("shortage", items, "SHORTAGE")
+    trace, purchase = submit("success", items, "AWAITING_PAYMENT")
+    replay, same = submit("success", items, "AWAITING_PAYMENT")
+    check(same, purchase)
+    check(trace != replay, True)
+    failed, _ = submit("shortage", items, "SHORTAGE")
     logs = compose("logs", "inventory")
     check(f"trace={trace} method=Reserve" in logs, True)
     check(f"trace={failed} method=Release" in logs, True)
