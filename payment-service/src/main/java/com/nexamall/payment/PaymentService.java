@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import com.nexamall.payment.v1.AttemptKey;
+import com.nexamall.payment.v1.ExpireRequest;
 import com.nexamall.payment.v1.Operation;
 import com.nexamall.payment.v1.Outcome;
 import com.nexamall.payment.v1.Snapshot;
@@ -52,17 +53,26 @@ final class PaymentService {
         return invoke(find(key.getPurchaseId(), key.getKey()), channel::close);
     }
 
-    private Outcome claim(Snapshot snapshot, String key) {
-        String purchase = snapshot.getPurchaseId();
-        byte[] bytes = snapshot.toByteArray();
+    private void ensureOrder(Snapshot snapshot) {
         db.update("""
                 INSERT INTO payment.orders (purchase_id,buyer_id,amount,currency,expires_ms,snapshot)
                 VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING
-                """, purchase, snapshot.getBuyerId(), snapshot.getAmount(), snapshot.getCurrency(),
-                snapshot.getExpiresMs(), bytes);
-        byte[] saved = db.queryForObject("SELECT snapshot FROM payment.orders WHERE purchase_id=? FOR UPDATE",
-                byte[].class, purchase);
-        if (!Arrays.equals(saved, bytes)) return result(CONFLICT);
+                """, snapshot.getPurchaseId(), snapshot.getBuyerId(), snapshot.getAmount(), snapshot.getCurrency(),
+                snapshot.getExpiresMs(), snapshot.toByteArray());
+    }
+
+    private String lockOrder(Snapshot snapshot) {
+        return db.query("SELECT snapshot,status FROM payment.orders WHERE purchase_id=? FOR UPDATE",
+                (rs, row) -> Arrays.equals(snapshot.toByteArray(), rs.getBytes(1)) ? rs.getString(2) : "CONFLICT",
+                snapshot.getPurchaseId()).stream().findFirst().orElse("MISSING");
+    }
+
+    private Outcome claim(Snapshot snapshot, String key) {
+        String purchase = snapshot.getPurchaseId();
+        ensureOrder(snapshot);
+        String state = lockOrder(snapshot);
+        if ("CONFLICT".equals(state)) return result(CONFLICT);
+        if ("CLOSING".equals(state) || "CLOSED".equals(state)) return result(EXPIRED);
 
         var replay = find(purchase, key);
         if (replay.hasOperation()) return replay;
@@ -74,6 +84,11 @@ final class PaymentService {
         if (snapshot.getExpiresMs() <= System.currentTimeMillis()) return result(EXPIRED);
         if (unresolved(current)) return result(BUSY);
 
+        return createAttempt(snapshot, key);
+    }
+
+    private Outcome createAttempt(Snapshot snapshot, String key) {
+        String purchase = snapshot.getPurchaseId();
         UUID id = v7();
         int inserted = db.update("""
                 INSERT INTO payment.attempts (attempt_id,purchase_id,buyer_id,request_key)
@@ -82,6 +97,71 @@ final class PaymentService {
         if (inserted == 0) return result(CONFLICT);
         db.update("UPDATE payment.orders SET current_attempt=? WHERE purchase_id=?", id, purchase);
         return find(purchase, key);
+    }
+
+    Outcome expire(ExpireRequest request) {
+        Snapshot snapshot = request.getSnapshot();
+        if (!valid(snapshot)) return result(REVIEW);
+        Outcome attempt = tx.execute(transaction -> beginClosure(snapshot, request.getLegacy()));
+        if (!unresolved(attempt) || !attempt.hasOperation()) return attempt;
+
+        // The order is fenced against Start. Do not hold its row lock across either RPC.
+        Operation op = attempt.getOperation();
+        try {
+            Outcome reply = channel.query(op);
+            if (!op.equals(reply.getOperation())) return result(REVIEW);
+            switch (reply.getStatus()) {
+                case PENDING, NOT_FOUND, FAILED -> reply = channel.close(op);
+                case PAID, CLOSED -> { }
+                default -> { return result(REVIEW); }
+            }
+            if (!op.equals(reply.getOperation())) return result(REVIEW);
+            return finishClosure(reply);
+        } catch (StatusRuntimeException failure) {
+            return attempt.toBuilder().setStatus(UNKNOWN).build();
+        }
+    }
+
+    private Outcome beginClosure(Snapshot snapshot, boolean legacy) {
+        boolean due = snapshot.getExpiresMs() <= System.currentTimeMillis();
+        if (!legacy && due) ensureOrder(snapshot);
+        String state = lockOrder(snapshot);
+        if ("CONFLICT".equals(state) || ("MISSING".equals(state) && legacy)) return result(REVIEW);
+        String purchase = snapshot.getPurchaseId();
+        Outcome current = find(purchase, "");
+        if ("PAID".equals(state)) return current;
+        if ("CLOSED".equals(state)) return current.toBuilder().setStatus(CLOSED).build();
+        if (!due) return result(PENDING);
+        if (!current.hasOperation()) {
+            if (legacy) return result(REVIEW);
+            current = createAttempt(snapshot, "expire-" + v7());
+            if (!current.hasOperation()) return result(REVIEW);
+        }
+        db.update("UPDATE payment.orders SET status='CLOSING' WHERE purchase_id=?", purchase);
+        // Even a locally failed or cancelled attempt must be checked against the channel.
+        return current.toBuilder().setStatus(UNKNOWN).build();
+    }
+
+    private Outcome finishClosure(Outcome reply) {
+        return tx.execute(transaction -> {
+            Operation op = reply.getOperation();
+            String purchase = op.getPurchaseId();
+            String state = db.queryForObject("SELECT status FROM payment.orders WHERE purchase_id=? FOR UPDATE",
+                    String.class, purchase);
+            Outcome current = find(purchase, "");
+            if (!current.getOperation().equals(op)) return result(REVIEW);
+            if ("PAID".equals(state)) return current;
+            if ("CLOSED".equals(state)) return current.toBuilder().setStatus(CLOSED).build();
+            if (!"CLOSING".equals(state)) return result(REVIEW);
+            if (reply.getStatus() != PAID && reply.getStatus() != CLOSED && reply.getStatus() != FAILED) {
+                return result(REVIEW);
+            }
+            Outcome saved = apply(reply);
+            if (saved.getStatus() != reply.getStatus()) return result(REVIEW);
+            if (saved.getStatus() == PAID) return saved;
+            finishOrder(op, CLOSED);
+            return saved.toBuilder().setStatus(CLOSED).build();
+        });
     }
 
     private Outcome find(String purchase, String key) {
@@ -131,15 +211,17 @@ final class PaymentService {
             case CONFLICT -> { return reply; }
             default -> { return saved.toBuilder().setStatus(UNKNOWN).build(); }
         }
-        if (reply.getStatus() == PAID) {
-            db.update("UPDATE payment.orders SET status='PAID' WHERE purchase_id=?", purchase);
-            db.update("""
-                    INSERT INTO payment.outbox (event_id,purchase_id,attempt_id,event_type,amount,currency)
-                    VALUES (?,?,?,'PAID',?,?)
-                    """, v7(), purchase, UUID.fromString(operation.getAttemptId()),
-                    operation.getAmount(), operation.getCurrency());
-        }
+        if (reply.getStatus() == PAID) finishOrder(operation, PAID);
         return reply;
+    }
+
+    private void finishOrder(Operation operation, Status state) {
+        db.update("UPDATE payment.orders SET status=? WHERE purchase_id=?", state.name(), operation.getPurchaseId());
+        db.update("""
+                INSERT INTO payment.outbox (event_id,purchase_id,attempt_id,event_type,amount,currency)
+                VALUES (?,?,?,?,?,?)
+                """, v7(), operation.getPurchaseId(), UUID.fromString(operation.getAttemptId()), state.name(),
+                operation.getAmount(), operation.getCurrency());
     }
 
     private static boolean unresolved(Outcome attempt) {

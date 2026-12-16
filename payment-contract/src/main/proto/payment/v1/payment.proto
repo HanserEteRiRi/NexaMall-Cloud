@@ -65,6 +65,10 @@ message AttemptKey {
   string purchase_id = 1;
   string key = 2;
 }
+message ExpireRequest {
+  Snapshot snapshot = 1;
+  bool legacy = 2;
+}
 
 service Channel {
   rpc Query(Operation) returns (Outcome);
@@ -80,4 +84,5 @@ service Payments {
   rpc Query(AttemptKey) returns (Outcome);
   rpc Close(AttemptKey) returns (Outcome);
   rpc Observe(Outcome) returns (Outcome);
+  rpc Expire(ExpireRequest) returns (Outcome);
 }

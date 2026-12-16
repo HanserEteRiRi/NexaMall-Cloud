@@ -3,6 +3,7 @@ package com.nexamall.payment;
 import java.util.function.Supplier;
 
 import com.nexamall.payment.v1.AttemptKey;
+import com.nexamall.payment.v1.ExpireRequest;
 import com.nexamall.payment.v1.StartRequest;
 import com.nexamall.payment.v1.Operation;
 import com.nexamall.payment.v1.Outcome;
@@ -40,6 +41,11 @@ final class PaymentsEndpoint extends PaymentsGrpc.PaymentsImplBase {
     @Override
     public void observe(Outcome request, StreamObserver<Outcome> response) {
         send(response, () -> payments.observe(request));
+    }
+
+    @Override
+    public void expire(ExpireRequest request, StreamObserver<Outcome> response) {
+        send(response, () -> payments.expire(request));
     }
 
     private void send(StreamObserver<Outcome> response, Supplier<Outcome> call) {

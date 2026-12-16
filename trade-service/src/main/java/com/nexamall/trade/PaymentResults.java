@@ -66,7 +66,7 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
         return parsed;
     }
 
-    private record Purchase(String phase, long total, String currency, UUID paidAttempt) {}
+    private record Purchase(String phase, long total, String currency, UUID finalAttempt, boolean expired) {}
 
     String receive(ConsumerRecord<String, byte[]> record) {
         return tx.execute(status -> apply(record));
@@ -85,21 +85,27 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
             return isolate(record, "INVALID");
         }
         var operation = event.getOutcome().getOperation();
-        if (!operation.getPurchaseId().equals(record.key()) || event.getOutcome().getStatus() != Status.PAID
+        Status outcome = event.getOutcome().getStatus();
+        boolean paid = outcome == Status.PAID;
+        if (!operation.getPurchaseId().equals(record.key()) || (!paid && outcome != Status.CLOSED)
                 || operation.getShopId() != 0 || !operation.getRefundId().isEmpty()) {
             return isolate(record, "INVALID");
         }
         var order = db.query("""
-                SELECT phase,total,currency,paid_attempt_id FROM trade.purchase WHERE id=? FOR UPDATE
+                SELECT phase,total,currency,COALESCE(paid_attempt_id,closed_attempt_id),expires_at <= clock_timestamp()
+                  FROM trade.purchase WHERE id=? FOR UPDATE
                 """, (rs, row) -> new Purchase(rs.getString(1), rs.getLong(2), rs.getString(3),
-                        rs.getObject(4, UUID.class)), purchase).stream().findFirst().orElse(null);
+                        rs.getObject(4, UUID.class), rs.getBoolean(5)), purchase).stream().findFirst().orElse(null);
         if (order == null) return isolate(record, "UNKNOWN_PURCHASE");
         if (order.total != operation.getAmount() || !order.currency.equals(operation.getCurrency())) {
             return isolate(record, "AMOUNT_CONFLICT");
         }
-        boolean replay = order.phase.equals("PAID") && attempt.equals(order.paidAttempt);
+        if (!paid && !order.expired) return isolate(record, "PREMATURE_CLOSE");
+        boolean replay = attempt.equals(order.finalAttempt) && (paid ? order.phase.equals("PAID")
+                : order.phase.equals("CLOSING") || order.phase.equals("CLOSED"));
         if (!replay && (!order.phase.equals("AWAITING_PAYMENT") || Boolean.TRUE.equals(db.queryForObject(
-                "SELECT EXISTS (SELECT FROM trade.purchase WHERE paid_attempt_id=?)", Boolean.class, attempt)))) {
+                "SELECT EXISTS (SELECT FROM trade.purchase WHERE COALESCE(paid_attempt_id,closed_attempt_id)=?)",
+                Boolean.class, attempt)))) {
             return isolate(record, "PAYMENT_CONFLICT");
         }
         if (db.update("""
@@ -110,10 +116,19 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
                     byte[].class, eventId);
             return Arrays.equals(prior, record.value()) ? "DUPLICATE" : isolate(record, "ID_CONFLICT");
         }
-        // A second event for the same successful attempt must not restart confirmation.
+        db.update("""
+                UPDATE trade.payment_review SET status='RESOLVED',retry_at=NULL,last_result=?
+                 WHERE purchase_id=?
+                """, outcome.name(), purchase);
+        // A second event for the same terminal decision must not restart stock work.
         if (replay) return "REPLAY";
-        db.update("UPDATE trade.purchase SET phase='PAID',paid_attempt_id=? WHERE id=?", attempt, purchase);
-        db.update("UPDATE trade.line SET state='CONFIRMING' WHERE purchase_id=? AND state='RESERVED'", purchase);
+        if (paid) {
+            db.update("UPDATE trade.purchase SET phase='PAID',paid_attempt_id=? WHERE id=?", attempt, purchase);
+        } else {
+            db.update("UPDATE trade.purchase SET phase='CLOSING',closed_attempt_id=? WHERE id=?", attempt, purchase);
+        }
+        db.update("UPDATE trade.line SET state=? WHERE purchase_id=? AND state='RESERVED'",
+                paid ? "CONFIRMING" : "RELEASING", purchase);
         return "APPLIED";
     }
 
@@ -126,32 +141,44 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
     void advance(UUID purchaseId) {
         UUID trace = Ids.v7();
         while (true) {
-            var line = tx.execute(status -> next(purchaseId));
+            var step = tx.execute(status -> next(purchaseId));
+            var line = step.line;
             if (line == null) {
-                LOG.info("payment-confirmed purchase={}", purchaseId);
+                LOG.info("payment-{} purchase={}", step.paid ? "confirmed" : "closed", purchaseId);
                 return;
             }
-            Result result = inventory.confirm(trace, line);
-            if (result != Result.CONFIRMED) {
-                throw new IllegalStateException("Unconfirmed reservation " + line.reservationId() + " result=" + result);
+            Result result = step.paid ? inventory.confirm(trace, line) : inventory.release(trace, line);
+            if (result != (step.paid ? Result.CONFIRMED : Result.RELEASED)) {
+                throw new IllegalStateException("Unexpected reservation " + line.reservationId() + " result=" + result);
             }
-            checkpoint.reach("confirmed");
-            trades.move(line.reservationId(), "CONFIRMING", "CONFIRMED");
+            checkpoint.reach(step.paid ? "confirmed" : "released");
+            trades.move(line.reservationId(), line.state(), result.name());
         }
     }
 
-    private TradeMapper.Line next(UUID purchaseId) {
-        if (!"PAID".equals(trades.lock(purchaseId))) throw new IllegalStateException("Payment required");
+    private record Step(boolean paid, TradeMapper.Line line) {}
+
+    private Step next(UUID purchaseId) {
+        String phase = trades.lock(purchaseId);
+        if ("CLOSED".equals(phase)) return new Step(false, null);
+        boolean paid = "PAID".equals(phase);
+        if (!paid && !"CLOSING".equals(phase)) throw new IllegalStateException("Payment decision required");
         var lines = trades.lines(purchaseId);
         if (lines.isEmpty()) throw new IllegalStateException("Missing purchase lines");
         for (var line : lines) {
-            if (line.state().equals("CONFIRMING")) return line;
-            if (!line.state().equals("CONFIRMED")) throw new IllegalStateException("Unexpected line " + line);
+            if (line.state().equals(paid ? "CONFIRMING" : "RELEASING")) return new Step(paid, line);
+            if (!line.state().equals(paid ? "CONFIRMED" : "RELEASED")) {
+                throw new IllegalStateException("Unexpected line " + line);
+            }
+        }
+        if (!paid) {
+            db.update("UPDATE trade.purchase SET phase='CLOSED' WHERE id=?", purchaseId);
+            return new Step(false, null);
         }
         db.update("""
                 UPDATE trade.shop_order SET fulfillment='READY'
                  WHERE purchase_id=? AND fulfillment='BLOCKED'
                 """, purchaseId);
-        return null;
+        return new Step(true, null);
     }
 }

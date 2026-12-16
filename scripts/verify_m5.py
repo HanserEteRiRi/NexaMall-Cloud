@@ -66,6 +66,38 @@ def paid_checkout():
     print(f"M5.3 purchase={purchase} attempt={attempt} paid=19500 confirmed=3 ready=2", flush=True)
 
 
+def expired_checkout():
+    before = sql("inventory", "SELECT available,reserved FROM inventory ORDER BY shop_id,sku_id")
+    _, purchase = submit("expired", BASKET, "AWAITING_PAYMENT")
+    args = ("--trade.buyer=7", "--trade.key=expired")
+    sql("trade", f"""UPDATE trade.purchase SET expires_at=now()-interval '1 second' WHERE id='{purchase}';
+                     UPDATE trade.work SET due_at=(SELECT expires_at FROM trade.purchase WHERE id='{purchase}')
+                       WHERE purchase_id='{purchase}' AND kind='DUE'""")
+    check("applied=1" in run("trade", "due"), True)
+    for attempt in range(1, 4):
+        run("trade", "check-due", *args, "--trade.payment.port=1")
+        state = "REVIEW" if attempt == 3 else "PENDING_CHECK"
+        check(sql("trade", f"SELECT attempts,status FROM trade.payment_review WHERE purchase_id='{purchase}'"),
+              f"{attempt}|{state}")
+        if attempt < 3:
+            sql("trade", f"UPDATE trade.payment_review SET retry_at=now() WHERE purchase_id='{purchase}'")
+    check(sql("trade", f"""SELECT retry_at>now()+interval '4 minutes' FROM trade.payment_review
+                            WHERE purchase_id='{purchase}'"""), "t")
+    check(sql("trade", f"SELECT phase FROM trade.purchase WHERE id='{purchase}'"), "AWAITING_PAYMENT")
+    check(sql("inventory", "SELECT count(*) FROM inventory_reservation WHERE status='RESERVED'"), "3")
+    sql("trade", f"UPDATE trade.payment_review SET retry_at=now() WHERE purchase_id='{purchase}'")
+    check("outcome=CLOSED" in run("trade", "check-due", *args), True)
+    check(sql("channel", f"SELECT status FROM channel.payment_attempt WHERE purchase_id='{purchase}'"), "CLOSED")
+    check(sql("inventory", "SELECT count(*) FROM inventory_reservation WHERE status='RESERVED'"), "3")
+    publish()
+    run("trade", "consume-results")
+    run("trade", "advance", *args)
+    check(sql("trade", f"SELECT phase,expires_at IS NOT NULL FROM trade.purchase WHERE id='{purchase}'"), "CLOSED|t")
+    check(sql("trade", f"SELECT status FROM trade.payment_review WHERE purchase_id='{purchase}'"), "RESOLVED")
+    check(sql("inventory", "SELECT available,reserved FROM inventory ORDER BY shop_id,sku_id"), before)
+    print(f"M5.4 purchase={purchase} unresolved=3 retained=3 resolved=CLOSED released=3", flush=True)
+
+
 def verify():
     env.start("kafka", "payment", "channel")
     for service in ("payment", "channel"):
@@ -77,7 +109,9 @@ def verify():
             raise RuntimeError(compose("logs", service))
     kafka("topics", "--create", "--topic", "payment.results.v1", "--partitions", "3", "--replication-factor", "1")
     sql("inventory", "INSERT INTO inventory VALUES (1,87,10,0),(1,88,5,0),(2,87,2,0),(3,87,9,0)")
-    paid_checkout()
+    if "--expiry-only" not in sys.argv:
+        paid_checkout()
+    expired_checkout()
 
 
 if __name__ == "__main__":

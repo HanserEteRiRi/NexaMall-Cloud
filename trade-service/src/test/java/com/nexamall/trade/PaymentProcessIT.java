@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.nexamall.payment.v1.AttemptKey;
 import com.nexamall.payment.v1.ChannelGrpc;
+import com.nexamall.payment.v1.ExpireRequest;
 import com.nexamall.payment.v1.Item;
 import com.nexamall.payment.v1.Operation;
 import com.nexamall.payment.v1.Outcome;
@@ -99,7 +100,7 @@ class PaymentProcessIT {
                 .setReservationId(Ids.v7().toString()).build();
     }
 
-    private static StartRequest request(String key) {
+    static StartRequest request(String key) {
         var snapshot = Snapshot.newBuilder().setBuyerId(7).setCurrency("JPY").setAmount(19500)
                 .setExpiresMs(System.currentTimeMillis() + 900000).setPurchaseId(Ids.v7().toString())
                 .addShops(Shop.newBuilder().setShopId(1).setAmount(12000)
@@ -108,7 +109,7 @@ class PaymentProcessIT {
         return StartRequest.newBuilder().setKey(key).setSnapshot(snapshot).build();
     }
 
-    private static AttemptKey ref(StartRequest request) {
+    static AttemptKey ref(StartRequest request) {
         return AttemptKey.newBuilder().setPurchaseId(request.getSnapshot().getPurchaseId()).setKey(request.getKey()).build();
     }
 
@@ -183,5 +184,60 @@ class PaymentProcessIT {
         assertThat(ledger.queryForObject("""
                 SELECT count(*) FROM payment.outbox WHERE purchase_id=? AND event_type='PAID' AND amount=19500
                 """, Integer.class, ref(request).getPurchaseId())).isOne();
+    }
+
+    static StartRequest ending(String key, long deadline) {
+        var request = request(key);
+        return request.toBuilder().setSnapshot(request.getSnapshot().toBuilder().setExpiresMs(deadline)).build();
+    }
+
+    static ExpireRequest expiry(StartRequest request) {
+        return ExpireRequest.newBuilder().setSnapshot(request.getSnapshot()).build();
+    }
+
+    @Test
+    void expiryIsFencedForNewPurchasesAndAmbiguousLegacyStaysUnderReview() {
+        long past = System.currentTimeMillis() - 1000;
+        var legacy = ending("legacy", past);
+        assertThat(payments().expire(expiry(legacy).toBuilder().setLegacy(true).build()).getStatus())
+                .isEqualTo(Status.REVIEW);
+        assertThat(ledger.queryForObject("SELECT count(*) FROM payment.orders WHERE purchase_id=?", Integer.class,
+                ref(legacy).getPurchaseId())).isZero();
+        var fresh = ending("never", past);
+        assertThat(payments().start(fresh).getStatus()).isEqualTo(Status.EXPIRED);
+        var closed = payments().expire(expiry(fresh));
+        assertThat(closed.getStatus()).isEqualTo(Status.CLOSED);
+        assertThat(payments().expire(expiry(fresh))).isEqualTo(closed);
+        assertThat(simulator().open(closed.getOperation())).isEqualTo(closed);
+        assertThat(simulator().decide(closed.toBuilder().setStatus(Status.PAID).build())).isEqualTo(closed);
+        assertThat(ledger.queryForObject("SELECT event_type FROM payment.outbox WHERE purchase_id=?", String.class,
+                ref(fresh).getPurchaseId())).isEqualTo("CLOSED");
+    }
+
+    @Test
+    void expiryRespectsBothChannelWinnersAndRecoversLostNotification() throws Exception {
+        long end = System.currentTimeMillis() + 2500;
+        var paidFirst = ending("pay-wins", end);
+        var closedFirst = ending("close-wins", end);
+        var contested = ending("battle", end);
+        var paid = payments().start(paidFirst).toBuilder().setStatus(Status.PAID).build();
+        var late = payments().start(closedFirst).toBuilder().setStatus(Status.PAID).build();
+        var concurrent = payments().start(contested).toBuilder().setStatus(Status.PAID).build();
+        assertThat(simulator().decide(paid)).isEqualTo(paid);
+        assertThat(payments().expire(expiry(closedFirst)).getStatus()).isEqualTo(Status.PENDING);
+        org.awaitility.Awaitility.await().until(() -> System.currentTimeMillis() > end);
+        assertThat(payments().expire(expiry(paidFirst))).isEqualTo(paid);
+        assertThat(payments().expire(expiry(closedFirst)).getStatus()).isEqualTo(Status.CLOSED);
+        assertThat(simulator().decide(late).getStatus()).isEqualTo(Status.CLOSED);
+        race(() -> payments().expire(expiry(contested)), () -> simulator().decide(concurrent));
+        for (var request : new StartRequest[]{paidFirst, closedFirst, contested}) {
+            String purchase = ref(request).getPurchaseId();
+            String winner = bank.queryForObject("SELECT status FROM channel.payment_attempt WHERE purchase_id=?",
+                    String.class, purchase);
+            assertThat(winner).isIn("PAID", "CLOSED");
+            assertThat(ledger.queryForObject("SELECT event_type FROM payment.outbox WHERE purchase_id=?",
+                    String.class, purchase)).isEqualTo(winner);
+            System.out.printf("M5.4 key=%s winner=%s%n", request.getKey(), winner);
+        }
     }
 }

@@ -51,7 +51,7 @@ record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckou
         String key = env.getRequiredProperty("trade.key");
         var purchase = switch (action) {
             case "prepare", "submit" -> checkout.prepare(buyer, key, env.getRequiredProperty("trade.items"));
-            case "recover", "abandon", "pay", "query-pay", "close-attempt", "advance" -> trades.find(buyer, key);
+            case "recover", "abandon", "pay", "query-pay", "close-attempt", "advance", "check-due" -> trades.find(buyer, key);
             default -> throw new IllegalArgumentException("Unknown local trade command");
         };
         if (purchase == null) {
@@ -60,6 +60,10 @@ record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckou
         }
         if ("advance".equals(action)) {
             results.advance(purchase.id());
+            return;
+        }
+        if ("check-due".equals(action)) {
+            payments.checkDue(purchase);
             return;
         }
         if (action.equals("pay") || action.equals("query-pay") || action.equals("close-attempt")) {

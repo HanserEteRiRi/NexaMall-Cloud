@@ -183,3 +183,10 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - M5.2 远端核对为 `0e337a7c8c8b6d1af2dfbe1cc0764ccd1700565d`。渠道响应、主动查询、通知使用同一支付状态机。资金成功与 Outbox 同事务，发布到 payment.results.v1。交易 Inbox 和逐行确认意图同事务，全部确认才允许履约。付款期限与金额快照保留。
 - `.\mvnw.cmd -B -ntp "-Dit.test=PaymentProcessIT#*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、支付独立进程 4 项，无失败、错误、跳过。错误金额与币种均拒绝，回调与查询竞争和重复通知仅产生一条 PAID 事件。
 - `python scripts/verify_m5.py` 在隔离容器中完成交易 `01a27e98-8e84-7efa-8602-db401cd9e3bc` 付款 19500 JPY。Inbox 提交后、第一行库存确认提交后分别强制结束交易进程（137）。重启识别重复，第一行确认后可履约子单为 0，最终三行已确认，两张子单 12000 与 7500 均 READY，库存余额 9/0、3/0、1/0、9/0。
+
+## M5.4 · 到期查款与渠道关单
+
+- M5.3 远端核对为 `526378177ee0c2512b72ad0178a64365cb259e2d`。其首次 Verify 49785601586 在构建前下载 Maven 3.9.11 失败，已重跑。M5.1、M5.2 的托管验证通过。
+- 原 due 仅登记，新增 check-due 领取并触发查款。新交易无尝试时仍按稳定标识先查再关，无法判定的历史单保留 REVIEW。未知结果保留库存，前两次间隔 10、30 秒，第三次转 REVIEW，后续间隔 300 秒。显式执行核查命令驱动。资金结果与关闭结果互斥，交易只消费渠道确认的整单关闭事件后逐行释放。
+- `.\mvnw.cmd -B -ntp "-Dit.test=PaymentProcessIT,ExpiryFaultIT" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过 2 项契约、7 项支付与渠道用例，零失败、错误、跳过。付款先到、关单先到、两者竞争分别为 PAID、CLOSED、PAID。真实进程代理覆盖已关丢响应、延迟发起、持续离线期间已收款及丢通知。未知期间无关闭事件。
+- `python scripts/verify_m5.py --expiry-only` 通过。隔离库将未付款交易的期限提前，连续三次不可达仍有 3 行预留，登记 REVIEW；仅临时库推进下次核查时间，恢复查款关单后由 Kafka 触发释放 3 行，余额全部恢复，期限保留。
