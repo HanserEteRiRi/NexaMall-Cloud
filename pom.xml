@@ -19,6 +19,7 @@
     <modules>
         <module>inventory-contract</module>
         <module>inventory-service</module>
+        <module>trade-service</module>
     </modules>
 
     <properties>

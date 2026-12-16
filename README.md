@@ -1,6 +1,6 @@
 # NexaMall Cloud V2
 
-当前 Maven 工程包含 [库存服务](inventory-service/) 和 [内部契约](inventory-contract/)。旧版工程可在 Git 历史提交 `9a5ae37` 中查阅。各阶段验证记录见 [开发进度](docs/PROGRESS.md)。
+当前 Maven 工程包含 [交易服务](trade-service/)、[库存服务](inventory-service/) 和 [内部契约](inventory-contract/)。旧版工程可在 Git 历史提交 `9a5ae37` 中查阅。各阶段验证记录见 [开发进度](docs/PROGRESS.md)。
 
 ## 构建与验证
 
@@ -14,6 +14,16 @@
 在 Linux 或 macOS 上用 `./mvnw` 替换 `.\mvnw.cmd`。根 POM 继承 Spring Boot 4.1.3 的依赖和插件版本管理，Wrapper 3.3.4 固定 Maven 3.9.11 并校验下载包的 SHA-256。
 
 测试在 x86-64 环境下通过 Zonky 启动临时 PostgreSQL 17.12 进程，使用独立数据目录和随机端口，结束时关闭并清理。无需本地数据库账号或 Docker。请使用允许启动子进程的普通用户运行，PostgreSQL 的 `initdb` 不支持以 root 运行。
+
+## 独立服务进程
+
+从根目录运行 `clean verify` 会先打包两个服务，再由 Failsafe 启动独立 JVM。仅测试进程负责创建临时 PostgreSQL 的 inventory 和 trade 库以及各自的登录角色，并撤销跨库连接权限。交易服务只依赖生成桩，通过回环 TCP 调用 Find，单次截止时间 5 秒。可在两端日志按 `trace` 串联请求。集成测试报告位于 `trade-service/target/failsafe-reports/`。
+
+库存 gRPC 默认禁用。显式设置 `--inventory.grpc.mode=local` 后绑定 127.0.0.1，端口由 `--inventory.grpc.port` 指定，默认 9090。仅在隔离容器网络使用 `container` 模式，不向宿主机发布端口。交易服务的本地命令只在 `local` 配置下启用，一次执行后关闭，无入站端口。在独立配置交易数据库连接的终端可执行如下探测。
+
+```sh
+java -jar trade-service/target/trade-service-2.0.0-SNAPSHOT.jar --spring.profiles.active=local --trade.action=find --trade.reservation=019b1234-0001-7000-8000-000000000001
+```
 
 ## 启动库存服务
 
@@ -54,7 +64,7 @@ java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server
 
 库存拒绝、未找到、参数冲突、状态冲突分别为 `REJECTED`、`NOT_FOUND`、`PARAMETER_CONFLICT`、`STATUS_CONFLICT`。无效请求使用 gRPC `INVALID_ARGUMENT`。遇到 `UNAVAILABLE` 或 `DEADLINE_EXCEEDED` 时，调用结果仍可能已经提交。查证和重试沿用原标识。
 
-gRPC 入口校验标准 UUIDv7 文本、正整数店铺和 SKU 标识及正数量。内部运行异常返回 `INTERNAL`，不透传异常细节。正常启动应用不开放 gRPC 端口。仅在测试中使用 Netty 以明文 TCP 绑定 `127.0.0.1` 的随机端口，独立客户端使用生成桩，关闭自动重试。单独复现联调时从根目录执行以下命令，`-am` 会同时编译契约模块。
+gRPC 入口校验标准 UUIDv7 文本、正整数店铺和 SKU 标识及正数量。内部运行异常返回 `INTERNAL`，不透传异常细节。M2 测试中使用 Netty 以明文 TCP 绑定 `127.0.0.1` 的随机端口，独立客户端使用生成桩，关闭自动重试。单独复现联调时从根目录执行以下命令，`-am` 会同时编译契约模块。
 
 ```powershell
 .\mvnw.cmd -B -ntp -pl inventory-service -am "-Dtest=InventoryGrpcTest" "-Dsurefire.failIfNoSpecifiedTests=false" clean test
