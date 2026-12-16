@@ -12,12 +12,18 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Profile("local")
-record LocalTradeRunner(Environment env, InventoryClient inventory) implements ApplicationRunner {
+record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckout checkout) implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(LocalTradeRunner.class);
 
     @Override
     public void run(ApplicationArguments args) {
         String action = env.getRequiredProperty("trade.action");
+        if ("prepare".equals(action)) {
+            var purchase = checkout.prepare(env.getRequiredProperty("trade.buyer", Long.class),
+                    env.getRequiredProperty("trade.key"), env.getRequiredProperty("trade.items"));
+            LOG.info("trade-result trace={} result={}", purchase.id(), purchase.phase());
+            return;
+        }
         if (!"find".equals(action)) {
             throw new IllegalArgumentException("Unknown local trade command");
         }

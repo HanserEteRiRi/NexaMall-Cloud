@@ -103,3 +103,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - M2 基线及 GitHub main 为 `b25d7576748d6ee19d4bcc79b12506f155f1c0ed`。新增交易模块、独立 Flyway schema 和 Java 25 CI。交易本地命令执行一次退出，无入站端口。库存 gRPC 默认禁用，本机和容器模式分别配置。容器模式只用于隔离网络。
 - Windows x64、Java 25、Maven 3.9.11、临时 PostgreSQL 17.12。Failsafe 启动两个独立 JAR，专属账号无法连接另一服务的库。生成桩调用 Find，截止时间 5000 ms，两端核对关联标识。专项验证库存 PID 16060，交易 PID 40428，端口 3041。
 - `.\mvnw.cmd -B -ntp clean verify` 构建成功，M2 的 28 项和跨进程 1 项均通过，无失败、错误、跳过。全量运行库存 PID 17840、交易 PID 36280、回环端口 4536，关联标识 `a4fa31e5-d647-44e1-abcd-919b425c7ebd`，结果 NOT_FOUND。CI 托管执行状态需在推送后单独核对。
+
+## M3.2 · 幂等交易与报价快照
+
+- M3.1 本地与远端均为 `80159a3cca0769ead965f6d5080643dfdcc941da`，GitHub Verify 49738455485 通过。
+- 交易库 V2 新建交易、店铺子单和明细。在一个本地事务中按买家和提交键竞争唯一约束，保存规范化请求、JPY 报价、金额、UUIDv7 及初始进度。仅 local 配置提供测试身份入口与报价。
+- `.\mvnw.cmd -B -ntp "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、独立进程 2 项，无失败、错误、跳过。首次初始化探测误用 UUIDv4 被库存校验拒绝，已修正测试输入。重跑交易 PID 13088 和 6024 共用一笔交易，两个子单 12000 和 7500 日元，三行合计 19500 日元，均未预留，到期时间为空。换参冲突，另一买家同键独立生成 16000 日元交易。

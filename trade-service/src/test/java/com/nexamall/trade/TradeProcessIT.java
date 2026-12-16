@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -31,6 +32,58 @@ class TradeProcessIT {
         tradeDb = createDatabase("trade");
         inventory = start("inventory", "--inventory.grpc.mode=local", "--inventory.grpc.port=0");
         port = inventory.listening.get(45, TimeUnit.SECONDS);
+        try (var init = trade(port, "--trade.action=find", "--trade.reservation=019b1234-0001-7000-8000-000000000002")) {
+            init.success();
+        }
+    }
+
+    @BeforeEach
+    void clearTemporaryDatabases() {
+        tradeDb.execute("TRUNCATE trade.line, trade.shop_order, trade.purchase");
+        stockDb.execute("TRUNCATE inventory_reservation, inventory");
+    }
+
+    private static Child checkout(int target, String action, long buyer, String key, String items) throws IOException {
+        return trade(target, "--trade.action=" + action, "--trade.buyer=" + buyer, "--trade.key=" + key,
+                "--trade.items=" + items);
+    }
+
+    private static final String BASKET = "1:87:1,1:88:2,2:87:1";
+
+    @Test
+    void concurrentPreparationBindsBuyerKeyAndSnapshotsPerShop() throws Exception {
+        try (var first = checkout(port, "prepare", 7, "one", BASKET);
+             var second = checkout(port, "prepare", 7, "one", "2:87:1,1:88:1,1:87:1,1:88:1")) {
+            String log = first.success();
+            String replay = second.success();
+            UUID id = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
+            assertThat(log).contains("trace=" + id + " result=PREPARING");
+            assertThat(replay).contains("trace=" + id + " result=PREPARING");
+            System.out.printf("M3.2 concurrent tradePids=%d,%d purchase=%s%n",
+                    first.process.pid(), second.process.pid(), id);
+        }
+        assertThat(tradeDb.queryForObject("""
+                SELECT total FROM trade.purchase WHERE currency='JPY' AND expires_at IS NULL
+                   AND total=(SELECT sum(total) FROM trade.shop_order)
+                   AND total=(SELECT sum(subtotal) FROM trade.line)
+                """, Long.class)).isEqualTo(19500);
+        assertThat(tradeDb.queryForList("SELECT total FROM trade.shop_order ORDER BY shop_id", Long.class))
+                .containsExactly(12000L, 7500L);
+        assertThat(tradeDb.queryForList("SELECT unit_price FROM trade.line ORDER BY shop_id,sku_id", Long.class))
+                .containsExactly(8000L, 2000L, 7500L);
+        List<UUID> reservations = tradeDb.queryForList("SELECT reservation_id FROM trade.line WHERE state='NEW'", UUID.class);
+        assertThat(reservations).hasSize(3).doesNotHaveDuplicates().allMatch(r -> r.version() == 7 && r.variant() == 2);
+        try (var conflict = checkout(port, "prepare", 7, "one", "1:87:2");
+             var other = checkout(port, "prepare", 8, "one", "1:87:2")) {
+            assertThat(conflict.success()).contains("result=PARAMETER_CONFLICT");
+            assertThat(other.success()).contains("result=PREPARING");
+        }
+        assertThat(tradeDb.queryForList("SELECT total FROM trade.purchase ORDER BY buyer_id", Long.class))
+                .containsExactly(19500L, 16000L);
+        assertThat(tradeDb.queryForList("""
+                SELECT reservation_id FROM trade.line JOIN trade.purchase ON purchase_id=id WHERE buyer_id=7
+                """, UUID.class)).containsExactlyInAnyOrderElementsOf(reservations);
+        assertThat(stockDb.queryForObject("SELECT count(*) FROM inventory_reservation", Integer.class)).isZero();
     }
 
     private static JdbcTemplate createDatabase(String name) {
