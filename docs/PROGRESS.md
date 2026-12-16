@@ -172,3 +172,8 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 
 - 起点 `bc3e69786518a4f0250657c555ad0e9bb38ce1e8` 与远端一致。新增 payment-contract、payment-service、channel-service。两个服务必须显式启用 local 配置和对应的 mode 才监听 gRPC，模拟渠道与支付各有独立库、账号及迁移。
 - `.\mvnw.cmd -B -ntp "-Dit.test=PaymentProcessIT#*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项及独立进程 1 项。首次测试遇到监听早于数据库就绪，已为两个监听器增加数据库初始化依赖并复验。支付 PID 12360、模拟渠道 PID 4188，两账号无跨库 CONNECT 权限。经支付适配器和真实 TCP 查询依次返回 NOT_FOUND、PENDING 和金额不符的 CONFLICT。
+
+## M5.2 · 支付主单与尝试
+
+- M5.1 核对远端为 `a5a4f96fd44fa1472fd1a2e5c925cf2699951a76`。交易入口 pay 从数据库读取金额、币种、店铺、原明细和期限。支付主单以交易为唯一键，尝试按买家与支付键判重。渠道按原尝试标识条件收款和关单，数据库约束一笔交易最多一笔成功。
+- `.\mvnw.cmd -B -ntp "-Dit.test=PaymentProcessIT#*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、独立支付与渠道进程 3 项，无失败、错误、跳过。支付 PID 18408、渠道 PID 20264。同键并发创建一条尝试，改变期限返回 CONFLICT，未知时换键返回 BUSY，关闭与失败后允许在期限内换键。成功后重试仍为一笔 19500 JPY，迟到请求不能重开已关尝试。未知场景在临时库模拟未写回状态。

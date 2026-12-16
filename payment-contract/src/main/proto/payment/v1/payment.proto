@@ -33,9 +33,44 @@ message Outcome {
   Status status = 2;
 }
 
+message Item {
+  string reservation_id = 1;
+  int64 sku_id = 2;
+  int32 quantity = 3;
+  int64 subtotal = 4;
+}
+message Shop {
+  int64 shop_id = 1;
+  int64 amount = 2;
+  repeated Item items = 3;
+}
+message Snapshot {
+  string purchase_id = 1;
+  int64 buyer_id = 2;
+  int64 amount = 3;
+  string currency = 4;
+  int64 expires_ms = 5;
+  repeated Shop shops = 6;
+}
+message StartRequest {
+  Snapshot snapshot = 1;
+  string key = 2;
+}
+message AttemptKey {
+  string purchase_id = 1;
+  string key = 2;
+}
+
 service Channel {
   rpc Query(Operation) returns (Outcome);
+  rpc Open(Operation) returns (Outcome);
+  rpc Close(Operation) returns (Outcome);
+  // Local simulator only. There is no real gateway.
+  rpc Decide(Outcome) returns (Outcome);
 }
 service Payments {
   rpc Probe(Operation) returns (Outcome);
+  rpc Start(StartRequest) returns (Outcome);
+  rpc Query(AttemptKey) returns (Outcome);
+  rpc Close(AttemptKey) returns (Outcome);
 }

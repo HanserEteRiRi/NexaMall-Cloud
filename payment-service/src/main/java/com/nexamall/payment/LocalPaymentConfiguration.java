@@ -2,13 +2,10 @@ package com.nexamall.payment;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.util.concurrent.TimeUnit;
 
-import com.nexamall.payment.v1.ChannelGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
-import io.grpc.Status;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +15,8 @@ import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitializat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration(proxyBeanMethods = false)
 @Profile("local")
@@ -42,21 +41,19 @@ class LocalPaymentConfiguration {
 
     @Bean
     PaymentChannel paymentChannel(ManagedChannel simulator) {
-        var stub = ChannelGrpc.newBlockingStub(simulator);
-        return request -> {
-            var result = stub.withDeadlineAfter(3, TimeUnit.SECONDS).query(request);
-            if (!result.hasOperation() || !request.equals(result.getOperation())) {
-                throw Status.DATA_LOSS.withDescription("Channel operation mismatch").asRuntimeException();
-            }
-            return result;
-        };
+        return new LocalChannel(simulator);
+    }
+
+    @Bean
+    PaymentService paymentService(PaymentChannel channel, JdbcTemplate db, TransactionTemplate tx) {
+        return new PaymentService(channel, db, tx);
     }
 
     @Bean(destroyMethod = "shutdownNow")
     @DependsOnDatabaseInitialization
-    Server paymentServer(PaymentChannel channel, @Value("${payment.port:9091}") int port) throws IOException {
+    Server paymentServer(PaymentService payments, @Value("${payment.port:9091}") int port) throws IOException {
         var address = new InetSocketAddress(container ? "0.0.0.0" : "127.0.0.1", port);
-        var server = NettyServerBuilder.forAddress(address).addService(new PaymentsEndpoint(channel)).build().start();
+        var server = NettyServerBuilder.forAddress(address).addService(new PaymentsEndpoint(payments)).build().start();
         LOG.info("payment-listener port={}", server.getPort());
         return server;
     }

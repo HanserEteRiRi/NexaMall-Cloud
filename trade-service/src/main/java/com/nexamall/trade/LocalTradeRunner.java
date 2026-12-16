@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 @Profile("local")
 record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckout checkout,
                         TradeMapper trades, TradeSaga saga, LocalWorker worker, LocalKafka kafka,
-                        LocalCheckpoint checkpoint) implements ApplicationRunner {
+                        LocalCheckpoint checkpoint, PaymentCommands payments) implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(LocalTradeRunner.class);
 
     @Override
@@ -47,11 +47,15 @@ record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckou
         String key = env.getRequiredProperty("trade.key");
         var purchase = switch (action) {
             case "prepare", "submit" -> checkout.prepare(buyer, key, env.getRequiredProperty("trade.items"));
-            case "recover", "abandon" -> trades.find(buyer, key);
+            case "recover", "abandon", "pay", "query-pay", "close-attempt" -> trades.find(buyer, key);
             default -> throw new IllegalArgumentException("Unknown local trade command");
         };
         if (purchase == null) {
             LOG.info("trade-result result=NOT_FOUND");
+            return;
+        }
+        if (action.equals("pay") || action.equals("query-pay") || action.equals("close-attempt")) {
+            payments.execute(action, purchase);
             return;
         }
         var trace = UUID.randomUUID();

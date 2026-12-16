@@ -1,8 +1,18 @@
 package com.nexamall.trade;
 
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import com.nexamall.payment.v1.AttemptKey;
+import com.nexamall.payment.v1.ChannelGrpc;
+import com.nexamall.payment.v1.Item;
 import com.nexamall.payment.v1.Operation;
+import com.nexamall.payment.v1.Outcome;
+import com.nexamall.payment.v1.Shop;
+import com.nexamall.payment.v1.Snapshot;
+import com.nexamall.payment.v1.StartRequest;
 import com.nexamall.payment.v1.PaymentsGrpc;
 import com.nexamall.payment.v1.Status;
 import com.nexamall.trade.TradeProcessIT.Child;
@@ -73,5 +83,81 @@ class PaymentProcessIT {
         assertThat(payments().probe(op.toBuilder().setAmount(1).build()).getStatus()).isEqualTo(Status.CONFLICT);
         System.out.printf("M5.1 paymentPid=%d channelPid=%d probe=NOT_FOUND/PENDING/CONFLICT%n",
                 payment.process.pid(), channel.process.pid());
+    }
+
+    private static ChannelGrpc.ChannelBlockingStub simulator() {
+        return ChannelGrpc.newBlockingStub(channelRpc).withDeadlineAfter(10, TimeUnit.SECONDS);
+    }
+
+    private static Item item(long sku, int qty, long total) {
+        return Item.newBuilder().setSkuId(sku).setQuantity(qty).setSubtotal(total)
+                .setReservationId(Ids.v7().toString()).build();
+    }
+
+    private static StartRequest request(String key) {
+        var snapshot = Snapshot.newBuilder().setBuyerId(7).setCurrency("JPY").setAmount(19500)
+                .setExpiresMs(System.currentTimeMillis() + 900000).setPurchaseId(Ids.v7().toString())
+                .addShops(Shop.newBuilder().setShopId(1).setAmount(12000)
+                        .addItems(item(87, 1, 8000)).addItems(item(88, 2, 4000)))
+                .addShops(Shop.newBuilder().setShopId(2).setAmount(7500).addItems(item(87, 1, 7500)));
+        return StartRequest.newBuilder().setKey(key).setSnapshot(snapshot).build();
+    }
+
+    private static AttemptKey ref(StartRequest request) {
+        return AttemptKey.newBuilder().setPurchaseId(request.getSnapshot().getPurchaseId()).setKey(request.getKey()).build();
+    }
+
+    private static void race(Callable<Outcome> first, Callable<Outcome> second) throws Exception {
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            var one = tasks.submit(first);
+            var two = tasks.submit(second);
+            assertThat(one.get(25, TimeUnit.SECONDS)).isEqualTo(two.get(25, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void concurrentReplayChargesOnlyOnceAndRejectsChangedSnapshot() throws Exception {
+        var request = request("same");
+        race(() -> payments().start(request), () -> payments().start(request));
+        var open = payments().start(request);
+        assertThat(open.getStatus()).isEqualTo(Status.PENDING);
+        assertThat(UUID.fromString(open.getOperation().getAttemptId()).version()).isEqualTo(7);
+        var changed = request.getSnapshot().toBuilder().setExpiresMs(request.getSnapshot().getExpiresMs() + 1);
+        assertThat(payments().start(request.toBuilder().setSnapshot(changed).build()).getStatus()).isEqualTo(Status.CONFLICT);
+        var another = request.toBuilder().setKey("second").build();
+        assertThat(payments().start(another).getStatus()).isEqualTo(Status.BUSY);
+        var paid = open.toBuilder().setStatus(Status.PAID).build();
+        assertThat(simulator().decide(paid)).isEqualTo(paid);
+        assertThat(payments().query(ref(request))).isEqualTo(paid);
+        assertThat(payments().start(request)).isEqualTo(paid);
+        assertThat(payments().start(another)).isEqualTo(paid);
+        assertThat(payments().close(ref(request))).isEqualTo(paid);
+        assertThat(bank.queryForObject("""
+                SELECT amount FROM channel.payment_attempt WHERE purchase_id=? AND currency='JPY' AND status='PAID'
+                """, Long.class, ref(request).getPurchaseId())).isEqualTo(19500L);
+        assertThat(ledger.queryForObject("SELECT count(*) FROM payment.attempts WHERE purchase_id=?", Integer.class,
+                ref(request).getPurchaseId())).isOne();
+    }
+
+    @Test
+    void unknownRetainsAttemptAndOnlyClosedOrFailedAllowsAnother() {
+        var first = request("lost");
+        var open = payments().start(first);
+        String id = ref(first).getPurchaseId();
+        // Restore the post-commit/pre-response state of this isolated fixture.
+        ledger.update("UPDATE payment.attempts SET status='UNKNOWN' WHERE purchase_id=?", id);
+        var next = first.toBuilder().setKey("new").build();
+        assertThat(payments().start(next).getStatus()).isEqualTo(Status.BUSY);
+        assertThat(payments().start(first)).isEqualTo(open);
+        assertThat(payments().close(ref(first)).getStatus()).isEqualTo(Status.CLOSED);
+        var second = payments().start(next);
+        assertThat(second.getStatus()).isEqualTo(Status.PENDING);
+        assertThat(second.getOperation().getAttemptId()).isNotEqualTo(open.getOperation().getAttemptId());
+        assertThat(simulator().decide(open.toBuilder().setStatus(Status.PAID).build()).getStatus()).isEqualTo(Status.CLOSED);
+        simulator().decide(second.toBuilder().setStatus(Status.FAILED).build());
+        assertThat(payments().query(ref(next)).getStatus()).isEqualTo(Status.FAILED);
+        assertThat(payments().start(first.toBuilder().setKey("third").build()).getStatus()).isEqualTo(Status.PENDING);
+        assertThat(bank.queryForObject("SELECT count(*) FROM channel.payment_attempt WHERE purchase_id=? AND status='PENDING'",
+                Integer.class, id)).isOne();
     }
 }

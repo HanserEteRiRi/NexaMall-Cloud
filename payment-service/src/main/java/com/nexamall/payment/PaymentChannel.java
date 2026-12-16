@@ -5,4 +5,6 @@ import com.nexamall.payment.v1.Outcome;
 
 interface PaymentChannel {
     Outcome query(Operation request);
+    Outcome open(Operation request);
+    Outcome close(Operation request);
 }
