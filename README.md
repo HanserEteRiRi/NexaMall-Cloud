@@ -29,6 +29,8 @@ java -jar trade-service/target/trade-service-2.0.0-SNAPSHOT.jar --spring.profile
 
 沿用交易服务的本地启动方式，将探测参数换为 `--trade.action=prepare --trade.buyer=7 --trade.key=one --trade.items=1:87:1,1:88:2,2:87:1` 可只保存交易。明细格式为店铺、SKU、数量，用冒号分隔。仅 local 环境提供固定报价，1 店 87、88 和 2 店 87 分别为 8000、2000 和 7500 日元。示例生成两张子单，总额 19500 日元。提交时会按店铺和 SKU 排序并合并重复项。同一买家同键重放沿用原报价和预留标识，换参返回 PARAMETER_CONFLICT。
 
+将 `prepare` 换成 `submit` 会在提交本地事务后按店铺和 SKU 逐行预留。每次发送前先提交 RESERVING。通信异常保留 UNKNOWN，同键重试先用原标识 Find，查不到时继续使用相同标识和参数 Reserve。只有全部为 RESERVED 时交易才进入 AWAITING_PAYMENT，统一记录 15 分钟期限，重放不延长。此阶段不执行到期关单。
+
 ## 启动库存服务
 
 手动启动使用专用 PostgreSQL 数据库。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向个人已有业务库或提交本地配置。

@@ -109,3 +109,8 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - M3.1 本地与远端均为 `80159a3cca0769ead965f6d5080643dfdcc941da`，GitHub Verify 49738455485 通过。
 - 交易库 V2 新建交易、店铺子单和明细。在一个本地事务中按买家和提交键竞争唯一约束，保存规范化请求、JPY 报价、金额、UUIDv7 及初始进度。仅 local 配置提供测试身份入口与报价。
 - `.\mvnw.cmd -B -ntp "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、独立进程 2 项，无失败、错误、跳过。首次初始化探测误用 UUIDv4 被库存校验拒绝，已修正测试输入。重跑交易 PID 13088 和 6024 共用一笔交易，两个子单 12000 和 7500 日元，三行合计 19500 日元，均未预留，到期时间为空。换参冲突，另一买家同键独立生成 16000 日元交易。
+
+## M3.3 · 持久化正向预留
+
+- M3.2 推送后核对 main 为 `aa1b8c8a1eadb5efab2428b022a3c909fdb05f73`。每次短事务锁定交易，先提交调用意图再请求库存。结果按预期状态写入，记录明确终态，冲突中止推进，通信异常保留 UNKNOWN。全部预留成功才按 R99 记录一次 15 分钟期限。
+- `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#unknownOutcome*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项及跨进程专项 1 项，失败、错误、跳过均为 0。无响应端口触发 DEADLINE_EXCEEDED，进度为 UNKNOWN、NEW、NEW，无到期时间。新进程 Find 未找到后沿用 `01a27da5-f738-7268-8fff-a35fa65c8b57` 预留，三行均成功。再次提交无 RPC，期限仍为 2026-12-16 16:14:28.439638+09。按店铺和 SKU 排序的可用/预留为 9/1、3/2、1/1、9/0。

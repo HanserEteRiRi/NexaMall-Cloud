@@ -1,15 +1,40 @@
 package com.nexamall.trade;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 interface TradeMapper {
     record Purchase(UUID id, String request, String phase) {}
+    record Line(UUID reservationId, long shopId, long skuId, int quantity, String state) {}
+
+    @Select("SELECT phase FROM trade.purchase WHERE id = #{id} FOR UPDATE")
+    String lock(@Param("id") UUID id);
+
+    @Select("""
+            SELECT reservation_id, shop_id, sku_id, quantity, state FROM trade.line
+             WHERE purchase_id = #{id} ORDER BY shop_id, sku_id
+            """)
+    List<Line> lines(@Param("id") UUID id);
+
+    @Update("""
+            UPDATE trade.line SET state = #{next}
+             WHERE reservation_id = #{id} AND state = #{expected}
+            """)
+    int move(@Param("id") UUID id, @Param("expected") String expected, @Param("next") String next);
+
+    @Update("""
+            UPDATE trade.purchase SET phase = #{phase},
+                   expires_at = CASE WHEN #{phase} = 'AWAITING_PAYMENT' THEN now() + interval '15 minutes' END
+             WHERE id = #{id}
+            """)
+    void transition(@Param("id") UUID id, @Param("phase") String phase);
 
     @Select("""
             SELECT id, request, phase FROM trade.purchase

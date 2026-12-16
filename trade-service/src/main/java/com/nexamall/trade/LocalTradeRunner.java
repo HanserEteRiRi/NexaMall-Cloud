@@ -12,16 +12,19 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Profile("local")
-record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckout checkout) implements ApplicationRunner {
+record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckout checkout,
+                        TradeSaga saga) implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(LocalTradeRunner.class);
 
     @Override
     public void run(ApplicationArguments args) {
         String action = env.getRequiredProperty("trade.action");
-        if ("prepare".equals(action)) {
+        if ("prepare".equals(action) || "submit".equals(action)) {
             var purchase = checkout.prepare(env.getRequiredProperty("trade.buyer", Long.class),
                     env.getRequiredProperty("trade.key"), env.getRequiredProperty("trade.items"));
-            LOG.info("trade-result trace={} result={}", purchase.id(), purchase.phase());
+            String result = "submit".equals(action) && !"PARAMETER_CONFLICT".equals(purchase.phase())
+                    ? saga.run(purchase.id()) : purchase.phase();
+            LOG.info("trade-result trace={} result={}", purchase.id(), result);
             return;
         }
         if (!"find".equals(action)) {

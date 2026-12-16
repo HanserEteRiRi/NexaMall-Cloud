@@ -6,6 +6,8 @@ import java.util.concurrent.TimeUnit;
 import com.nexamall.inventory.v1.InventoryReservationsGrpc;
 import com.nexamall.inventory.v1.ReservationKey;
 import com.nexamall.inventory.v1.ReservationReply;
+import com.nexamall.inventory.v1.ReservationRequest;
+import com.nexamall.inventory.v1.Result;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
@@ -43,6 +45,22 @@ class InventoryClient implements AutoCloseable {
 
     ReservationReply find(UUID trace, UUID id) {
         return rpc(trace, "Find", id).find(ReservationKey.newBuilder().setReservationId(id.toString()).build());
+    }
+
+    private static ReservationRequest request(TradeMapper.Line line) {
+        return ReservationRequest.newBuilder().setReservationId(line.reservationId().toString())
+                .setShopId(line.shopId()).setSkuId(line.skuId()).setQuantity(line.quantity()).build();
+    }
+
+    Result reserve(UUID trace, TradeMapper.Line line) {
+        ReservationRequest request = request(line);
+        if (!line.state().equals("NEW")) {
+            var previous = find(trace, line.reservationId());
+            if (previous.getResult() != Result.NOT_FOUND) {
+                return previous.getDetails().equals(request) ? previous.getResult() : Result.PARAMETER_CONFLICT;
+            }
+        }
+        return rpc(trace, "Reserve", line.reservationId()).reserve(request).getResult();
     }
 
     @Override

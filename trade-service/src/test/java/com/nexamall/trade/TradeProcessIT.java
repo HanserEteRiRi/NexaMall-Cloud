@@ -1,6 +1,8 @@
 package com.nexamall.trade;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -84,6 +86,50 @@ class TradeProcessIT {
                 SELECT reservation_id FROM trade.line JOIN trade.purchase ON purchase_id=id WHERE buyer_id=7
                 """, UUID.class)).containsExactlyInAnyOrderElementsOf(reservations);
         assertThat(stockDb.queryForObject("SELECT count(*) FROM inventory_reservation", Integer.class)).isZero();
+    }
+
+    private static void seed(int secondShop) {
+        stockDb.update("INSERT INTO inventory VALUES (1,87,10,0),(1,88,5,0),(2,87,?,0),(3,87,9,0)", secondShop);
+    }
+
+    private static String submit(int target, String key, String items) throws Exception {
+        try (var child = checkout(target, "submit", 7, key, items)) {
+            return child.success();
+        }
+    }
+
+    private static void balances(String... expected) {
+        assertThat(stockDb.queryForList("""
+                SELECT available || '/' || reserved FROM inventory ORDER BY shop_id,sku_id
+                """, String.class)).containsExactly(expected);
+    }
+
+    private static List<String> states() {
+        return tradeDb.queryForList("SELECT state FROM trade.line ORDER BY shop_id,sku_id", String.class);
+    }
+
+    @Test
+    void unknownOutcomeRetriesSameIdThenReplayPreservesDeadline() throws Exception {
+        seed(2);
+        try (var silent = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            assertThat(submit(silent.getLocalPort(), "retry", BASKET))
+                    .contains("status=DEADLINE_EXCEEDED", "result=PREPARING");
+        }
+        assertThat(states()).containsExactly("UNKNOWN", "NEW", "NEW");
+        assertThat(tradeDb.queryForObject("SELECT expires_at IS NULL FROM trade.purchase", Boolean.class)).isTrue();
+        UUID id = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
+        UUID first = tradeDb.queryForObject("SELECT reservation_id FROM trade.line WHERE state='UNKNOWN'", UUID.class);
+        assertThat(submit(port, "retry", BASKET)).contains("method=Find reservation=" + first,
+                "method=Reserve reservation=" + first, "trace=" + id + " result=AWAITING_PAYMENT");
+        assertThat(states()).containsExactly("RESERVED", "RESERVED", "RESERVED");
+        String expiry = tradeDb.queryForObject("SELECT expires_at::text FROM trade.purchase", String.class);
+        assertThat(expiry).isNotBlank();
+        assertThat(submit(port, "retry", BASKET)).contains("result=AWAITING_PAYMENT").doesNotContain("trade-rpc");
+        assertThat(tradeDb.queryForObject("SELECT expires_at::text FROM trade.purchase", String.class)).isEqualTo(expiry);
+        assertThat(stockDb.queryForList("SELECT reservation_id FROM inventory_reservation", UUID.class))
+                .containsExactlyInAnyOrderElementsOf(tradeDb.queryForList("SELECT reservation_id FROM trade.line", UUID.class));
+        balances("9/1", "3/2", "1/1", "9/0");
+        System.out.printf("M3.3 trace=%s retry=%s expires=%s%n", id, first, expiry);
     }
 
     private static JdbcTemplate createDatabase(String name) {
