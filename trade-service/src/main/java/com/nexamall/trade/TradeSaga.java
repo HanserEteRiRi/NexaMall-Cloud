@@ -88,6 +88,11 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
 
     private Step transition(UUID id, String phase) {
         trades.transition(id, phase);
+        if ("AWAITING_PAYMENT".equals(phase)) {
+            UUID event = Ids.v7();
+            trades.enqueue(id, event);
+            trades.schedule(event);
+        }
         return Step.done(phase);
     }
 

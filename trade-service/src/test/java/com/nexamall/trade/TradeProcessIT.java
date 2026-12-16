@@ -43,7 +43,7 @@ class TradeProcessIT {
 
     @BeforeEach
     void clearTemporaryDatabases() {
-        tradeDb.execute("TRUNCATE trade.line, trade.shop_order, trade.purchase");
+        tradeDb.execute("TRUNCATE trade.line, trade.shop_order, trade.purchase, trade.work, trade.outbox");
         stockDb.execute("TRUNCATE inventory_reservation, inventory");
     }
 
@@ -149,6 +149,7 @@ class TradeProcessIT {
         String remaining = "1:87:1,1:88:2";
         assertThat(submit(port, "old", BASKET)).contains("result=SHORTAGE", "shortage=2:87:1 remaining=" + remaining);
         assertThat(states()).containsExactly("RELEASED", "RELEASED", "REJECTED");
+        noEventsOrTasks();
         assertThat(tradeDb.queryForObject("SELECT expires_at IS NULL FROM trade.purchase", Boolean.class)).isTrue();
         balances("10/0", "5/0", "0/0", "9/0");
         assertThat(submit(port, "old", remaining)).contains("result=PARAMETER_CONFLICT").doesNotContain("trade-rpc");
@@ -251,6 +252,7 @@ class TradeProcessIT {
         seed(0);
         interruptAfterCommit(FaultRelay.Fault.HOLD_RELEASE, Result.RELEASED);
         assertThat(states()).containsExactly("RELEASING", "RESERVED", "REJECTED");
+        noEventsOrTasks();
         balances("10/0", "3/2", "0/0", "9/0");
         assertThat(resume(port, "recover", "crash")).contains("method=Release", "result=SHORTAGE");
         assertThat(resume(port, "recover", "crash")).contains("result=SHORTAGE").doesNotContain("trade-rpc");
@@ -304,6 +306,60 @@ class TradeProcessIT {
         assertThat(lastFailure()).isEqualTo("PERMANENT/INVALID_ARGUMENT");
         assertThat(resume(port, "recover", "bad")).contains("result=CONFLICT").doesNotContain("trade-rpc");
         balances("10/0", "5/0", "2/0", "9/0");
+    }
+
+    private static void noEventsOrTasks() {
+        assertThat(tradeDb.queryForObject("SELECT count(*) FROM trade.outbox", Integer.class)).isZero();
+        assertThat(tradeDb.queryForObject("SELECT count(*) FROM trade.work", Integer.class)).isZero();
+    }
+
+    @Test
+    void outboxRollsBackWithTransitionAndReplaysOnce() throws Exception {
+        seed(2);
+        tradeDb.execute("ALTER TABLE trade.work ADD CONSTRAINT reject_tasks CHECK (kind <> 'DUE')");
+        try (var child = checkout(port, "submit", 7, "atomic", BASKET)) {
+            assertThat(child.process.waitFor(45, TimeUnit.SECONDS)).isTrue();
+            child.reader.join(5000);
+            assertThat(child.process.exitValue()).isNotZero();
+            assertThat(child.output.toString()).contains("reject_tasks");
+        } finally {
+            tradeDb.execute("ALTER TABLE trade.work DROP CONSTRAINT reject_tasks");
+        }
+        noEventsOrTasks();
+        assertThat(tradeDb.queryForObject("SELECT phase FROM trade.purchase WHERE expires_at IS NULL", String.class))
+                .isEqualTo("PREPARING");
+        assertThat(states()).containsExactly("RESERVED", "RESERVED", "RESERVED");
+        assertThat(resume(port, "recover", "atomic")).contains("result=AWAITING_PAYMENT").doesNotContain("trade-rpc");
+        UUID event = tradeDb.queryForObject("SELECT event_id FROM trade.outbox", UUID.class);
+        assertThat(event.version()).isEqualTo(7);
+        assertThat(submit(port, "atomic", BASKET)).contains("result=AWAITING_PAYMENT").doesNotContain("trade-rpc");
+        UUID purchase = verifySingleCheckout();
+        assertThat(event).isNotEqualTo(purchase);
+        assertThat(tradeDb.queryForObject("""
+                SELECT event_id FROM trade.outbox o JOIN trade.work w USING (purchase_id)
+                 JOIN trade.purchase p ON p.id=o.purchase_id
+                 WHERE w.kind='DUE' AND w.due_at=p.expires_at AND o.expires_at=p.expires_at
+                   AND o.event_type=p.phase AND o.sequence_no=1
+                """, UUID.class)).isEqualTo(event);
+        assertThat(tradeDb.queryForList("SELECT kind FROM trade.work", String.class)).containsExactlyInAnyOrder("PUBLISH", "DUE");
+        System.out.printf("M4.2 purchase=%s event=%s%n", purchase, event);
+    }
+
+    @Test
+    void outboxUpgradeKeepsLegacyIdAndDeadlineWithoutLateNotification() {
+        var legacy = createDatabase("upgrade");
+        var flyway = org.flywaydb.core.Flyway.configure().dataSource(legacy.getDataSource());
+        flyway.target("3").load().migrate();
+        UUID id = UUID.randomUUID();
+        legacy.update("""
+                INSERT INTO trade.purchase VALUES (?,7,'old','1:87:1','JPY',8000,'AWAITING_PAYMENT',now()-interval '1 hour')
+                """, id);
+        org.flywaydb.core.Flyway.configure().dataSource(legacy.getDataSource()).load().migrate();
+        assertThat(legacy.queryForObject("""
+                SELECT id FROM trade.purchase JOIN trade.work ON id=purchase_id
+                 WHERE kind='DUE' AND due_at=expires_at
+                """, UUID.class)).isEqualTo(id);
+        assertThat(legacy.queryForObject("SELECT count(*) FROM trade.outbox", Integer.class)).isZero();
     }
 
     private static JdbcTemplate createDatabase(String name) {

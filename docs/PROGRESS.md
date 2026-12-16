@@ -134,3 +134,8 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 
 - M3 基线为 `49e1a9da0ad943a6eb75a38edff9f7324d838e25`，远端一致，GitHub Verify 49741104337 已通过。新交易和预留使用独立 UUIDv7。每次提交或恢复另有调用标识。V3 仅新增最近失败原因，既有主键不变。
 - ` .\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#concurrent*+invalid*+unknown*+faultLost*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、跨进程 4 项，无失败或跳过。两个进程共享交易 `01a27dff-02ca-76f1-bede-64da09d5c882`，调用标识不同。INVALID_ARGUMENT 持久化为永久失败，手工恢复未再发请求。UNAVAILABLE 与 DEADLINE_EXCEEDED 分别记录临时失败和待查证，继续使用原预留标识。
+
+## M4.2 · 待付款事件与任务原子写入
+
+- M4.1 远端核对为 `c83be6eab6a0c4936e9d1fadb6fc875542341a99`。V4 增加 Outbox 和工作记录。首次进入待付款时在同一事务写 UUIDv7 事件、投递工作和唯一到期任务，截止时间取自交易行。升级前已待付款的交易保留原 ID 和期限，只补核查任务，不追发历史通知。
+- `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#outbox*+faultInterrupted*+shortage*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、跨进程与迁移 4 项，无失败、错误、跳过。临时库拒绝到期任务写入后交易仍为 PREPARING，无事件或任务，恢复后仅一笔事件 `01a27e00-c568-704e-9762-bceda5e921e0`。复验重放、补偿中、缺货和 V3 升级路径。

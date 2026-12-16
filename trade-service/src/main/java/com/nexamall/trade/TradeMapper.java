@@ -37,6 +37,20 @@ interface TradeMapper {
             """)
     void transition(@Param("id") UUID id, @Param("phase") String phase);
 
+    @Insert("""
+            INSERT INTO trade.outbox (event_id, purchase_id, event_type, sequence_no, expires_at)
+            SELECT #{event}, id, phase, 1, expires_at FROM trade.purchase WHERE id = #{id}
+            """)
+    void enqueue(@Param("id") UUID id, @Param("event") UUID event);
+
+    @Insert("""
+            INSERT INTO trade.work (purchase_id, kind, due_at)
+            SELECT purchase_id, 'DUE', expires_at FROM trade.outbox WHERE event_id = #{event}
+            UNION ALL
+            SELECT purchase_id, 'PUBLISH', created_at FROM trade.outbox WHERE event_id = #{event}
+            """)
+    void schedule(@Param("event") UUID event);
+
     @Select("""
             SELECT id, request, phase FROM trade.purchase
              WHERE buyer_id = #{buyer} AND submit_key = #{key}
