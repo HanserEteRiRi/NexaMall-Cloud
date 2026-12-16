@@ -120,3 +120,12 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - M3.3 本地与 GitHub main 均为 `e60cf25ddcc8d49e03c44497d2fb7b636a89932b`。GitHub Verify 49739383334、49739716785（M3.2、M3.3）均通过。
 - 先持久化补偿方向和逐行意图，已预留用 Release，明确放弃时对在途或不明尝试使用带原参数的 Cancel。按买家和原提交键执行 recover。未启用调度或付款处理。
 - `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#shortage*+explicit*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、独立进程 2 项，无失败、错误、跳过。2 店缺货后 1 店两行恢复为 10/0、5/0。仅新键重新确认后变为 9/1、3/2，再恢复旧交易未发 RPC，3 店始终 9/0。预留和后续取消均超时时保留 CANCELLING，重启对 `01a27da8-1fa9-7d83-aa1e-0c8aaec07f41` 完成 Cancel，无库存占用。
+
+## M3.5 · 跨进程故障与回归
+
+- M3.4 推送后核对 main 为 `d9162767dbc73f2b8728932b67b8452fb0dfb765`，GitHub Verify 49740137507 成功。M3.5 在 Verify 的全量构建后增加 Compose 验证。
+- Windows 本机专项 `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#fault*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、故障 5 项。随后 `.\mvnw.cmd -B -ntp clean verify` 用时 2 分 52 秒，契约 2、应用 4、库存预留 15、原 TCP 7、独立 JVM 10，共 38 项，失败、错误和跳过均为 0。库存 PID 15072，交易探测 PID 4200，回环端口 8205。故障代理只存在于测试中。
+- 预留提交后中断交易 PID 9872，关联标识 `29a82615-7d42-4792-b6c1-fa2269b7e270`，进度 RESERVING、NEW、NEW。另一次提交后丢响应返回 UNAVAILABLE，按原标识 `01a27dad-f8c1-75bb-a12c-ca3274f8a4c4` Find 查证。两例重启均完成三行预留。用数据库锁确认同键进程 37816、39780 发生竞争，最终同一笔交易、两张子单、三个预留，按店铺和 SKU 排序余额 9/1、3/2、1/1、9/0。
+- 释放提交后中断交易 PID 38504，关联标识 `fde95fbe-b2f4-46ed-969f-03ed1ef2fc6d`，进度 RELEASING、RESERVED、REJECTED。恢复后两行 RELEASED，余额 10/0、5/0、0/0、9/0，再次恢复没有 RPC。延迟的预留在明确取消后送达，仍为 CANCELLED。
+- Docker 后端退出，重启残留的 Desktop 客户端后恢复，无数据重置。Docker 20.10.24、Compose 2.17.2、Python 3.12.10，`python scripts/verify_m3.py` 实测成功。两个 PostgreSQL 17.12 实例、两个 Temurin 25 JRE 服务。首笔与重放同为 `0987ce6b-a022-44ad-a9af-5d2873531cba`，缺货交易 `3930e7a6-61ec-4b9e-a915-468343521517`。共 4 张子单、6 条明细，3 条已预留、2 条已释放、1 条已拒绝。临时项目已清理。
+- Java 25 下 Netty 原生库加载有警告，未影响本次验证。未覆盖跨主机分区、数据库故障切换或压力测试。恢复需显式触发，未实现付款、到期处理或后台调度。M3 至此申请独立验收。

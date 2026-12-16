@@ -14,3 +14,5 @@ jobs:
           java-version: '25'
           cache: maven
       - run: ./mvnw -B -ntp clean verify
+      - name: Verify isolated trade and inventory containers
+        run: python3 scripts/verify_m3.py

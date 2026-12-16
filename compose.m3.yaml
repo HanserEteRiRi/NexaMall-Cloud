@@ -1,0 +1,59 @@
+x-postgres: &database
+  image: postgres:17.12
+  tmpfs:
+    - /var/lib/postgresql/data
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 2s
+    timeout: 3s
+    retries: 40
+
+services:
+  inventory-db:
+    <<: *database
+    networks: [stock-data]
+    environment:
+      POSTGRES_USER: inventory_app
+      POSTGRES_DB: inventory
+      POSTGRES_PASSWORD: ${M3_STOCK_PASSWORD:?use the M3 verification script}
+
+  trade-db:
+    <<: *database
+    networks: [trade-data]
+    environment:
+      POSTGRES_USER: trade_app
+      POSTGRES_DB: trade
+      POSTGRES_PASSWORD: ${M3_TRADE_PASSWORD:?use the M3 verification script}
+
+  inventory:
+    image: eclipse-temurin:25-jre
+    networks: [stock-data, rpc]
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+    volumes:
+      - ./inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar:/app.jar:ro
+    entrypoint: ["java", "-jar", "/app.jar", "--inventory.grpc.mode=container"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://inventory-db:5432/inventory
+      SPRING_DATASOURCE_USERNAME: inventory_app
+      SPRING_DATASOURCE_PASSWORD: ${M3_STOCK_PASSWORD:?use the M3 verification script}
+
+  trade:
+    image: eclipse-temurin:25-jre
+    networks: [trade-data, rpc]
+    volumes:
+      - ./trade-service/target/trade-service-2.0.0-SNAPSHOT.jar:/app.jar:ro
+    entrypoint: ["java", "-jar", "/app.jar", "--spring.profiles.active=local", "--trade.inventory.mode=container"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://trade-db:5432/trade
+      SPRING_DATASOURCE_USERNAME: trade_app
+      SPRING_DATASOURCE_PASSWORD: ${M3_TRADE_PASSWORD:?use the M3 verification script}
+
+networks:
+  rpc:
+    internal: true
+  stock-data:
+    internal: true
+  trade-data:
+    internal: true

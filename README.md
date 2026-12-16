@@ -35,6 +35,22 @@ java -jar trade-service/target/trade-service-2.0.0-SNAPSHOT.jar --spring.profile
 
 缺货时先补偿，再返回 SHORTAGE。日志的 `shortage` 列出已拒绝商品，`remaining` 是其余待重新确认商品，可能包括未尝试的明细。系统不会自动下单。重新确认需更换提交键并再次提交选定商品，预留时重新核对库存。
 
+### 跨进程故障与容器复验
+
+根工程 `clean verify` 包含全部独立 JVM 用例。单跑 M3.5 故障专项可执行下列命令。测试代理仅在测试进程中转发真实 gRPC 请求，按同步点暂存请求、丢弃响应或暂停返回。两个退出用例在库存提交后强制结束交易 JVM，由新 JVM 执行 recover。并发用例检查 PostgreSQL 中两个插入都被锁阻塞后才放行。
+
+```powershell
+.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#fault*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify
+```
+
+完成打包后，在仓库根目录用 Python 3 和 Docker Compose v2 执行下列命令。Linux 上可用 `python3`。GitHub Verify 也依次执行全量构建和此脚本。
+
+```powershell
+python scripts/verify_m3.py
+```
+
+脚本以随机项目名启动 [隔离的 Compose 环境](compose.m3.yaml)，需要能拉取 `postgres:17.12` 和 `eclipse-temurin:25-jre`。两个服务只读挂载各自的 JAR。两个数据库各用独立内部网络、临时密码和内存数据目录，服务间仅共享 RPC 网络，宿主机不发布端口。测试脚本在临时库存库写入样例，提交跨店交易、同键重放和缺货交易，按交易 ID 核对两端调用记录，分别查库断言子单、明细和余额。脚本退出时清理本次项目。
+
 ## 启动库存服务
 
 手动启动使用专用 PostgreSQL 数据库。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向个人已有业务库或提交本地配置。

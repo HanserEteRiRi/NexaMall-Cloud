@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
+import com.nexamall.inventory.v1.Result;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 class TradeProcessIT {
     private static EmbeddedPostgres postgres;
@@ -172,6 +174,110 @@ class TradeProcessIT {
         assertThat(states()).containsExactly("CANCELLED", "NEW", "NEW");
         balances("10/0", "5/0", "2/0", "9/0");
         System.out.printf("M3.4 recovered Cancel reservation=%s%n", id);
+    }
+
+    private static UUID verifySingleCheckout() {
+        UUID trace = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
+        assertThat(tradeDb.queryForObject("SELECT count(*) FROM trade.shop_order", Integer.class)).isEqualTo(2);
+        assertThat(states()).containsExactly("RESERVED", "RESERVED", "RESERVED");
+        assertThat(stockDb.queryForList("SELECT reservation_id FROM inventory_reservation WHERE status='RESERVED'", UUID.class))
+                .containsExactlyInAnyOrderElementsOf(tradeDb.queryForList("SELECT reservation_id FROM trade.line", UUID.class));
+        balances("9/1", "3/2", "1/1", "9/0");
+        assertThat(inventory.output.toString()).contains("trace=" + trace + " method=Reserve");
+        return trace;
+    }
+
+    @Test
+    void faultLostReplyIsReconciledByFind() throws Exception {
+        seed(2);
+        try (var relay = new FaultRelay(port, FaultRelay.Fault.DROP_RESPONSE)) {
+            assertThat(submit(relay.port(), "lost", BASKET)).contains("status=UNAVAILABLE", "result=PREPARING");
+            assertThat(relay.awaitCommit().getResult()).isEqualTo(Result.RESERVED);
+        }
+        assertThat(states()).containsExactly("UNKNOWN", "NEW", "NEW");
+        balances("9/1", "5/0", "2/0", "9/0");
+        UUID first = stockDb.queryForObject("SELECT reservation_id FROM inventory_reservation", UUID.class);
+        String logs = resume(port, "recover", "lost");
+        UUID trace = verifySingleCheckout();
+        assertThat(logs).contains("method=Find reservation=" + first, "trace=" + trace + " result=AWAITING_PAYMENT")
+                .doesNotContain("method=Reserve reservation=" + first);
+        System.out.printf("M3.5 lost response trace=%s reconciled=%s%n", trace, first);
+    }
+
+    @Test
+    void faultDelayedRequestCannotUndoExplicitCancellation() throws Exception {
+        seed(2);
+        try (var relay = new FaultRelay(port, FaultRelay.Fault.DELAY_REQUEST)) {
+            assertThat(submit(relay.port(), "delayed", BASKET)).contains("result=PREPARING");
+            assertThat(resume(port, "abandon", "delayed")).contains("result=ABANDONED");
+            assertThat(relay.deliverLate().getResult()).isEqualTo(Result.CANCELLED);
+        }
+        assertThat(stockDb.queryForObject("SELECT status FROM inventory_reservation", String.class)).isEqualTo("CANCELLED");
+        assertThat(states()).containsExactly("CANCELLED", "NEW", "NEW");
+        balances("10/0", "5/0", "2/0", "9/0");
+    }
+
+    private static void interruptAfterCommit(FaultRelay.Fault fault, Result expected) throws Exception {
+        try (var relay = new FaultRelay(port, fault);
+             var caller = checkout(relay.port(), "submit", 7, "crash", BASKET)) {
+            assertThat(relay.awaitCommit().getResult()).isEqualTo(expected);
+            assertThat(caller.process.isAlive()).isTrue();
+            assertThat(caller.process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(caller.process.exitValue()).isNotZero();
+            UUID trace = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
+            System.out.printf("M3.5 %s inventoryPid=%d killedTradePid=%d trace=%s states=%s%n",
+                    fault, inventory.process.pid(), caller.process.pid(), trace, states());
+            assertThat(caller.output.toString()).contains("trace=" + trace).doesNotContain("trade-result");
+        }
+    }
+
+    @Test
+    void faultExitBeforeRecordingReserveResumesWithoutDuplicateStock() throws Exception {
+        seed(2);
+        interruptAfterCommit(FaultRelay.Fault.HOLD_RESERVE, Result.RESERVED);
+        assertThat(states()).containsExactly("RESERVING", "NEW", "NEW");
+        balances("9/1", "5/0", "2/0", "9/0");
+        assertThat(resume(port, "recover", "crash")).contains("method=Find", "result=AWAITING_PAYMENT");
+        verifySingleCheckout();
+    }
+
+    @Test
+    void faultInterruptedCompensationResumesWithoutDoubleRelease() throws Exception {
+        seed(0);
+        interruptAfterCommit(FaultRelay.Fault.HOLD_RELEASE, Result.RELEASED);
+        assertThat(states()).containsExactly("RELEASING", "RESERVED", "REJECTED");
+        balances("10/0", "3/2", "0/0", "9/0");
+        assertThat(resume(port, "recover", "crash")).contains("method=Release", "result=SHORTAGE");
+        assertThat(resume(port, "recover", "crash")).contains("result=SHORTAGE").doesNotContain("trade-rpc");
+        assertThat(states()).containsExactly("RELEASED", "RELEASED", "REJECTED");
+        assertThat(stockDb.queryForList("SELECT status FROM inventory_reservation", String.class))
+                .containsExactlyInAnyOrder("RELEASED", "RELEASED", "REJECTED");
+        balances("10/0", "5/0", "0/0", "9/0");
+    }
+
+    @Test
+    void faultSameKeySubmittersContendOnUncommittedClaim() throws Exception {
+        seed(2);
+        try (var gate = tradeDb.getDataSource().getConnection(); var statement = gate.createStatement()) {
+            gate.setAutoCommit(false);
+            // Hold the first writer after it wins the key, until the other INSERT is blocked on it.
+            statement.execute("LOCK TABLE trade.shop_order IN SHARE MODE");
+            try (var first = checkout(port, "submit", 7, "race", BASKET);
+                 var second = checkout(port, "submit", 7, "race", BASKET)) {
+                await().atMost(40, TimeUnit.SECONDS).until(() -> tradeDb.queryForObject("""
+                        SELECT count(*) FROM pg_stat_activity
+                         WHERE datname='trade' AND wait_event_type='Lock'
+                           AND (query LIKE 'INSERT INTO trade.shop_order%' OR query LIKE 'INSERT INTO trade.purchase%')
+                        """, Integer.class) == 2);
+                gate.commit();
+                String one = first.success();
+                String two = second.success();
+                UUID trace = verifySingleCheckout();
+                assertThat(one).contains("trace=" + trace + " result=AWAITING_PAYMENT");
+                assertThat(two).contains("trace=" + trace + " result=AWAITING_PAYMENT");
+                System.out.printf("M3.5 blocked writers=%d,%d trace=%s%n", first.process.pid(), second.process.pid(), trace);
+            }
+        }
     }
 
     private static JdbcTemplate createDatabase(String name) {
