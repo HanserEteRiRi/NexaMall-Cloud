@@ -12,6 +12,10 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.nexamall</groupId>
             <artifactId>inventory-contract</artifactId>
             <version>${project.version}</version>

@@ -144,3 +144,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 
 - M4.2 本地与远端均为 `4bd3a392e93c7fbabe3f1696700b311aeccec984`。显式 local 命令领取，SKIP LOCKED 单语句短事务，租期 60 秒，代次校验同时保护成功和失败回写。最多三次领取，失败退避 1、2 秒，耗尽进入 REVIEW。
 - `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#lease*+outboxUpgrade*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、跨进程及升级 3 项，零失败、错误、跳过。测试仅调整一次性库中的期限和租约。第一代暂停时竞争者未领到任务，第二代领取后强制退出，第三代登记一条 PENDING_CHECK。第一代晚到影响 0 行。另一次连续三次注入写入失败后停止领取，核查记录为 0。交易保持待付款，三行仍已预留，余额 9/1、3/2、1/1、9/0。
+
+## M4.4 · Kafka 投递、Inbox 与乱序重放
+
+- M4.3 远端核对为 `141914c0572bd0787379a09e6c180f6c1d25ec53`。复用已管理的 Kafka 客户端 4.2.2。显式 local 命令 publish 和 consume 各启一个独立进程。Kafka 确认后按代次回写。消费事务写入 Inbox 与本地通知投影，提交后再推进分区偏移。
+- `.\mvnw.cmd -B -ntp -DskipTests package` 打包成功，`python scripts/verify_m4.py` 在独立 Compose 中通过。真实 Apache Kafka 4.2.2，单节点 KRaft、三分区。交易 `01a27e06-873f-7300-8365-d9766bf4b2c8` 的待付款事件 `01a27e06-8a2f-7a21-860a-83fd25e7f226` 在分区 0 偏移 2 收到确认，首次回写 1 行。
+- 分区 0 偏移 0 至 5 依次得到 GAP、INVALID、APPLIED、APPLIED、DUPLICATE、DUPLICATE。序号 2 仅为乱序测试构造，按隔离记录原内容及 ID 重放后解决，格式异常记录单独保留。最终 2 条 Inbox、1 条投影，版本为 2。未发送任何外部通知。

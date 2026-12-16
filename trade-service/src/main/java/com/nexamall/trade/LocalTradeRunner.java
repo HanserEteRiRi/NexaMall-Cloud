@@ -14,12 +14,24 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("local")
 record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckout checkout,
-                        TradeMapper trades, TradeSaga saga, LocalWorker worker) implements ApplicationRunner {
+                        TradeMapper trades, TradeSaga saga, LocalWorker worker, LocalKafka kafka) implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(LocalTradeRunner.class);
 
     @Override
     public void run(ApplicationArguments args) {
         String action = env.getRequiredProperty("trade.action");
+        if ("publish".equals(action) || "consume".equals(action)) {
+            int count = env.getProperty("trade.count", Integer.class, 1);
+            if (count <= 0) {
+                throw new IllegalArgumentException("Expected positive count");
+            }
+            if ("publish".equals(action)) {
+                kafka.publish(count);
+            } else {
+                kafka.consume(count);
+            }
+            return;
+        }
         if ("due".equals(action)) {
             worker.due();
             return;

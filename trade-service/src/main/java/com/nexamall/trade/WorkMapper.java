@@ -48,6 +48,9 @@ interface WorkMapper {
             """)
     int register(@Param("lease") Lease lease);
 
+    @Update(FINISH + " AND kind='PUBLISH'")
+    int published(@Param("lease") Lease lease);
+
     @Update("""
             UPDATE trade.work SET state=CASE WHEN generation >= 3 THEN 'REVIEW' ELSE 'READY' END,
                    retry_at=CASE WHEN generation < 3 THEN clock_timestamp()+interval '1 second' * power(2,generation-1) END,

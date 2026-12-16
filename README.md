@@ -59,6 +59,14 @@ python scripts/verify_m3.py
 
 任务 DONE 仅表示已在 `trade.payment_review` 登记 PENDING_CHECK。交易继续保持待付款，库存保持预留。没有执行查款、关单或支付。升级时只为历史待付款记录补登记原期限的核查任务。
 
+### Kafka 与通知投影
+
+根工程完成打包后运行 `python scripts/verify_m4.py`。脚本叠加 [Kafka 配置](compose.m4.yaml)，启动独立的单节点 KRaft、三分区主题和服务进程，使用原有临时数据库与隔离网络。Kafka 不向宿主机开放端口。脚本只在测试中构造序号 2 验证乱序，业务只发首次待付款事件。
+
+显式 local 工作命令 `publish` 按租约投递，分区键为交易 ID。收到 Kafka 确认后才将 PUBLISH 工作置为 DONE。独立的 `consume` 进程禁用自动提交。每条消息的 Inbox 和通知投影共用一个数据库事务，提交后再确认该分区的下一偏移。两个命令的 `--trade.count` 默认为 1，分别表示本批最大发送数和预期消费数。
+
+投影只在交易库内记录，不发送外部通知。消费职责和事件 ID 共同去重。缺序、冲突或格式错误的消息单独存放在 `trade.isolated`，保留原始键、内容、分区和偏移。补齐前序后用原始键和内容重投，成功后记录解决时间。数据库异常会阻止消费进度推进。
+
 ## 启动库存服务
 
 手动启动使用专用 PostgreSQL 数据库。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向个人已有业务库或提交本地配置。

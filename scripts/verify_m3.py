@@ -11,9 +11,12 @@ PROJECT = "nexamall-m3-" + secrets.token_hex(8)
 ENV = dict(os.environ, M3_STOCK_PASSWORD=secrets.token_hex(24), M3_TRADE_PASSWORD=secrets.token_hex(24))
 
 
-def compose(*args):
-    result = subprocess.run(["docker", "compose", "-f", "compose.m3.yaml", "-p", PROJECT, *args],
-                            cwd=ROOT, env=ENV, stdout=subprocess.PIPE, encoding="utf-8",
+FILES = ["-f", "compose.m3.yaml"]
+
+
+def compose(*args, data=None):
+    result = subprocess.run(["docker", "compose", *FILES, "-p", PROJECT, *args],
+                            cwd=ROOT, env=ENV, input=data, stdout=subprocess.PIPE, encoding="utf-8",
                             errors="replace", timeout=300)
     if result.returncode:
         print(result.stdout)
@@ -43,8 +46,8 @@ def submit(key, items, expected):
     return trace, purchase
 
 
-def verify():
-    compose("up", "-d", "--wait", "inventory", "trade-db")
+def start(*services):
+    compose("up", "-d", "--wait", "inventory", "trade-db", *services)
     for _ in range(60):
         if "inventory-listener" in compose("logs", "inventory"):
             break
@@ -52,6 +55,10 @@ def verify():
     else:
         raise RuntimeError(compose("logs", "inventory"))
 
+
+
+def verify():
+    start()
     sql("inventory", "INSERT INTO inventory VALUES (1,87,10,0),(1,88,5,0),(2,87,1,0),(3,87,9,0)")
     items = "1:87:1,1:88:2,2:87:1"
     trace, purchase = submit("success", items, "AWAITING_PAYMENT")
