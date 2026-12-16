@@ -167,3 +167,8 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - 首次释放已提交后终止交易 PID 28928，库存 PID 37640。进度 RELEASING、RESERVED、CONFLICT。数据库锁确认同键提交、恢复和放弃三个进程同时等待，再放行后仅补偿一次，终态重放无 RPC。旧 PREPARING、CANCELLING 冲突记录可恢复。归属不符时保留其他预留，另一笔真实待付款交易的库存与事件不变。模拟连续三次无法查证时，问题行保留 1 件进入 REVIEW，其余两行已补偿，后续恢复不再发 RPC。
 - Windows 本机 `.\mvnw.cmd -B -ntp clean verify` 用时 5 分 29 秒，原 43 项加新增 7 项，共 50 项，失败、错误、跳过均为 0。专项复现命令见 README。两套 Compose 实测通过。运行 `python scripts/verify_m3.py` 核对 2 笔交易、4 张子单、6 条明细。运行 `python scripts/verify_m4.py` 核对 3 个退出码 137，发布积压 2 → 0、消费积压 3 → 0，重发 1 次。最大投递延迟 43786 ms，发布和消费恢复 9.204 s、8.422 s。到期只登记 1 条 PENDING_CHECK，3 笔待付款和 6 条预留不变。
 - REVIEW 需人工核查，未增加人工处置平台。未测多主机分区、数据库主备故障切换和压测。GitHub Verify 在本步推送后单独核对。
+
+## M5.1 · 支付服务与独立模拟渠道
+
+- 起点 `bc3e69786518a4f0250657c555ad0e9bb38ce1e8` 与远端一致。新增 payment-contract、payment-service、channel-service。两个服务必须显式启用 local 配置和对应的 mode 才监听 gRPC，模拟渠道与支付各有独立库、账号及迁移。
+- `.\mvnw.cmd -B -ntp "-Dit.test=PaymentProcessIT#*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项及独立进程 1 项。首次测试遇到监听早于数据库就绪，已为两个监听器增加数据库初始化依赖并复验。支付 PID 12360、模拟渠道 PID 4188，两账号无跨库 CONNECT 权限。经支付适配器和真实 TCP 查询依次返回 NOT_FOUND、PENDING 和金额不符的 CONFLICT。

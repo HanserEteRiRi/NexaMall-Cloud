@@ -12,6 +12,11 @@
 
     <dependencies>
         <dependency>
+            <groupId>com.nexamall</groupId>
+            <artifactId>payment-contract</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.apache.kafka</groupId>
             <artifactId>kafka-clients</artifactId>
         </dependency>
@@ -65,6 +70,8 @@
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <configuration>
                     <systemPropertyVariables>
+                        <channel.jar>${project.basedir}/../channel-service/target/channel-service-${project.version}.jar</channel.jar>
+                        <payment.jar>${project.basedir}/../payment-service/target/payment-service-${project.version}.jar</payment.jar>
                         <inventory.jar>${project.basedir}/../inventory-service/target/inventory-service-${project.version}.jar</inventory.jar>
                         <trade.jar>${project.build.directory}/${project.build.finalName}.jar</trade.jar>
                     </systemPropertyVariables>

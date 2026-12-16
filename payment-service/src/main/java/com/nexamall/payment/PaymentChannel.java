@@ -1,0 +1,8 @@
+package com.nexamall.payment;
+
+import com.nexamall.payment.v1.Operation;
+import com.nexamall.payment.v1.Outcome;
+
+interface PaymentChannel {
+    Outcome query(Operation request);
+}

@@ -19,6 +19,9 @@
     <modules>
         <module>inventory-contract</module>
         <module>inventory-service</module>
+        <module>payment-contract</module>
+        <module>channel-service</module>
+        <module>payment-service</module>
         <module>trade-service</module>
     </modules>
 

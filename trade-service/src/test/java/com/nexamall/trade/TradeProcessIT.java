@@ -631,6 +631,10 @@ class TradeProcessIT {
     }
 
     private static JdbcTemplate createDatabase(String name) {
+        return createDatabase(postgres, name);
+    }
+
+    static JdbcTemplate createDatabase(EmbeddedPostgres postgres, String name) {
         var admin = new JdbcTemplate(postgres.getPostgresDatabase());
         String role = name + "_app";
         admin.execute("CREATE ROLE " + role + " LOGIN");
@@ -647,6 +651,10 @@ class TradeProcessIT {
     }
 
     private static Child start(String service, String... arguments) throws IOException {
+        return start(postgres, service, arguments);
+    }
+
+    static Child start(EmbeddedPostgres postgres, String service, String... arguments) throws IOException {
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-jar", System.getProperty(service + ".jar"), "--spring.profiles.active=local",
                 "--spring.datasource.url=" + postgres.getJdbcUrl(service + "_app", service),
@@ -688,8 +696,9 @@ class TradeProcessIT {
         }
     }
 
-    private static final class Child implements AutoCloseable {
-        private static final Pattern LISTENING = Pattern.compile("inventory-listener pid=\\d+ address=127\\.0\\.0\\.1 port=(\\d+)");
+    static final class Child implements AutoCloseable {
+        private static final Pattern LISTENING = Pattern.compile(
+                "(?:inventory-listener pid=\\d+ address=127\\.0\\.0\\.1|channel-listener|payment-listener) port=(\\d+)");
         final Process process;
         final StringBuffer output = new StringBuffer();
         final CompletableFuture<Integer> listening = new CompletableFuture<>();

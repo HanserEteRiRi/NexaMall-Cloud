@@ -1,0 +1,41 @@
+syntax = "proto3";
+package nexamall.payment.v1;
+option java_package = "com.nexamall.payment.v1";
+option java_multiple_files = true;
+option java_outer_classname = "PaymentProtocol";
+
+// Internal local test network only. All amounts are integer minor units.
+message Operation {
+  string purchase_id = 1;
+  string attempt_id = 2;
+  int64 amount = 3;
+  string currency = 4;
+  string refund_id = 5;
+  int64 shop_id = 6;
+}
+
+enum Status {
+  UNKNOWN = 0;
+  NOT_FOUND = 1;
+  PENDING = 2;
+  PAID = 3;
+  CLOSED = 4;
+  FAILED = 5;
+  CONFLICT = 6;
+  REFUNDED = 7;
+  EXPIRED = 8;
+  BUSY = 9;
+  REVIEW = 10;
+}
+
+message Outcome {
+  Operation operation = 1;
+  Status status = 2;
+}
+
+service Channel {
+  rpc Query(Operation) returns (Outcome);
+}
+service Payments {
+  rpc Probe(Operation) returns (Outcome);
+}
