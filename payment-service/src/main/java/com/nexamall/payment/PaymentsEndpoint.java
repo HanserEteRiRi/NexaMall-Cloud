@@ -48,6 +48,16 @@ final class PaymentsEndpoint extends PaymentsGrpc.PaymentsImplBase {
         send(response, () -> payments.expire(request));
     }
 
+    @Override
+    public void refund(Operation request, StreamObserver<Outcome> response) {
+        send(response, () -> payments.refund(request));
+    }
+
+    @Override
+    public void queryRefund(Operation request, StreamObserver<Outcome> response) {
+        send(response, () -> payments.queryRefund(request));
+    }
+
     private void send(StreamObserver<Outcome> response, Supplier<Outcome> call) {
         try {
             response.onNext(call.get());

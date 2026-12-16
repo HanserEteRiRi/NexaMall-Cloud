@@ -23,23 +23,29 @@ class ChannelEndpoint extends ChannelGrpc.ChannelImplBase {
     private final JdbcClient db;
     private final TransactionTemplate transaction;
     private final PaymentsGrpc.PaymentsBlockingStub payments;
+    private final ChannelRefunds refunds;
 
-    ChannelEndpoint(JdbcClient db, TransactionTemplate transaction, ManagedChannel paymentChannel) {
+    ChannelEndpoint(JdbcClient db, TransactionTemplate transaction, ManagedChannel paymentChannel, ChannelRefunds refunds) {
         this.db = db;
         this.transaction = transaction;
         this.payments = PaymentsGrpc.newBlockingStub(paymentChannel);
+        this.refunds = refunds;
     }
 
     Status runCommand(String action, String attempt) {
-        var record = find(attempt);
+        var record = switch (action) {
+            case "paid", "notify" -> find(attempt);
+            case "refunded", "refund-notify" -> refunds.find(attempt);
+            default -> throw new IllegalArgumentException("Unknown channel action");
+        };
         if (record.isEmpty()) {
             return Status.NOT_FOUND;
         }
         Operation op = record.get().getOperation();
         return switch (action) {
             case "paid" -> execute(op, Status.PAID).getStatus();
-            case "notify" -> notifyPayment(op).getStatus();
-            default -> throw new IllegalArgumentException("Expected paid or notify");
+            case "refunded" -> refunds.execute(op, Status.REFUNDED).getStatus();
+            default -> notifyPayment(op).getStatus();
         };
     }
 
@@ -54,11 +60,36 @@ class ChannelEndpoint extends ChannelGrpc.ChannelImplBase {
     }
 
     private Outcome notifyPayment(Operation request) {
-        Outcome notice = execute(request, Status.UNKNOWN);
+        Outcome notice = request.getRefundId().isEmpty()
+                ? execute(request, Status.UNKNOWN) : refunds.execute(request, Status.UNKNOWN);
         if (notice.getStatus() == Status.CONFLICT || notice.getStatus() == Status.NOT_FOUND) {
             return notice;
         }
         return payments.withDeadlineAfter(5, TimeUnit.SECONDS).observe(notice);
+    }
+
+    @Override
+    public void refund(Operation request, StreamObserver<Outcome> response) {
+        respondRefund(request, Status.PENDING, response);
+    }
+
+    @Override
+    public void queryRefund(Operation request, StreamObserver<Outcome> response) {
+        respondRefund(request, Status.UNKNOWN, response);
+    }
+
+    @Override
+    public void decideRefund(Outcome request, StreamObserver<Outcome> response) {
+        if (request.getStatus() != Status.REFUNDED && request.getStatus() != Status.FAILED) {
+            response.onError(io.grpc.Status.INVALID_ARGUMENT.asRuntimeException());
+            return;
+        }
+        respondRefund(request.getOperation(), request.getStatus(), response);
+    }
+
+    private void respondRefund(Operation request, Status target, StreamObserver<Outcome> response) {
+        response.onNext(refunds.execute(request, target));
+        response.onCompleted();
     }
 
     @Override

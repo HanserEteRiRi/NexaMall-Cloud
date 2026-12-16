@@ -17,6 +17,24 @@ service InventoryReservations {
   rpc Release(ReservationKey) returns (ReservationReply);
   // Explicit abandonment only. Binds the original parameters even if it arrives first.
   rpc Cancel(ReservationRequest) returns (ReservationReply);
+  rpc Restock(RestockRequest) returns (RestockReply);
+}
+
+message RestockRequest {
+  string refund_line_id = 1;
+  ReservationRequest original = 2;
+  int32 quantity = 3;
+}
+
+message RestockReply {
+  enum Status {
+    UNKNOWN = 0;
+    RESTOCKED = 1;
+    CONFLICT = 2;
+    NOT_CONFIRMED = 3;
+    LIMIT_EXCEEDED = 4;
+  }
+  Status status = 1;
 }
 
 message ReservationKey {

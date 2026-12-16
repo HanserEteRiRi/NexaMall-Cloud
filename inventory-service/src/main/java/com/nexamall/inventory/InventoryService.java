@@ -16,6 +16,25 @@ import static com.nexamall.inventory.Reservation.Status.RESERVED;
 class InventoryService {
 
     enum Completion { CONFIRMED, RELEASED, CANCELLED, REJECTED, NOT_FOUND, STATUS_CONFLICT }
+    enum Restock { RESTOCKED, CONFLICT, NOT_CONFIRMED, LIMIT_EXCEEDED }
+
+    @Transactional
+    public Restock restock(UUID line, UUID id, long shop, long sku, int originalQty, int qty) {
+        validate(line, qty);
+        validate(id, originalQty);
+        // All refund lines for this sale serialize on the immutable original reservation.
+        var original = reservations.lock(id).orElse(null);
+        if (original == null || original.status() != CONFIRMED) return Restock.NOT_CONFIRMED;
+        if (original.shopId() != shop || original.skuId() != sku || original.quantity() != originalQty) {
+            return Restock.CONFLICT;
+        }
+        var prior = reservations.matches(line, id, qty);
+        if (prior.isPresent()) return prior.get() ? Restock.RESTOCKED : Restock.CONFLICT;
+        if (reservations.returned(id) + qty > originalQty) return Restock.LIMIT_EXCEEDED;
+        if (reservations.recordReturn(line, id, qty) != 1) return Restock.CONFLICT;
+        if (inventory.restock(original, qty) != 1) throw new IllegalStateException("Missing stock row");
+        return Restock.RESTOCKED;
+    }
 
     private final InventoryMapper inventory;
     private final ReservationMapper reservations;

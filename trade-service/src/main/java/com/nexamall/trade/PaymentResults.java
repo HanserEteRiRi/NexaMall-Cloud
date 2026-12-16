@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @Profile("local")
 record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trades, NoticeMapper notices,
-                      InventoryClient inventory, LocalCheckpoint checkpoint,
+                      InventoryClient inventory, LocalCheckpoint checkpoint, RefundSaga refunds,
                       @Value("${trade.kafka:127.0.0.1:9092}") String broker) {
     private static final Logger LOG = LoggerFactory.getLogger(PaymentResults.class);
     private static final String TOPIC = "payment.results.v1";
@@ -87,16 +87,36 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
         var operation = event.getOutcome().getOperation();
         Status outcome = event.getOutcome().getStatus();
         boolean paid = outcome == Status.PAID;
-        if (!operation.getPurchaseId().equals(record.key()) || (!paid && outcome != Status.CLOSED)
-                || operation.getShopId() != 0 || !operation.getRefundId().isEmpty()) {
-            return isolate(record, "INVALID");
-        }
+        if (!operation.getPurchaseId().equals(record.key())) return isolate(record, "INVALID");
         var order = db.query("""
                 SELECT phase,total,currency,COALESCE(paid_attempt_id,closed_attempt_id),expires_at <= clock_timestamp()
                   FROM trade.purchase WHERE id=? FOR UPDATE
                 """, (rs, row) -> new Purchase(rs.getString(1), rs.getLong(2), rs.getString(3),
                         rs.getObject(4, UUID.class), rs.getBoolean(5)), purchase).stream().findFirst().orElse(null);
         if (order == null) return isolate(record, "UNKNOWN_PURCHASE");
+        if (outcome == Status.REFUNDED || outcome == Status.FAILED) {
+            UUID refund;
+            try {
+                refund = id(operation.getRefundId());
+            } catch (IllegalArgumentException invalid) {
+                return isolate(record, "INVALID");
+            }
+            if (!order.phase.equals("PAID") || !attempt.equals(order.finalAttempt)) {
+                return isolate(record, "PAYMENT_CONFLICT");
+            }
+            String prior = refunds.decision(purchase, attempt, refund, operation);
+            if (!"PENDING".equals(prior) && !outcome.name().equals(prior)) {
+                return isolate(record, "REFUND_CONFLICT");
+            }
+            String duplicate = remember(record, eventId, purchase);
+            if (duplicate != null) return duplicate;
+            if (outcome.name().equals(prior)) return "REPLAY";
+            refunds.finish(purchase, refund, operation.getShopId(), outcome);
+            return "APPLIED";
+        }
+        if ((!paid && outcome != Status.CLOSED) || operation.getShopId() != 0 || !operation.getRefundId().isEmpty()) {
+            return isolate(record, "INVALID");
+        }
         if (order.total != operation.getAmount() || !order.currency.equals(operation.getCurrency())) {
             return isolate(record, "AMOUNT_CONFLICT");
         }
@@ -108,14 +128,8 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
                 Boolean.class, attempt)))) {
             return isolate(record, "PAYMENT_CONFLICT");
         }
-        if (db.update("""
-                INSERT INTO trade.payment_inbox(event_id,purchase_id,payload) VALUES (?,?,?)
-                ON CONFLICT DO NOTHING
-                """, eventId, purchase, record.value()) == 0) {
-            byte[] prior = db.queryForObject("SELECT payload FROM trade.payment_inbox WHERE event_id=?",
-                    byte[].class, eventId);
-            return Arrays.equals(prior, record.value()) ? "DUPLICATE" : isolate(record, "ID_CONFLICT");
-        }
+        String duplicate = remember(record, eventId, purchase);
+        if (duplicate != null) return duplicate;
         db.update("""
                 UPDATE trade.payment_review SET status='RESOLVED',retry_at=NULL,last_result=?
                  WHERE purchase_id=?
@@ -132,6 +146,16 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
         return "APPLIED";
     }
 
+    private String remember(ConsumerRecord<String, byte[]> record, UUID eventId, UUID purchase) {
+        if (db.update("""
+                INSERT INTO trade.payment_inbox(event_id,purchase_id,payload) VALUES (?,?,?)
+                ON CONFLICT DO NOTHING
+                """, eventId, purchase, record.value()) == 1) return null;
+        byte[] prior = db.queryForObject("SELECT payload FROM trade.payment_inbox WHERE event_id=?",
+                byte[].class, eventId);
+        return Arrays.equals(prior, record.value()) ? "DUPLICATE" : isolate(record, "ID_CONFLICT");
+    }
+
     private String isolate(ConsumerRecord<String, byte[]> record, String reason) {
         String payload = record.value() == null ? null : Base64.getEncoder().encodeToString(record.value());
         notices.isolate(record.topic(), record.partition(), record.offset(), record.key(), payload, reason);
@@ -144,6 +168,7 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
             var step = tx.execute(status -> next(purchaseId));
             var line = step.line;
             if (line == null) {
+                if (step.paid) refunds.restock(purchaseId, trace);
                 LOG.info("payment-{} purchase={}", step.paid ? "confirmed" : "closed", purchaseId);
                 return;
             }

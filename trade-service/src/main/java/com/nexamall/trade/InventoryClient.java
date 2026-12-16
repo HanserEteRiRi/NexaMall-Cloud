@@ -7,6 +7,8 @@ import com.nexamall.inventory.v1.InventoryReservationsGrpc;
 import com.nexamall.inventory.v1.ReservationKey;
 import com.nexamall.inventory.v1.ReservationReply;
 import com.nexamall.inventory.v1.ReservationRequest;
+import com.nexamall.inventory.v1.RestockReply;
+import com.nexamall.inventory.v1.RestockRequest;
 import com.nexamall.inventory.v1.Result;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
@@ -65,6 +67,12 @@ class InventoryClient implements AutoCloseable {
 
     Result cancel(UUID trace, TradeMapper.Line line) {
         return rpc(trace, "Cancel", line.reservationId()).cancel(request(line)).getResult();
+    }
+
+    RestockReply.Status restock(UUID trace, UUID refundLineId, TradeMapper.Line original) {
+        var command = RestockRequest.newBuilder().setRefundLineId(refundLineId.toString())
+                .setOriginal(request(original)).setQuantity(original.quantity()).build();
+        return rpc(trace, "Restock", original.reservationId()).restock(command).getStatus();
     }
 
     Result confirm(UUID trace, TradeMapper.Line line) {

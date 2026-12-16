@@ -41,13 +41,13 @@ class InventoryApplicationTest {
                 assertThat(first.getEnvironment().getRequiredProperty("local.server.port", Integer.class))
                         .isPositive();
                 assertThat(jdbc.queryForList(tables, String.class))
-                        .containsExactlyInAnyOrder("inventory", "inventory_reservation", "flyway_schema_history");
+                        .containsExactlyInAnyOrder("inventory", "inventory_reservation", "inventory_restock", "flyway_schema_history");
                 assertThat(first.getBean(InventoryMapper.class).insert(stock)).isOne();
             }
             try (var second = start(postgres)) {
                 assertThat(jdbc.queryForList("""
                         SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank
-                        """, String.class)).containsExactly("1", "2", "3");
+                        """, String.class)).containsExactly("1", "2", "3", "4");
                 assertThat(second.getBean(InventoryMapper.class).find(1, 87)).isEqualTo(stock);
             }
         }

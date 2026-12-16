@@ -190,3 +190,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - 原 due 仅登记，新增 check-due 领取并触发查款。新交易无尝试时仍按稳定标识先查再关，无法判定的历史单保留 REVIEW。未知结果保留库存，前两次间隔 10、30 秒，第三次转 REVIEW，后续间隔 300 秒。显式执行核查命令驱动。资金结果与关闭结果互斥，交易只消费渠道确认的整单关闭事件后逐行释放。
 - `.\mvnw.cmd -B -ntp "-Dit.test=PaymentProcessIT,ExpiryFaultIT" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过 2 项契约、7 项支付与渠道用例，零失败、错误、跳过。付款先到、关单先到、两者竞争分别为 PAID、CLOSED、PAID。真实进程代理覆盖已关丢响应、延迟发起、持续离线期间已收款及丢通知。未知期间无关闭事件。
 - `python scripts/verify_m5.py --expiry-only` 通过。隔离库将未付款交易的期限提前，连续三次不可达仍有 3 行预留，登记 REVIEW；仅临时库推进下次核查时间，恢复查款关单后由 Kafka 触发释放 3 行，余额全部恢复，期限保留。
+
+## M5.5 · 子订单退款与库存回补
+
+- M5.4 远端核对为 `379f671b67a76ad8fb1ea88cbc17c64cbcf6bb5a`。M5.3 重跑及 M5.4 的 GitHub Verify 已通过。四库追加迁移，原始确认与支付成功记录保留。交易按买家与退款键绑定子单，受理时冻结该店履约，成功事件驱动原明细逐行 Restock。
+- 定向构建 `.\mvnw.cmd -B -ntp "-Dtest=ReservationProtocolTest,InventoryGrpcTest,InventoryApplicationTest" "-Dit.test=PaymentProcessIT,ExpiryFaultIT" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过 2 项契约、13 项库存与 7 项支付测试。增加退款用例后以相同命令缩小 -Dtest 至 ReservationProtocolTest，再通过 2 项契约和 10 项支付测试，均无失败、错误、跳过。并发回补按原确认数量封顶，缺库存行时回补流水回滚。渠道收单后代理丢退款响应，7500 额度未归还，换退款号遭拒，查证后仅转已退一次。同店并发、失败后重申、错币种及金额、双店并行均验证。双店全退 19500，独立两条退款结果，换支付键仍只有一笔收款。
+- `python scripts/verify_m5.py --refund-only` 和 `python scripts/verify_m5.py --early-refund` 均通过。B 店退款号分别为 `01a27ea5-19c7-7f9f-b168-70b8d63c1553`、`01a27ea6-b72f-7e8f-870a-b46c59857681`。未发退款通知，主动查询发现已退。提前退款场景的 3 行仍在 CONFIRMING 时，回补数为 0。两次均在 Inbox 提交、第一行确认、回补提交后中断交易进程（137）。回补进度仍 PENDING 时重启，最终只有一条回补，三条原预留均为 CONFIRMED。四行可用量/预留量为 9/0、3/0、2/0、9/0。A 店 READY，B 店 REFUNDED，主交易 PAID，19500 减 7500 后净收 12000 JPY。

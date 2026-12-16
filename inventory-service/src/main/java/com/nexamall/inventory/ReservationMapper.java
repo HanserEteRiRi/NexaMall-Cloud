@@ -24,6 +24,21 @@ interface ReservationMapper {
     @Select(FIND + " FOR UPDATE")
     Optional<Reservation> lock(@Param("id") UUID id);
 
+    @Select("SELECT coalesce(sum(quantity),0) FROM inventory_restock WHERE reservation_id=#{id}")
+    long returned(@Param("id") UUID id);
+
+    @Select("""
+            SELECT reservation_id=#{id} AND quantity=#{qty} FROM inventory_restock
+             WHERE refund_line_id=#{line}
+            """)
+    Optional<Boolean> matches(@Param("line") UUID line, @Param("id") UUID id, @Param("qty") int qty);
+
+    @Insert("""
+            INSERT INTO inventory_restock(refund_line_id,reservation_id,quantity)
+            VALUES (#{line},#{id},#{qty}) ON CONFLICT DO NOTHING
+            """)
+    int recordReturn(@Param("line") UUID line, @Param("id") UUID id, @Param("qty") int qty);
+
     @Insert("""
             INSERT INTO inventory_reservation (reservation_id, shop_id, sku_id, quantity, status)
             VALUES (#{request.reservationId}, #{request.shopId}, #{request.skuId}, #{request.quantity}, #{request.status})

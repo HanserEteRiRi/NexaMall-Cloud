@@ -77,6 +77,9 @@ record PaymentPublisher(JdbcTemplate db, @Value("${payment.kafka}") String broke
             var operation = Operation.newBuilder().setPurchaseId(rs.getString("purchase_id"))
                     .setAttemptId(rs.getString("attempt_id")).setAmount(rs.getLong("amount"))
                     .setCurrency(rs.getString("currency"));
+            if (rs.getString("refund_id") != null) {
+                operation.setRefundId(rs.getString("refund_id")).setShopId(rs.getLong("shop_id"));
+            }
             var outcome = Outcome.newBuilder().setOperation(operation)
                     .setStatus(Status.valueOf(rs.getString("event_type"))).build();
             return new Lease(rs.getObject("event_id", UUID.class), rs.getLong("generation"), outcome);

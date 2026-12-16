@@ -37,4 +37,12 @@ final class LocalChannel implements PaymentChannel {
     public Outcome close(Operation request) {
         return checked(request, rpc().close(request));
     }
+
+    public Outcome refund(Operation request) {
+        return checked(request, rpc().refund(request));
+    }
+
+    public Outcome queryRefund(Operation request) {
+        return checked(request, rpc().queryRefund(request));
+    }
 }

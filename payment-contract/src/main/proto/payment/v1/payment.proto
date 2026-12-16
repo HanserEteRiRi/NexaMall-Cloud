@@ -77,6 +77,9 @@ service Channel {
   // Local simulator only. There is no real gateway.
   rpc Decide(Outcome) returns (Outcome);
   rpc SendNotice(Operation) returns (Outcome);
+  rpc Refund(Operation) returns (Outcome);
+  rpc QueryRefund(Operation) returns (Outcome);
+  rpc DecideRefund(Outcome) returns (Outcome);
 }
 service Payments {
   rpc Probe(Operation) returns (Outcome);
@@ -85,4 +88,6 @@ service Payments {
   rpc Close(AttemptKey) returns (Outcome);
   rpc Observe(Outcome) returns (Outcome);
   rpc Expire(ExpireRequest) returns (Outcome);
+  rpc Refund(Operation) returns (Outcome);
+  rpc QueryRefund(Operation) returns (Outcome);
 }

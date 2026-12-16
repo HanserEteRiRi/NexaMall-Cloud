@@ -240,4 +240,91 @@ class PaymentProcessIT {
             System.out.printf("M5.4 key=%s winner=%s%n", request.getKey(), winner);
         }
     }
+
+    static Operation refundFor(Outcome paid, long shop) {
+        return paid.getOperation().toBuilder().setRefundId(Ids.v7().toString()).setShopId(shop)
+                .setAmount(shop == 1 ? 12000 : 7500).build();
+    }
+
+    private static Outcome charge(StartRequest request) {
+        var pending = payments().start(request);
+        var paid = simulator().decide(pending.toBuilder().setStatus(Status.PAID).build());
+        assertThat(payments().query(ref(request))).isEqualTo(paid);
+        return paid;
+    }
+
+    private static void balances(String purchase, int pending, int refunded) {
+        assertThat(ledger.queryForObject("""
+                SELECT refund_pending=? AND refunded=? AND amount=19500 FROM payment.orders WHERE purchase_id=?
+                """, Boolean.class, pending, refunded, purchase)).isTrue();
+        assertThat(ledger.queryForObject("""
+                SELECT sum(refund_pending)=? AND sum(refunded)=? AND bool_and(refund_pending+refunded<=amount)
+                  FROM payment.shop_limits WHERE purchase_id=?
+                """, Boolean.class, pending, refunded, purchase)).isTrue();
+    }
+
+    @Test
+    void sameShopReplayAndFailedRefundReleaseCreditOnlyOnce() throws Exception {
+        var paid = charge(request("return-b"));
+        var b = refundFor(paid, 2);
+        var changed = b.toBuilder().setAmount(7501).build();
+        assertThat(payments().refund(changed).getStatus()).isEqualTo(Status.CONFLICT);
+        race(() -> payments().refund(b), () -> payments().refund(b));
+        var pending = payments().refund(b);
+        assertThat(pending.getStatus()).isEqualTo(Status.PENDING);
+        assertThat(payments().refund(changed).getStatus()).isEqualTo(Status.CONFLICT);
+        var retry = refundFor(paid, 2);
+        assertThat(payments().refund(retry).getStatus()).isEqualTo(Status.CONFLICT);
+        balances(b.getPurchaseId(), 7500, 0);
+        var failure = simulator().decideRefund(pending.toBuilder().setStatus(Status.FAILED).build());
+        assertThat(failure.getStatus()).isEqualTo(Status.FAILED);
+        race(() -> payments().queryRefund(b), () -> simulator().sendNotice(b));
+        assertThat(payments().refund(b)).isEqualTo(failure);
+        balances(b.getPurchaseId(), 0, 0);
+        assertThat(payments().refund(retry).getStatus()).isEqualTo(Status.PENDING);
+        assertThat(simulator().sendNotice(b)).isEqualTo(failure);
+        balances(b.getPurchaseId(), 7500, 0);
+        assertThat(ledger.queryForObject("SELECT count(*) FROM payment.outbox WHERE purchase_id=? AND event_type='FAILED'",
+                Integer.class, b.getPurchaseId())).isOne();
+    }
+
+    @Test
+    void bothShopsCanRefundInParallelWithoutReopeningPayment() throws Exception {
+        var request = request("both-shops");
+        var paid = charge(request);
+        var a = refundFor(paid, 1);
+        var b = refundFor(paid, 2);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(() -> payments().refund(a));
+            var second = pool.submit(() -> payments().refund(b));
+            var pendingA = first.get(15, TimeUnit.SECONDS);
+            var pendingB = second.get(15, TimeUnit.SECONDS);
+            assertThat(pendingA.getStatus()).isEqualTo(Status.PENDING);
+            assertThat(pendingB.getStatus()).isEqualTo(Status.PENDING);
+            balances(a.getPurchaseId(), 19500, 0);
+            var returnedA = simulator().decideRefund(pendingA.toBuilder().setStatus(Status.REFUNDED).build());
+            var returnedB = simulator().decideRefund(pendingB.toBuilder().setStatus(Status.REFUNDED).build());
+            assertThat(payments().observe(returnedB.toBuilder().setOperation(b.toBuilder().setCurrency("USD")).build())
+                    .getStatus()).isEqualTo(Status.CONFLICT);
+            assertThat(payments().observe(returnedB.toBuilder().setOperation(b.toBuilder().setAmount(1)).build())
+                    .getStatus()).isEqualTo(Status.CONFLICT);
+            balances(a.getPurchaseId(), 19500, 0);
+            var noticeA = pool.submit(() -> simulator().sendNotice(a));
+            var queryB = pool.submit(() -> payments().queryRefund(b));
+            assertThat(noticeA.get(15, TimeUnit.SECONDS)).isEqualTo(returnedA);
+            assertThat(queryB.get(15, TimeUnit.SECONDS)).isEqualTo(returnedB);
+            assertThat(simulator().sendNotice(b)).isEqualTo(returnedB);
+            assertThat(payments().observe(pendingA)).isEqualTo(returnedA);
+        }
+        balances(a.getPurchaseId(), 0, 19500);
+        assertThat(payments().refund(refundFor(paid, 2)).getStatus()).isEqualTo(Status.CONFLICT);
+        assertThat(payments().start(request.toBuilder().setKey("again").build())).isEqualTo(paid);
+        assertThat(bank.queryForObject("SELECT amount FROM channel.payment_attempt WHERE purchase_id=? AND status='PAID'",
+                Long.class, a.getPurchaseId())).isEqualTo(19500);
+        assertThat(bank.queryForObject("SELECT sum(amount) FROM channel.refunds WHERE purchase_id=? AND status='REFUNDED'",
+                Long.class, a.getPurchaseId())).isEqualTo(19500);
+        assertThat(ledger.queryForObject("""
+                SELECT count(DISTINCT refund_id) FROM payment.outbox WHERE purchase_id=? AND event_type='REFUNDED'
+                """, Integer.class, a.getPurchaseId())).isEqualTo(2);
+    }
 }

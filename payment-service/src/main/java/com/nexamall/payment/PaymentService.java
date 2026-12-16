@@ -22,11 +22,13 @@ final class PaymentService {
     private final PaymentChannel channel;
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
+    private final RefundLedger refunds;
 
     PaymentService(PaymentChannel channel, JdbcTemplate db, TransactionTemplate tx) {
         this.channel = channel;
         this.db = db;
         this.tx = tx;
+        this.refunds = new RefundLedger(db);
     }
 
     Outcome probe(Operation operation) {
@@ -190,7 +192,18 @@ final class PaymentService {
     }
 
     Outcome observe(Outcome reply) {
+        if (!reply.getOperation().getRefundId().isEmpty()) {
+            return tx.execute(transaction -> refunds.apply(reply));
+        }
         return tx.execute(transaction -> apply(reply));
+    }
+
+    Outcome refund(Operation request) {
+        return invoke(tx.execute(transaction -> refunds.claim(request)), channel::refund);
+    }
+
+    Outcome queryRefund(Operation request) {
+        return invoke(refunds.find(request), channel::queryRefund);
     }
 
     private Outcome apply(Outcome reply) {
@@ -254,7 +267,7 @@ final class PaymentService {
         return remaining == 0;
     }
 
-    private static UUID v7() {
+    static UUID v7() {
         UUID random = UUID.randomUUID();
         return new UUID((System.currentTimeMillis() << 16) | 0x7000L | (random.getMostSignificantBits() & 0xfffL),
                 random.getLeastSignificantBits());

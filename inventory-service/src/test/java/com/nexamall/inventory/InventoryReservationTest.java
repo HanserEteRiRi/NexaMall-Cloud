@@ -74,7 +74,7 @@ class InventoryReservationTest {
         if (app != null) {
             app.close();
         }
-        new JdbcTemplate(postgres.getPostgresDatabase()).execute("TRUNCATE inventory_reservation, inventory");
+        new JdbcTemplate(postgres.getPostgresDatabase()).execute("TRUNCATE inventory_restock, inventory_reservation, inventory");
     }
 
     private static UUID id(int index) {

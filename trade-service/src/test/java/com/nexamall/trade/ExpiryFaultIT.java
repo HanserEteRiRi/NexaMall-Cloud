@@ -80,6 +80,17 @@ class ExpiryFaultIT {
         volatile Outcome dropped;
 
         @Override
+        public void refund(Operation op, StreamObserver<Outcome> observer) {
+            simulator().refund(op);
+            observer.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException());
+        }
+
+        @Override
+        public void queryRefund(Operation op, StreamObserver<Outcome> observer) {
+            reply(observer, simulator().queryRefund(op));
+        }
+
+        @Override
         public void open(Operation op, StreamObserver<Outcome> observer) {
             if (op.getPurchaseId().equals(delayOpen)) {
                 // Retain the actual packet beyond the lifetime of the caller's RPC.
@@ -118,6 +129,27 @@ class ExpiryFaultIT {
             observer.onNext(result);
             observer.onCompleted();
         }
+    }
+
+    @Test
+    void lostRefundReplyKeepsCreditUntilQueryResolvesIt() {
+        var request = request("lost-refund");
+        var pending = payments().start(request);
+        var paid = simulator().decide(pending.toBuilder().setStatus(Status.PAID).build());
+        assertThat(payments().query(ref(request))).isEqualTo(paid);
+        var op = PaymentProcessIT.refundFor(paid, 2);
+        assertThat(payments().refund(op).getStatus()).isEqualTo(Status.UNKNOWN);
+        assertThat(payments().refund(PaymentProcessIT.refundFor(paid, 2)).getStatus()).isEqualTo(Status.CONFLICT);
+        var returned = simulator().decideRefund(Outcome.newBuilder().setOperation(op).setStatus(Status.REFUNDED).build());
+        assertThat(returned.getStatus()).isEqualTo(Status.REFUNDED);
+        assertThat(ledger.queryForObject("SELECT refund_pending FROM payment.orders WHERE purchase_id=?",
+                Long.class, op.getPurchaseId())).isEqualTo(7500);
+        assertThat(payments().queryRefund(op)).isEqualTo(returned);
+        assertThat(payments().refund(op)).isEqualTo(returned);
+        assertThat(ledger.queryForObject("SELECT refund_pending=0 AND refunded=7500 FROM payment.orders WHERE purchase_id=?",
+                Boolean.class, op.getPurchaseId())).isTrue();
+        assertThat(bank.queryForObject("SELECT count(*) FROM channel.refunds WHERE purchase_id=?",
+                Integer.class, op.getPurchaseId())).isOne();
     }
 
     private static StartRequest until(String key, long deadline) {

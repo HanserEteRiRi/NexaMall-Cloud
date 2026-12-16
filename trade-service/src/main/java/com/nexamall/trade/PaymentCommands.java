@@ -29,7 +29,10 @@ class PaymentCommands {
     private final JdbcClient db;
     private final Environment env;
 
-    PaymentCommands(JdbcClient db, Environment env) {
+    private final RefundSaga refunds;
+
+    PaymentCommands(JdbcClient db, Environment env, RefundSaga refunds) {
+        this.refunds = refunds;
         this.db = db;
         this.env = env;
     }
@@ -134,9 +137,16 @@ class PaymentCommands {
                     yield rpc.start(StartRequest.newBuilder().setSnapshot(snapshot(id)).setKey(key.getKey()).build());
                 }
                 case "query-pay" -> rpc.query(key);
+                case "refund", "query-refund" -> refunds.request(id,
+                        env.getRequiredProperty("trade.shop", Long.class),
+                        env.getRequiredProperty("trade.refund-key"), action.equals("query-refund"), rpc);
                 case "close-attempt" -> rpc.close(key);
                 default -> throw new IllegalArgumentException("Invalid payment command");
             };
+            if (action.endsWith("refund")) {
+                LOG.info("refund-result refund={} status={}", reply.getOperation().getRefundId(), reply.getStatus());
+                return;
+            }
             LOG.info("payment-result purchase={} attempt={} status={}", id,
                     reply.getOperation().getAttemptId(), reply.getStatus());
         } finally {

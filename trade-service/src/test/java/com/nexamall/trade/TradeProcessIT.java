@@ -46,8 +46,8 @@ class TradeProcessIT {
 
     @BeforeEach
     void clearTemporaryDatabases() {
-        tradeDb.execute("TRUNCATE trade.line, trade.shop_order, trade.purchase, trade.work, trade.outbox, trade.payment_review");
-        stockDb.execute("TRUNCATE inventory_reservation, inventory");
+        tradeDb.execute("TRUNCATE trade.refund_line, trade.refund, trade.line, trade.shop_order, trade.purchase, trade.work, trade.outbox, trade.payment_review");
+        stockDb.execute("TRUNCATE inventory_restock, inventory_reservation, inventory");
     }
 
     private static Child checkout(int target, String action, long buyer, String key, String items) throws IOException {

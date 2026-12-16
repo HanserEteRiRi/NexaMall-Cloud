@@ -9,6 +9,8 @@ import com.nexamall.client.InventoryTestClient;
 import com.nexamall.inventory.v1.ReservationKey;
 import com.nexamall.inventory.v1.ReservationRequest;
 import com.nexamall.inventory.v1.Result;
+import com.nexamall.inventory.v1.RestockReply;
+import com.nexamall.inventory.v1.RestockRequest;
 import io.grpc.Server;
 import io.grpc.ServerInterceptor;
 import io.grpc.Status;
@@ -52,7 +54,7 @@ class InventoryGrpcTest {
 
     @BeforeEach
     void resetStocks() {
-        jdbc.execute("TRUNCATE inventory_reservation, inventory");
+        jdbc.execute("TRUNCATE inventory_restock, inventory_reservation, inventory");
         jdbc.update("INSERT INTO inventory VALUES (1, 87, 10, 0), (3, 87, 5, 0)");
     }
 
@@ -226,6 +228,54 @@ class InventoryGrpcTest {
             verifyOutcome("confirm-cancel", probe, request, sold ? Result.CONFIRMED : Result.RELEASED,
                     sold ? 7 : 10, 0, Map.of("Reserve", 1, "Confirm", 2, "Cancel", 2, "Find", 1));
         }
+    }
+
+    @Test
+    void returnOnceAndLimitConcurrentRefundsToTheConfirmedQuantity() throws Exception {
+        connect();
+        var original = request(1);
+        var line = RestockRequest.newBuilder().setOriginal(original)
+                .setRefundLineId(request(10).getReservationId()).setQuantity(1).build();
+        client.rpc().reserve(original);
+        assertThat(client.rpc().restock(line).getStatus()).isEqualTo(RestockReply.Status.NOT_CONFIRMED);
+        client.rpc().confirm(key(original));
+        assertThat(client.rpc().restock(line.toBuilder().setOriginal(original.toBuilder().setShopId(3)).build())
+                .getStatus()).isEqualTo(RestockReply.Status.CONFLICT);
+        for (int i = 0; i < 2; i++) {
+            assertThat(client.rpc().restock(line).getStatus()).isEqualTo(RestockReply.Status.RESTOCKED);
+        }
+        assertThat(client.rpc().restock(line.toBuilder().setQuantity(2).build()).getStatus())
+                .isEqualTo(RestockReply.Status.CONFLICT);
+        assertStock(1, 8, 0);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = pool.submit(() -> client.rpc().restock(line.toBuilder().setQuantity(2)
+                    .setRefundLineId(request(11).getReservationId()).build()).getStatus());
+            var b = pool.submit(() -> client.rpc().restock(line.toBuilder().setQuantity(2)
+                    .setRefundLineId(request(12).getReservationId()).build()).getStatus());
+            assertThat(java.util.List.of(a.get(), b.get())).containsExactlyInAnyOrder(
+                    RestockReply.Status.RESTOCKED, RestockReply.Status.LIMIT_EXCEEDED);
+        }
+        assertThat(client.rpc().find(key(original)).getResult()).isEqualTo(Result.CONFIRMED);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory_restock", Long.class)).isEqualTo(2);
+        assertStock(1, 10, 0);
+        assertStock(3, 5, 0);
+    }
+
+    @Test
+    void failedRestockRollsBackTheDeduplicationRecord() throws Exception {
+        connect();
+        var original = request(1);
+        client.rpc().reserve(original);
+        client.rpc().confirm(key(original));
+        jdbc.update("DELETE FROM inventory WHERE shop_id=1");
+        var line = RestockRequest.newBuilder().setOriginal(original)
+                .setRefundLineId(request(10).getReservationId()).setQuantity(3).build();
+        var error = assertThrows(StatusRuntimeException.class, () -> client.rpc().restock(line));
+        assertThat(error.getStatus().getCode()).isEqualTo(Status.Code.INTERNAL);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory_restock", Long.class)).isZero();
+        jdbc.update("INSERT INTO inventory VALUES (1,87,7,0)");
+        assertThat(client.rpc().restock(line).getStatus()).isEqualTo(RestockReply.Status.RESTOCKED);
+        assertStock(1, 10, 0);
     }
 
     private void verifyOutcome(String scenario, RpcProbe probe, ReservationRequest request, Result expected,

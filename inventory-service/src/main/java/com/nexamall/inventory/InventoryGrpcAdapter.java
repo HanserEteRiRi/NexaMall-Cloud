@@ -8,6 +8,8 @@ import com.nexamall.inventory.v1.ReservationKey;
 import com.nexamall.inventory.v1.ReservationReply;
 import com.nexamall.inventory.v1.ReservationRequest;
 import com.nexamall.inventory.v1.Result;
+import com.nexamall.inventory.v1.RestockRequest;
+import com.nexamall.inventory.v1.RestockReply;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import org.springframework.stereotype.Component;
@@ -56,6 +58,25 @@ final class InventoryGrpcAdapter extends InventoryReservationsGrpc.InventoryRese
             var result = service.cancel(validate(request), request.getShopId(), request.getSkuId(), request.getQuantity());
             return reply(Result.valueOf(result.name()));
         });
+    }
+
+    @Override
+    public void restock(RestockRequest request, StreamObserver<RestockReply> observer) {
+        var original = request.getOriginal();
+        RestockReply response;
+        try {
+            var result = service.restock(id(request.getRefundLineId()), validate(original), original.getShopId(),
+                    original.getSkuId(), original.getQuantity(), request.getQuantity());
+            response = RestockReply.newBuilder().setStatus(RestockReply.Status.valueOf(result.name())).build();
+        } catch (IllegalArgumentException invalid) {
+            observer.onError(Status.INVALID_ARGUMENT.withDescription("Invalid restock request").asRuntimeException());
+            return;
+        } catch (RuntimeException failure) {
+            observer.onError(Status.INTERNAL.withDescription("Inventory operation failed").asRuntimeException());
+            return;
+        }
+        observer.onNext(response);
+        observer.onCompleted();
     }
 
     private static UUID validate(ReservationRequest request) {

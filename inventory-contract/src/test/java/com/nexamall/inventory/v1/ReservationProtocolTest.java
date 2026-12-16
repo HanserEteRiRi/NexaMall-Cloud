@@ -11,10 +11,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 class ReservationProtocolTest {
 
     @Test
-    void exposesFiveUnaryMethodsWithVersionedNames() {
+    void exposesSixUnaryMethodsWithVersionedNames() {
         var service = InventoryReservationsGrpc.getServiceDescriptor();
         assertEquals("nexamall.inventory.v1.InventoryReservations", service.getName());
-        assertEquals(List.of("Reserve", "Find", "Confirm", "Release", "Cancel"),
+        assertEquals(List.of("Reserve", "Find", "Confirm", "Release", "Cancel", "Restock"),
                 service.getMethods().stream().map(MethodDescriptor::getBareMethodName).toList());
         service.getMethods().forEach(method -> assertEquals(MethodDescriptor.MethodType.UNARY, method.getType()));
     }
