@@ -53,6 +53,12 @@ python scripts/verify_m3.py
 
 脚本以随机项目名启动 [隔离的 Compose 环境](compose.m3.yaml)，需要能拉取 `postgres:17.12` 和 `eclipse-temurin:25-jre`。两个服务只读挂载各自的 JAR。两个数据库各用独立内部网络、临时密码和内存数据目录，服务间仅共享 RPC 网络，宿主机不发布端口。测试脚本在临时库存库写入样例，提交跨店交易、同键重放和缺货交易，按交易 ID 核对重放，按调用标识核对两端日志，分别查库断言子单、明细和余额。脚本退出时清理本次项目。
 
+### 本地到期核查
+
+在交易服务的 local 命令中指定 `--trade.action=due` 可领取一条已到期的核查任务。实例通过 PostgreSQL 的 `FOR UPDATE SKIP LOCKED` 领取，提交后释放行锁。租约有效期 60 秒，过期后其他实例可接管。完成和失败回写均校验领取代次与租约时间。失败后依次退避 1 秒和 2 秒，累计三次领取仍失败或最后一代租约过期则转 REVIEW 待人工核查。
+
+任务 DONE 仅表示已在 `trade.payment_review` 登记 PENDING_CHECK。交易继续保持待付款，库存保持预留。没有执行查款、关单或支付。升级时只为历史待付款记录补登记原期限的核查任务。
+
 ## 启动库存服务
 
 手动启动使用专用 PostgreSQL 数据库。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向个人已有业务库或提交本地配置。

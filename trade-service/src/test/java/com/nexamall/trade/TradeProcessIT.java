@@ -43,7 +43,7 @@ class TradeProcessIT {
 
     @BeforeEach
     void clearTemporaryDatabases() {
-        tradeDb.execute("TRUNCATE trade.line, trade.shop_order, trade.purchase, trade.work, trade.outbox");
+        tradeDb.execute("TRUNCATE trade.line, trade.shop_order, trade.purchase, trade.work, trade.outbox, trade.payment_review");
         stockDb.execute("TRUNCATE inventory_reservation, inventory");
     }
 
@@ -360,6 +360,78 @@ class TradeProcessIT {
                  WHERE kind='DUE' AND due_at=expires_at
                 """, UUID.class)).isEqualTo(id);
         assertThat(legacy.queryForObject("SELECT count(*) FROM trade.outbox", Integer.class)).isZero();
+    }
+
+    private static void duePurchase() throws Exception {
+        seed(2);
+        assertThat(submit(port, "due", BASKET)).contains("result=AWAITING_PAYMENT");
+        // Advance the fixture's deadline without waiting 15 minutes or changing the host clock.
+        tradeDb.execute("UPDATE trade.purchase SET expires_at=now()-interval '1 second'");
+        tradeDb.execute("UPDATE trade.work SET due_at=(SELECT expires_at FROM trade.purchase) WHERE kind='DUE'");
+        tradeDb.execute("UPDATE trade.outbox SET expires_at=(SELECT expires_at FROM trade.purchase)");
+    }
+
+    private static String runDue() throws Exception {
+        try (var worker = trade(port, "--trade.action=due")) {
+            return worker.success();
+        }
+    }
+
+    private static void waitForClaim(Child worker) {
+        await().atMost(40, TimeUnit.SECONDS).until(() -> worker.output.toString().contains("local-checkpoint=claimed"));
+    }
+
+    private static void expireLease() {
+        assertThat(tradeDb.update("""
+                UPDATE trade.work SET lease_until=now()-interval '1 second' WHERE kind='DUE' AND state='LEASED'
+                """)).isOne();
+    }
+
+    @Test
+    void leaseCompetitionExitTakeoverAndLateWriterAreFenced() throws Exception {
+        duePurchase();
+        try (var old = trade(port, "--trade.action=due", "--trade.pause=claimed")) {
+            waitForClaim(old);
+            assertThat(runDue()).contains("work-empty");
+            expireLease();
+            try (var crashed = trade(port, "--trade.action=due", "--trade.pause=claimed")) {
+                waitForClaim(crashed);
+                assertThat(crashed.process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)).isTrue();
+            }
+            expireLease();
+            assertThat(runDue()).contains("generation=3", "applied=1");
+            old.process.getOutputStream().write(10);
+            old.process.getOutputStream().flush();
+            assertThat(old.success()).contains("generation=1", "applied=0");
+        }
+        assertThat(tradeDb.queryForObject("SELECT status FROM trade.payment_review", String.class)).isEqualTo("PENDING_CHECK");
+        assertThat(tradeDb.queryForObject("SELECT generation FROM trade.work WHERE kind='DUE' AND state='DONE'", Long.class))
+                .isEqualTo(3);
+        assertThat(tradeDb.queryForObject("SELECT phase FROM trade.purchase", String.class)).isEqualTo("AWAITING_PAYMENT");
+        verifySingleCheckout();
+        System.out.println("M4.3 generation=3 pending=1 lateApplied=0");
+    }
+
+    @Test
+    void leaseFailureBacksOffThenStopsForReview() throws Exception {
+        duePurchase();
+        tradeDb.execute("ALTER TABLE trade.payment_review ADD CONSTRAINT fail_check CHECK (false)");
+        try {
+            for (int generation = 1; generation <= 3; generation++) {
+                assertThat(runDue()).contains("work-failed", "applied=1");
+                String state = tradeDb.queryForObject("""
+                        SELECT state FROM trade.work WHERE kind='DUE' AND generation=? AND last_failure IS NOT NULL
+                          AND (retry_at IS NULL) = (generation=3)
+                        """, String.class, generation);
+                assertThat(state).isEqualTo(generation == 3 ? "REVIEW" : "READY");
+                tradeDb.update("UPDATE trade.work SET retry_at=now() WHERE kind='DUE' AND state='READY'");
+            }
+        } finally {
+            tradeDb.execute("ALTER TABLE trade.payment_review DROP CONSTRAINT fail_check");
+        }
+        assertThat(runDue()).contains("work-empty");
+        assertThat(tradeDb.queryForObject("SELECT count(*) FROM trade.payment_review", Integer.class)).isZero();
+        verifySingleCheckout();
     }
 
     private static JdbcTemplate createDatabase(String name) {

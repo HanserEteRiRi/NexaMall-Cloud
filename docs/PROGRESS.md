@@ -139,3 +139,8 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 
 - M4.1 远端核对为 `c83be6eab6a0c4936e9d1fadb6fc875542341a99`。V4 增加 Outbox 和工作记录。首次进入待付款时在同一事务写 UUIDv7 事件、投递工作和唯一到期任务，截止时间取自交易行。升级前已待付款的交易保留原 ID 和期限，只补核查任务，不追发历史通知。
 - `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#outbox*+faultInterrupted*+shortage*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、跨进程与迁移 4 项，无失败、错误、跳过。临时库拒绝到期任务写入后交易仍为 PREPARING，无事件或任务，恢复后仅一笔事件 `01a27e00-c568-704e-9762-bceda5e921e0`。复验重放、补偿中、缺货和 V3 升级路径。
+
+## M4.3 · 到期任务与多实例接管
+
+- M4.2 本地与远端均为 `4bd3a392e93c7fbabe3f1696700b311aeccec984`。显式 local 命令领取，SKIP LOCKED 单语句短事务，租期 60 秒，代次校验同时保护成功和失败回写。最多三次领取，失败退避 1、2 秒，耗尽进入 REVIEW。
+- `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#lease*+outboxUpgrade*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、跨进程及升级 3 项，零失败、错误、跳过。测试仅调整一次性库中的期限和租约。第一代暂停时竞争者未领到任务，第二代领取后强制退出，第三代登记一条 PENDING_CHECK。第一代晚到影响 0 行。另一次连续三次注入写入失败后停止领取，核查记录为 0。交易保持待付款，三行仍已预留，余额 9/1、3/2、1/1、9/0。

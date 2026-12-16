@@ -14,12 +14,16 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("local")
 record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckout checkout,
-                        TradeMapper trades, TradeSaga saga) implements ApplicationRunner {
+                        TradeMapper trades, TradeSaga saga, LocalWorker worker) implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(LocalTradeRunner.class);
 
     @Override
     public void run(ApplicationArguments args) {
         String action = env.getRequiredProperty("trade.action");
+        if ("due".equals(action)) {
+            worker.due();
+            return;
+        }
         if ("find".equals(action)) {
             var trace = UUID.randomUUID();
             var id = UUID.fromString(env.getRequiredProperty("trade.reservation"));

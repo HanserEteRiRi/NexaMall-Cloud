@@ -1,0 +1,30 @@
+package com.nexamall.trade;
+
+import java.io.IOException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+
+// Only the explicit local fault harness pauses. No database transaction is held here.
+@Component
+@Profile("local")
+record LocalCheckpoint(@Value("${trade.pause:}") String pause) {
+    void reach(String point) {
+        if (!point.equals(pause)) {
+            return;
+        }
+        LoggerFactory.getLogger(LocalCheckpoint.class).info("local-checkpoint={}", point);
+        try {
+            if (System.in.read() < 0) {
+                new CountDownLatch(1).await(120, TimeUnit.SECONDS);
+                throw new IllegalStateException("Checkpoint timed out");
+            }
+        } catch (IOException | InterruptedException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+}
