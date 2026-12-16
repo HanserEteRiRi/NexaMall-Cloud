@@ -1,6 +1,63 @@
-# NexaMall Cloud V2
+# NexaMall Cloud
 
-当前 Maven 工程包含 [交易服务](trade-service/)、[库存服务](inventory-service/) 和 [内部契约](inventory-contract/)。旧版工程可在 Git 历史提交 `9a5ae37` 中查阅。各阶段验证记录见 [开发进度](docs/PROGRESS.md)。
+[![Verify](https://github.com/HanserEteRiRi/NexaMall-Cloud/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/HanserEteRiRi/NexaMall-Cloud/actions/workflows/verify.yml)
+
+**NexaMall Cloud 是一个支持跨店合并结算的多商户电商平台。** 买家可以一次付款购买多家店铺的商品，各店独立发货、处理售后。一个商户可以经营多家店铺，按店核算收入，再按商户统一结算。
+
+> [!IMPORTANT]
+> **V2 升级版持续开发中。** 下文介绍 V2 完整版的产品设计和目标技术栈。当前可在本地验证跨店下单、库存预留和消息恢复，具体进度见[开发记录](docs/PROGRESS.md)。支付与物流采用本地模拟方案，演练不涉及真实资金或配送。
+
+## 一次付款，两家店铺
+
+假设买家在 A 店购买了 12,000 日元的键盘和鼠标，又在 B 店购买了 7,500 日元的商品。忽略优惠和运费，买家只需支付 **19,500 日元**。
+
+1. **提交订单。** 平台按店铺生成两张子订单。若 B 店缺货，平台释放 A 店已预留的库存，展示剩余商品和新金额，等买家重新确认。
+2. **合并付款。** 两张子订单共用一个付款期限，默认 15 分钟。若付款通知迟到，平台主动查询原支付结果。只有确认未付款且原支付请求已关闭，才会取消订单并释放库存。
+3. **按店退款。** 如果 B 店还未发货，买家可以单独申请退回 7,500 日元。退款成功后恢复 B 店库存，A 店的 12,000 日元订单照常履约。即使同一退款通知多次到达，也只能退款一次。
+
+## 三个独立的 Web 端
+
+三个站点以桌面浏览器为主，支持中文、日文和英文。各端使用独立账号和权限，基础交易币种在部署时配置。
+
+- **买家端** · 搜索和筛选商品，使用店铺券与跨店平台券，参与秒杀，跟踪多个包裹，申请退货退款，管理收藏、到货提醒、积分和评价。
+- **商家端** · 维护共享商品库，为各店独立定价和管理库存，按店铺给员工授权，分批发货、接待顾客、处理售后并核对账单。
+- **平台管理端** · 审核商户、经营类目和商品资料，管理店铺经营状态，核查异常交易，核对佣金、退款和商户结算差异。
+
+## V2 目标技术栈
+
+后端采用 Java 微服务架构。各服务独立构建和部署，独占自己的数据库、访问账号和迁移脚本。客户端通过网关访问 REST API，服务间使用 gRPC 同步调用，通过 Kafka 发布业务事件。
+
+| 领域 | 技术与设计 | 在 NexaMall 中的用途 |
+| --- | --- | --- |
+| 后端与构建 | Java 25 LTS、Spring Boot 4.1、Spring Cloud、Maven Wrapper | 单仓库多模块构建，服务独立打包与发布 |
+| 网关与通信 | Spring Cloud Gateway、REST、gRPC、Protocol Buffers、Netty | 三端路由、入口限流、服务调用与接口契约 |
+| 身份与授权 | Spring Security、OAuth 2.0、OpenID Connect、JWT、双因素认证、RBAC | 账号隔离、设备管理、商户与店铺范围内的角色授权 |
+| 数据与迁移 | PostgreSQL 17、JDBC、MyBatis-Plus、MyBatis、Flyway | 按服务分库，使用条件更新、唯一约束和行锁保护库存与资金 |
+| 服务容错 | Resilience4j、gRPC Deadline、幂等键、UUIDv7 | 限制调用时间和重试次数，隔离故障，按原标识查证结果 |
+| 分布式事务 | 持久化状态机、Saga、TCC | 跨店下单失败时补偿，余额支付时冻结、确认扣款或解冻 |
+| 消息与任务 | Apache Kafka、Transactional Outbox、Inbox、PostgreSQL `SKIP LOCKED`、任务租约 | 可靠投递、消费去重、失败重放和到期查款 |
+| 缓存与并发 | Caffeine、Redis、Cache Aside、Redisson、布隆过滤器 | 两级缓存、版本校验、热点重建和数据库回源保护 |
+| 秒杀 | Redis、Lua、Kafka、PostgreSQL | 独立活动库存、限购校验、原子预扣、异步建单与库存回收 |
+| 商品搜索 | CQRS、事件驱动索引、多语言检索 | 按店铺与 SPU 展示商品，在同一 SKU 上匹配规格、价格与库存 |
+| 监控与追踪 | Micrometer、OpenTelemetry | 关联日志、指标和分布式调用链，跟踪消息积压与故障恢复 |
+| 容器与部署 | Docker、Docker Compose、Kubernetes、Helm | 本地联调、服务发现、独立迁移 Job、健康检查、水平自动扩缩容（HPA）、滚动更新与回滚 |
+| 测试与交付 | JUnit Jupiter、AssertJ、Zonky Embedded PostgreSQL、Maven Surefire / Failsafe、Python 3、GitHub Actions | 真实数据库并发测试、独立进程故障注入、容器联调与持续集成 |
+
+前端框架与搜索引擎尚在选型。商品检索将采用独立查询模型，下单时由交易服务重新核对售价和库存。
+
+## 本地体验与验证
+
+安装 JDK 25，在仓库根目录运行 `./mvnw -B -ntp clean verify`（Windows 使用 `.\mvnw.cmd -B -ntp clean verify`）。测试会启动临时 PostgreSQL 和独立的服务进程，无需预先创建数据库。
+
+构建通过后，可使用 Python 3 和 Docker Compose v2 复现两组场景。
+
+- [跨店下单与缺货补偿](scripts/verify_m3.py) · 运行 `python scripts/verify_m3.py`，核对两家店的子订单、商品明细和库存余额。
+- [消息投递与故障恢复](scripts/verify_m4.py) · 运行 `python scripts/verify_m4.py`，在三个不同时间点中断进程，核对消息积压、重复投递和到期任务的处理结果。
+
+[交易服务](trade-service/) · [库存服务](inventory-service/) · [库存通信契约](inventory-contract/) · [验证记录](docs/PROGRESS.md) · [旧版源码](https://github.com/HanserEteRiRi/NexaMall-Cloud/tree/9a5ae379893c19bd4b961210efd1450b54dc9bc8)
+
+<details>
+<summary><strong>开发者指南 · 构建环境、服务启动与故障复现</strong></summary>
 
 ## 构建与验证
 
@@ -140,3 +197,5 @@ gRPC 入口校验标准 UUIDv7 文本、正整数店铺和 SKU 标识及正数�
 ```
 
 `InventoryReservationTest` 覆盖最后一件的并发竞争、同标识重试、跨店隔离、异常回滚、确认与释放互斥及库存守恒。完整验证使用上面的 `clean verify`，并发用例验证正确性，未测量吞吐量。
+
+</details>
