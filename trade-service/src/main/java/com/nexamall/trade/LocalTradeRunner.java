@@ -1,6 +1,7 @@
 package com.nexamall.trade;
 
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,25 +14,38 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("local")
 record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckout checkout,
-                        TradeSaga saga) implements ApplicationRunner {
+                        TradeMapper trades, TradeSaga saga) implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(LocalTradeRunner.class);
 
     @Override
     public void run(ApplicationArguments args) {
         String action = env.getRequiredProperty("trade.action");
-        if ("prepare".equals(action) || "submit".equals(action)) {
-            var purchase = checkout.prepare(env.getRequiredProperty("trade.buyer", Long.class),
-                    env.getRequiredProperty("trade.key"), env.getRequiredProperty("trade.items"));
-            String result = "submit".equals(action) && !"PARAMETER_CONFLICT".equals(purchase.phase())
-                    ? saga.run(purchase.id()) : purchase.phase();
-            LOG.info("trade-result trace={} result={}", purchase.id(), result);
+        if ("find".equals(action)) {
+            var trace = UUID.randomUUID();
+            var id = UUID.fromString(env.getRequiredProperty("trade.reservation"));
+            LOG.info("trade-result trace={} result={}", trace, inventory.find(trace, id).getResult());
             return;
         }
-        if (!"find".equals(action)) {
-            throw new IllegalArgumentException("Unknown local trade command");
+        long buyer = env.getRequiredProperty("trade.buyer", Long.class);
+        String key = env.getRequiredProperty("trade.key");
+        var purchase = switch (action) {
+            case "prepare", "submit" -> checkout.prepare(buyer, key, env.getRequiredProperty("trade.items"));
+            case "recover", "abandon" -> trades.find(buyer, key);
+            default -> throw new IllegalArgumentException("Unknown local trade command");
+        };
+        if (purchase == null) {
+            LOG.info("trade-result result=NOT_FOUND");
+            return;
         }
-        var trace = UUID.randomUUID();
-        var id = UUID.fromString(env.getRequiredProperty("trade.reservation"));
-        LOG.info("trade-result trace={} result={}", trace, inventory.find(trace, id).getResult());
+        String result = "prepare".equals(action) || "PARAMETER_CONFLICT".equals(purchase.phase())
+                ? purchase.phase() : saga.run(purchase.id(), "abandon".equals(action));
+        LOG.info("trade-result trace={} result={}", purchase.id(), result);
+        if (result.equals("SHORTAGE")) {
+            var items = trades.lines(purchase.id()).stream().collect(Collectors.partitioningBy(
+                    line -> line.state().equals("REJECTED"),
+                    Collectors.mapping(line -> line.shopId() + ":" + line.skuId() + ":" + line.quantity(),
+                            Collectors.joining(","))));
+            LOG.info("trade-shortage trace={} shortage={} remaining={}", purchase.id(), items.get(true), items.get(false));
+        }
     }
 }

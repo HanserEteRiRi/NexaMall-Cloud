@@ -63,6 +63,15 @@ class InventoryClient implements AutoCloseable {
         return rpc(trace, "Reserve", line.reservationId()).reserve(request).getResult();
     }
 
+    Result cancel(UUID trace, TradeMapper.Line line) {
+        return rpc(trace, "Cancel", line.reservationId()).cancel(request(line)).getResult();
+    }
+
+    Result release(UUID trace, UUID id) {
+        return rpc(trace, "Release", id).release(ReservationKey.newBuilder().setReservationId(id.toString()).build())
+                .getResult();
+    }
+
     @Override
     public void close() {
         channel.shutdownNow();

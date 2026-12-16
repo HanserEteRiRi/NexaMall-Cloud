@@ -19,7 +19,7 @@ interface TradeMapper {
 
     @Select("""
             SELECT reservation_id, shop_id, sku_id, quantity, state FROM trade.line
-             WHERE purchase_id = #{id} ORDER BY shop_id, sku_id
+             WHERE purchase_id = #{id} ORDER BY shop_id, sku_id FOR UPDATE
             """)
     List<Line> lines(@Param("id") UUID id);
 

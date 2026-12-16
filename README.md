@@ -31,6 +31,10 @@ java -jar trade-service/target/trade-service-2.0.0-SNAPSHOT.jar --spring.profile
 
 将 `prepare` 换成 `submit` 会在提交本地事务后按店铺和 SKU 逐行预留。每次发送前先提交 RESERVING。通信异常保留 UNKNOWN，同键重试先用原标识 Find，查不到时继续使用相同标识和参数 Reserve。只有全部为 RESERVED 时交易才进入 AWAITING_PAYMENT，统一记录 15 分钟期限，重放不延长。此阶段不执行到期关单。
 
+恢复时传 `--trade.action=recover --trade.buyer=7 --trade.key=one`，无需重传商品。交易进程从持久化进度继续预留或补偿。仅在明确放弃准备中的交易时用 `abandon`，已预留的行调用 Release，在途或结果不明的行用原参数 Cancel。通信异常保留待处理进度。恢复由本地命令触发，没有后台调度。
+
+缺货时先补偿，再返回 SHORTAGE。日志的 `shortage` 列出已拒绝商品，`remaining` 是其余待重新确认商品，可能包括未尝试的明细。系统不会自动下单。重新确认需更换提交键并再次提交选定商品，预留时重新核对库存。
+
 ## 启动库存服务
 
 手动启动使用专用 PostgreSQL 数据库。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向个人已有业务库或提交本地配置。

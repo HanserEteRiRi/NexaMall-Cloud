@@ -132,6 +132,48 @@ class TradeProcessIT {
         System.out.printf("M3.3 trace=%s retry=%s expires=%s%n", id, first, expiry);
     }
 
+    private static String resume(int target, String action, String key) throws Exception {
+        try (var child = trade(target, "--trade.action=" + action, "--trade.buyer=7", "--trade.key=" + key)) {
+            return child.success();
+        }
+    }
+
+    @Test
+    void shortageReleasesBothLinesAndOnlyANewKeyCanReconfirm() throws Exception {
+        seed(0);
+        String remaining = "1:87:1,1:88:2";
+        assertThat(submit(port, "old", BASKET)).contains("result=SHORTAGE", "shortage=2:87:1 remaining=" + remaining);
+        assertThat(states()).containsExactly("RELEASED", "RELEASED", "REJECTED");
+        assertThat(tradeDb.queryForObject("SELECT expires_at IS NULL FROM trade.purchase", Boolean.class)).isTrue();
+        balances("10/0", "5/0", "0/0", "9/0");
+        assertThat(submit(port, "old", remaining)).contains("result=PARAMETER_CONFLICT").doesNotContain("trade-rpc");
+        assertThat(submit(port, "new", remaining)).contains("result=AWAITING_PAYMENT");
+        assertThat(resume(port, "recover", "old")).contains("result=SHORTAGE").doesNotContain("trade-rpc");
+        assertThat(stockDb.queryForList("SELECT status FROM inventory_reservation", String.class))
+                .containsExactlyInAnyOrder("RELEASED", "RELEASED", "REJECTED", "RESERVED", "RESERVED");
+        balances("9/1", "3/2", "0/0", "9/0");
+    }
+
+    @Test
+    void explicitAbandonmentSurvivesFailedCancelAndFencesUnknownAttempt() throws Exception {
+        seed(2);
+        try (var silent = new ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))) {
+            assertThat(submit(silent.getLocalPort(), "stop", BASKET)).contains("result=PREPARING");
+            assertThat(resume(silent.getLocalPort(), "abandon", "stop")).contains("result=CANCELLING");
+        }
+        assertThat(states()).containsExactly("CANCELLING", "NEW", "NEW");
+        UUID id = tradeDb.queryForObject("SELECT reservation_id FROM trade.line WHERE state='CANCELLING'", UUID.class);
+        assertThat(resume(port, "recover", "stop")).contains("method=Cancel reservation=" + id, "result=ABANDONED");
+        assertThat(submit(port, "stop", BASKET)).contains("result=ABANDONED").doesNotContain("trade-rpc");
+        assertThat(stockDb.queryForObject("""
+                SELECT reservation_id FROM inventory_reservation
+                 WHERE shop_id=1 AND sku_id=87 AND quantity=1 AND status='CANCELLED'
+                """, UUID.class)).isEqualTo(id);
+        assertThat(states()).containsExactly("CANCELLED", "NEW", "NEW");
+        balances("10/0", "5/0", "2/0", "9/0");
+        System.out.printf("M3.4 recovered Cancel reservation=%s%n", id);
+    }
+
     private static JdbcTemplate createDatabase(String name) {
         var admin = new JdbcTemplate(postgres.getPostgresDatabase());
         String role = name + "_app";

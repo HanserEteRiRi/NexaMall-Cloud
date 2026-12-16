@@ -114,3 +114,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 
 - M3.2 推送后核对 main 为 `aa1b8c8a1eadb5efab2428b022a3c909fdb05f73`。每次短事务锁定交易，先提交调用意图再请求库存。结果按预期状态写入，记录明确终态，冲突中止推进，通信异常保留 UNKNOWN。全部预留成功才按 R99 记录一次 15 分钟期限。
 - `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#unknownOutcome*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项及跨进程专项 1 项，失败、错误、跳过均为 0。无响应端口触发 DEADLINE_EXCEEDED，进度为 UNKNOWN、NEW、NEW，无到期时间。新进程 Find 未找到后沿用 `01a27da5-f738-7268-8fff-a35fa65c8b57` 预留，三行均成功。再次提交无 RPC，期限仍为 2026-12-16 16:14:28.439638+09。按店铺和 SKU 排序的可用/预留为 9/1、3/2、1/1、9/0。
+
+## M3.4 · 缺货补偿与显式恢复
+
+- M3.3 本地与 GitHub main 均为 `e60cf25ddcc8d49e03c44497d2fb7b636a89932b`。GitHub Verify 49739383334、49739716785（M3.2、M3.3）均通过。
+- 先持久化补偿方向和逐行意图，已预留用 Release，明确放弃时对在途或不明尝试使用带原参数的 Cancel。按买家和原提交键执行 recover。未启用调度或付款处理。
+- `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#shortage*+explicit*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、独立进程 2 项，无失败、错误、跳过。2 店缺货后 1 店两行恢复为 10/0、5/0。仅新键重新确认后变为 9/1、3/2，再恢复旧交易未发 RPC，3 店始终 9/0。预留和后续取消均超时时保留 CANCELLING，重启对 `01a27da8-1fa9-7d83-aa1e-0c8aaec07f41` 完成 Cancel，无库存占用。
