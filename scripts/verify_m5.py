@@ -1,6 +1,10 @@
 """Real local payment, simulator, inventory, trade and Kafka processes on private networks."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
+import io
 import re
 import secrets
+import subprocess
 import sys
 import time
 
@@ -68,28 +72,55 @@ def paid_checkout():
     print(f"M5.3 purchase={purchase} attempt={attempt} paid=19500 confirmed=3 ready=2", flush=True)
 
 
-def refund_b():
-    args = ("--trade.shop=2", "--trade.refund-key=return-b")
-    result = trade("refund", *args)
+def request_refund(shop):
+    result = trade("refund", f"--trade.shop={shop}", f"--trade.refund-key=return-{shop}")
     match = re.search(r"refund-result refund=([0-9a-f-]+) status=PENDING", result)
     if not match:
         raise RuntimeError(result)
-    refund = match.group(1)
-    check(match.group(0) in trade("refund", *args), True)
+    return match.group(1)
+
+
+def refund_b():
+    args = ("--trade.shop=2", "--trade.refund-key=return-2")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        refund, duplicate = pool.map(request_refund, [2, 2])
+    check(duplicate, refund)
     check(sql("trade", "SELECT fulfillment FROM trade.shop_order WHERE shop_id=2"), "REFUNDING")
     check("channel-result status=REFUNDED" in run("channel", "refunded", "--channel.attempt=" + refund), True)
     # Deliberately omit the notification. No stock or credit should be freed on speculation.
     check(sql("payment", "SELECT refund_pending,refunded FROM payment.orders"), "7500|0")
     check(sql("trade", "SELECT status FROM trade.refund"), "PENDING")
     check("status=REFUNDED" in trade("query-refund", *args), True)
+    interrupt("ack", "publish", service="payment")
+    event = sql("payment", "SELECT event_id FROM payment.outbox WHERE sent_at IS NULL AND generation=1")
+    check(bool(event), True)
+    sql("payment", "UPDATE payment.outbox SET lease_until=now() WHERE sent_at IS NULL")
     publish()
-    trade("consume-results")
+    check(sql("payment", "SELECT event_id FROM payment.outbox WHERE generation=2"), event)
+    logs = trade("consume-results", "--trade.count=2")
+    check(logs.count("payment-inbox=APPLIED"), 1)
+    check(logs.count("payment-inbox=DUPLICATE"), 1)
+    check(sql("trade", "SELECT count(*) FROM trade.payment_inbox"), "2")
     check(sql("trade", "SELECT refund_id,shop_id,amount,status FROM trade.refund"), f"{refund}|2|7500|REFUNDED")
     check(sql("trade", "SELECT state FROM trade.refund_line"), "PENDING")
     check(sql("inventory", "SELECT count(*) FROM inventory_restock"), "0")
     early = "--early-refund" in sys.argv
     if early:
         check(sql("trade", "SELECT count(*) FROM trade.line WHERE state='CONFIRMING'"), "3")
+    else:
+        # Only this one command has a broken inventory endpoint.
+        output = io.StringIO()
+        try:
+            with redirect_stdout(output):
+                trade("advance", "--trade.inventory.port=1")
+        except subprocess.CalledProcessError:
+            if "method=Restock" not in output.getvalue() or "UNAVAILABLE" not in output.getvalue():
+                raise RuntimeError(output.getvalue())
+        else:
+            raise RuntimeError("Expected unreachable inventory")
+        check(sql("trade", "SELECT state FROM trade.refund_line"), "PENDING")
+        check(sql("inventory", "SELECT count(*) FROM inventory_restock"), "0")
+        print("M5.6 Restock=UNAVAILABLE pending=1 restocked=0", flush=True)
     interrupt("restocked", "advance", *BUYER)
     stock(["9|0", "3|0", "2|0", "9|0"])
     check(sql("trade", "SELECT state FROM trade.refund_line"), "PENDING")
@@ -113,6 +144,33 @@ def refund_b():
                                 - (SELECT sum(amount) FROM channel.refunds WHERE status='REFUNDED')"""), "12000")
     stock(["9|0", "3|0", "2|0", "9|0"])
     print(f"M5.5 refund={refund} early={early} restocked={line} net=12000 A=READY B=REFUNDED", flush=True)
+
+
+def both_shops():
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a, b = pool.map(request_refund, [1, 2])
+        check(a != b, True)
+        check(sql("payment", "SELECT refund_pending,refunded FROM payment.orders"), "19500|0")
+        check(sql("trade", "SELECT count(*) FROM trade.shop_order WHERE fulfillment='REFUNDING'"), "2")
+        for action in ("refunded", "refund-notify"):
+            for result in pool.map(lambda key: run("channel", action, "--channel.attempt=" + key), [a, b]):
+                check("channel-result status=REFUNDED" in result, True)
+    publish()
+    check(trade("consume-results", "--trade.count=2").count("payment-inbox=APPLIED"), 2)
+    check(sql("trade", "SELECT count(*) FROM trade.refund_line WHERE state='PENDING'"), "3")
+    check(sql("trade", "SELECT count(*) FROM trade.line WHERE state='CONFIRMING'"), "3")
+    check(sql("inventory", "SELECT count(*) FROM inventory_restock"), "0")
+    interrupt("restocked", "advance", *BUYER)
+    check(sql("inventory", "SELECT count(*) FROM inventory_restock"), "1")
+    trade("advance")
+    check(sql("trade", "SELECT count(*) FROM trade.shop_order WHERE fulfillment='REFUNDED'"), "2")
+    check(sql("trade", "SELECT count(*) FROM trade.refund_line WHERE state='RESTOCKED'"), "3")
+    check(sql("inventory", "SELECT count(*),sum(quantity) FROM inventory_restock"), "3|4")
+    check(sql("inventory", "SELECT count(*) FROM inventory_reservation WHERE status='CONFIRMED'"), "3")
+    check(sql("payment", "SELECT status,amount,refund_pending,refunded FROM payment.orders"), "PAID|19500|0|19500")
+    check(sql("channel", "SELECT count(*),sum(amount) FROM channel.refunds WHERE status='REFUNDED'"), "2|19500")
+    stock(["10|0", "5|0", "2|0", "9|0"])
+    print(f"M5.6 both={a},{b} early=True refunded=19500 lines=3 units=4 net=0", flush=True)
 
 
 def expired_checkout():
@@ -160,7 +218,10 @@ def verify():
     sql("inventory", "INSERT INTO inventory VALUES (1,87,10,0),(1,88,5,0),(2,87,2,0),(3,87,9,0)")
     if "--expiry-only" not in sys.argv:
         paid_checkout()
-        refund_b()
+        if "--both" in sys.argv and "--early-refund" in sys.argv:
+            both_shops()
+        else:
+            refund_b()
     if "--refund-only" not in sys.argv and "--early-refund" not in sys.argv:
         expired_checkout()
 

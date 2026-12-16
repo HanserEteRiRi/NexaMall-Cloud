@@ -5,7 +5,7 @@
 **NexaMall Cloud 是一个支持跨店合并结算的多商户电商平台。** 买家可以一次付款购买多家店铺的商品，各店独立发货、处理售后。一个商户可以经营多家店铺，按店核算收入，再按商户统一结算。
 
 > [!IMPORTANT]
-> **V2 升级版持续开发中。** 下文介绍 V2 完整版的产品设计和目标技术栈。当前可在本地验证跨店下单、库存预留和消息恢复，具体进度见[开发记录](docs/PROGRESS.md)。支付与物流采用本地模拟方案，演练不涉及真实资金或配送。
+> **V2 升级版持续开发中。** 下文介绍 V2 完整版的产品设计和目标技术栈。当前可在本地验证跨店下单、库存预留、模拟支付、按店退款和消息恢复，具体进度见[开发记录](docs/PROGRESS.md)。支付只接本地模拟渠道，演练不涉及真实资金或配送。
 
 ## 一次付款，两家店铺
 
@@ -49,12 +49,13 @@
 
 安装 JDK 25，在仓库根目录运行 `./mvnw -B -ntp clean verify`（Windows 使用 `.\mvnw.cmd -B -ntp clean verify`）。测试会启动临时 PostgreSQL 和独立的服务进程，无需预先创建数据库。
 
-构建通过后，可使用 Python 3 和 Docker Compose v2 复现两组场景。
+构建通过后，可使用 Python 3 和 Docker Compose v2 复现以下场景。
 
 - [跨店下单与缺货补偿](scripts/verify_m3.py) · 运行 `python scripts/verify_m3.py`，核对两家店的子订单、商品明细和库存余额。
 - [消息投递与故障恢复](scripts/verify_m4.py) · 运行 `python scripts/verify_m4.py`，在三个不同时间点中断进程，核对消息积压、重复投递和到期任务的处理结果。
+- [本地模拟支付与退款](scripts/verify_m5.py) · 运行 `python scripts/verify_m5.py`，核对合并收款、B 店退款、回补中断恢复和到期关单。另运行 `python scripts/verify_m5.py --early-refund --both`，在确认库存期间并行退回两店全款。
 
-[交易服务](trade-service/) · [库存服务](inventory-service/) · [库存通信契约](inventory-contract/) · [验证记录](docs/PROGRESS.md) · [旧版源码](https://github.com/HanserEteRiRi/NexaMall-Cloud/tree/9a5ae379893c19bd4b961210efd1450b54dc9bc8)
+[支付服务](payment-service/) · [模拟渠道](channel-service/) · [支付契约](payment-contract/) · [交易服务](trade-service/) · [库存服务](inventory-service/) · [库存通信契约](inventory-contract/) · [验证记录](docs/PROGRESS.md) · [旧版源码](https://github.com/HanserEteRiRi/NexaMall-Cloud/tree/9a5ae379893c19bd4b961210efd1450b54dc9bc8)
 
 <details>
 <summary><strong>开发者指南 · 构建环境、服务启动与故障复现</strong></summary>
@@ -74,7 +75,7 @@
 
 ## 独立服务进程
 
-从根目录运行 `clean verify` 会先打包两个服务，再由 Failsafe 启动独立 JVM。仅测试进程负责创建临时 PostgreSQL 的 inventory 和 trade 库以及各自的登录角色，并撤销跨库连接权限。交易服务只依赖生成桩，通过回环 TCP 调用 Find，单次截止时间 5 秒。可在两端日志按 `trace` 串联请求。集成测试报告位于 `trade-service/target/failsafe-reports/`。
+从根目录运行 `clean verify` 会先打包四个服务，再由 Failsafe 启动独立 JVM。交易测试在临时 PostgreSQL 中创建 inventory 和 trade 库，支付测试创建 payment 和 channel 库。每组测试都为两个服务创建专用登录角色，并撤销跨库连接权限。交易服务只依赖生成桩，通过回环 TCP 调用 Find，单次截止时间 5 秒。可在两端日志按 `trace` 串联请求。集成测试报告位于 `trade-service/target/failsafe-reports/`。
 
 库存 gRPC 默认禁用。显式设置 `--inventory.grpc.mode=local` 后绑定 127.0.0.1，端口由 `--inventory.grpc.port` 指定，默认 9090。仅在隔离容器网络使用 `container` 模式，不向宿主机发布端口。交易服务的本地命令只在 `local` 配置下启用，一次执行后关闭，无入站端口。在独立配置交易数据库连接的终端可执行如下探测。
 
@@ -88,7 +89,7 @@ java -jar trade-service/target/trade-service-2.0.0-SNAPSHOT.jar --spring.profile
 
 沿用交易服务的本地启动方式，将探测参数换为 `--trade.action=prepare --trade.buyer=7 --trade.key=one --trade.items=1:87:1,1:88:2,2:87:1` 可只保存交易。明细格式为店铺、SKU、数量，用冒号分隔。仅 local 环境提供固定报价，1 店 87、88 和 2 店 87 分别为 8000、2000 和 7500 日元。示例生成两张子单，总额 19500 日元。提交时会按店铺和 SKU 排序并合并重复项。同一买家同键重放沿用原报价和预留标识，换参返回 PARAMETER_CONFLICT。
 
-将 `prepare` 换成 `submit` 会在提交本地事务后按店铺和 SKU 逐行预留。每次发送前先提交 RESERVING。通信异常保留 UNKNOWN，同键重试先用原标识 Find，查不到时继续使用相同标识和参数 Reserve。只有全部为 RESERVED 时交易才进入 AWAITING_PAYMENT，统一记录 15 分钟期限，重放不延长。此阶段不执行到期关单。
+将 `prepare` 换成 `submit` 会在提交本地事务后按店铺和 SKU 逐行预留。每次发送前先提交 RESERVING。通信异常保留 UNKNOWN，同键重试先用原标识 Find，查不到时继续使用相同标识和参数 Reserve。只有全部为 RESERVED 时交易才进入 AWAITING_PAYMENT，统一记录 15 分钟期限，重放不延长。到期后的处理见下文。
 
 恢复时传 `--trade.action=recover --trade.buyer=7 --trade.key=one`，无需重传商品。交易进程从持久化进度继续预留或补偿。仅在明确放弃准备中的交易时用 `abandon`，已预留的行调用 Release，在途或结果不明的行用原参数 Cancel。通信异常保留待处理进度。恢复由本地命令触发，没有后台调度。
 
@@ -123,7 +124,7 @@ python scripts/verify_m3.py
 
 在交易服务的 local 命令中指定 `--trade.action=due` 可领取一条已到期的核查任务。实例通过 PostgreSQL 的 `FOR UPDATE SKIP LOCKED` 领取，提交后释放行锁。租约有效期 60 秒，过期后其他实例可接管。完成和失败回写均校验领取代次与租约时间。失败后依次退避 1 秒和 2 秒，累计三次领取仍失败或最后一代租约过期则转 REVIEW 待人工核查。
 
-任务 DONE 仅表示已在 `trade.payment_review` 登记 PENDING_CHECK。交易继续保持待付款，库存保持预留。没有执行查款、关单或支付。升级时只为历史待付款记录补登记原期限的核查任务。
+任务 DONE 仅表示已在 `trade.payment_review` 登记 PENDING_CHECK。交易继续保持待付款，库存保持预留。查款由独立的 `check-due` 命令推进。升级时只为历史待付款记录补登记原期限的核查任务。
 
 ### Kafka 与通知投影
 
@@ -139,11 +140,32 @@ python scripts/verify_m3.py
 
 以 `M4.5` 开头的输出记录发布积压、分区偏移差、重试次数、事件创建至投递完成的最大延迟，以及独立进程启动到本批恢复命令退出的耗时。脚本只在临时库推进中断任务的租期和样例交易的核查期限，恢复计时不含等待原租约到期的时间。数据用于功能复验，不代表生产吞吐或延迟。
 
+### 本地模拟支付、关单与退款
+
+从仓库根目录执行完整构建，再运行下面两组验证。GitHub Verify 在独立作业中执行相同脚本。每次运行都叠加 [M5 配置](compose.m5.yaml)，创建独立的交易、库存、支付和模拟渠道进程与数据库，使用临时账号密码、内网 gRPC 和单节点 Kafka，结束后清理本次项目。
+
+```powershell
+python scripts/verify_m5.py
+python scripts/verify_m5.py --early-refund --both
+```
+
+也可用 `--expiry-only` 只验到期查款，用 `--refund-only` 只验支付及 B 店退款，或用 `--early-refund` 在确认库存期间只退 B 店。提前到期和推进重试、租约时间仅修改一次性测试库。服务命令由脚本显式调用，没有后台调度。支付和渠道仅在 local 配置下分别设置 `payment.mode` 和 `channel.mode` 时启动监听，local 绑定回环地址，container 使用隔离网络。默认端口分别为 9091 和 9092。支付适配器只连接本地模拟器。
+
+| 操作 | 脚本使用的命令和核对点 |
+|---|---|
+| 发起支付 | 交易命令 `pay` 携带买家、交易提交键和 `--trade.payment-key`。金额、币种、店铺和商品取自交易库。网络重试复用原键。确认旧尝试失败或关闭后，在原期限内可换键。 |
+| 核对收款 | 渠道命令 `paid` 只记账，`notify` 发送通知。交易命令 `query-pay` 查询原尝试，`close-attempt` 只关闭该尝试。支付命令 `publish` 将结果发到 `payment.results.v1`，交易命令 `consume-results` 提交 Inbox 和待执行步骤，`advance` 逐行确认，全部确认才开放履约。 |
+| 到期查款 | `due` 登记后，用原买家和交易提交键执行 `check-due`。遇到未知结果保留库存，前两次等待 10 秒、30 秒，第三次转 REVIEW，之后每 300 秒可再次执行。没有可靠记录的历史单保留核查。整单关闭结果经消息送达后，`advance` 才释放。 |
+| 申请退款 | `refund` 额外携带 `--trade.shop=2 --trade.refund-key=return-2`，冻结对应子单履约和原支付的可退额度。请求可能未送达时用原键重试。渠道命令 `refunded` 和 `refund-notify` 分开记账和通知。丢通知时用 `query-refund` 核实，再发布和消费结果。 |
+| 恢复库存 | 退款成功后重新执行 `advance`，等待确认完成后按退款明细调用 Restock。库存回补与流水同事务，重试只补未完成的行。原预留保持 CONFIRMED。 |
+
+默认场景在支付结果入库、首行库存确认、退款事件收到 Kafka 确认和库存回补后中断进程。验证同一事件重发只生效一次、库存不可达时保留进度、重启后 B 店只增加 1 件，渠道净收 12000 JPY。双店场景在确认完成前并发退款，验证两笔退款事件和三行回补，累计 19500 JPY。Maven 的 `PaymentProcessIT` 与 `ExpiryFaultIT` 还覆盖收款和关单竞争、迟到请求、丢失响应、通知重放及退款额度并发。
+
 ## 启动库存服务
 
 手动启动使用专用 PostgreSQL 数据库。通过进程环境提供 `SPRING_DATASOURCE_URL`（格式为 `jdbc:postgresql://localhost:5432/inventory`）、`SPRING_DATASOURCE_USERNAME` 和 `SPRING_DATASOURCE_PASSWORD`。该账号需能在目标 schema 建表。请勿指向个人已有业务库或提交本地配置。
 
-Flyway 在空库依次执行 V1、V2、V3。V2 新增预留表，V3 扩展状态约束以支持提前取消。升级保留已有库存，不补造历史记录。V1 遗留的预留量没有对应标识，不能通过新操作单独确认或释放。
+Flyway 在空库依次执行 V1 至 V4。V2 新增预留表，V3 扩展状态约束以支持提前取消，V4 增加按退款明细去重的回补流水。升级保留已有库存，不补造历史记录。V1 遗留的预留量没有对应标识，不能通过新操作单独确认或释放。
 
 ```sh
 java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server.port=0
@@ -174,7 +196,7 @@ java -jar inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar --server
 
 ## 内部 Protobuf 契约
 
-[InventoryReservations](inventory-contract/src/main/proto/inventory/v1/reservations.proto) 定义五个一元调用。调用方只依赖 `inventory-contract` 的消息与生成桩。Reserve 和 Cancel 传入完整原始参数，Find、Confirm、Release 传入 UUIDv7。Find 命中时同时返回原始明细。
+[InventoryReservations](inventory-contract/src/main/proto/inventory/v1/reservations.proto) 定义六个一元调用。调用方只依赖 `inventory-contract` 的消息与生成桩。Reserve 和 Cancel 传入完整原始参数，Find、Confirm、Release 传入 UUIDv7。Find 命中时同时返回原始明细。Restock 传入退款明细 UUIDv7、原始预留参数和本次回补数量。
 
 库存拒绝、未找到、参数冲突、状态冲突分别为 `REJECTED`、`NOT_FOUND`、`PARAMETER_CONFLICT`、`STATUS_CONFLICT`。无效请求使用 gRPC `INVALID_ARGUMENT`。遇到 `UNAVAILABLE` 或 `DEADLINE_EXCEEDED` 时，调用结果仍可能已经提交。查证和重试沿用原标识。
 

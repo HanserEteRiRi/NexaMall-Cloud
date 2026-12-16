@@ -196,3 +196,13 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - M5.4 远端核对为 `379f671b67a76ad8fb1ea88cbc17c64cbcf6bb5a`。M5.3 重跑及 M5.4 的 GitHub Verify 已通过。四库追加迁移，原始确认与支付成功记录保留。交易按买家与退款键绑定子单，受理时冻结该店履约，成功事件驱动原明细逐行 Restock。
 - 定向构建 `.\mvnw.cmd -B -ntp "-Dtest=ReservationProtocolTest,InventoryGrpcTest,InventoryApplicationTest" "-Dit.test=PaymentProcessIT,ExpiryFaultIT" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过 2 项契约、13 项库存与 7 项支付测试。增加退款用例后以相同命令缩小 -Dtest 至 ReservationProtocolTest，再通过 2 项契约和 10 项支付测试，均无失败、错误、跳过。并发回补按原确认数量封顶，缺库存行时回补流水回滚。渠道收单后代理丢退款响应，7500 额度未归还，换退款号遭拒，查证后仅转已退一次。同店并发、失败后重申、错币种及金额、双店并行均验证。双店全退 19500，独立两条退款结果，换支付键仍只有一笔收款。
 - `python scripts/verify_m5.py --refund-only` 和 `python scripts/verify_m5.py --early-refund` 均通过。B 店退款号分别为 `01a27ea5-19c7-7f9f-b168-70b8d63c1553`、`01a27ea6-b72f-7e8f-870a-b46c59857681`。未发退款通知，主动查询发现已退。提前退款场景的 3 行仍在 CONFIRMING 时，回补数为 0。两次均在 Inbox 提交、第一行确认、回补提交后中断交易进程（137）。回补进度仍 PENDING 时重启，最终只有一条回补，三条原预留均为 CONFIRMED。四行可用量/预留量为 9/0、3/0、2/0、9/0。A 店 READY，B 店 REFUNDED，主交易 PAID，19500 减 7500 后净收 12000 JPY。
+
+## M5.6 · 故障回归与交付
+
+- M5.5 远端核对为 `8e1feaad339c42c31b2114e42f98a4125c9b0e89`。GitHub Verify 保留原构建与 M3、M4 验证，追加两组独立的 M5 容器作业。托管结果在推送后核验。
+- Windows、Temurin 25.0.5.1+2、Maven 3.9.11。实查打包依赖为 Spring Boot 4.1.3、MyBatis-Plus 3.5.19、Flyway 12.4.0、PostgreSQL JDBC 42.7.14、gRPC 1.84.1、Protobuf Java 4.36.2、Kafka Clients 4.2.2。容器使用 PostgreSQL 17.12 和 Kafka 4.2.2。
+- `.\mvnw.cmd -B -ntp clean verify` 用时 6 分 33 秒。契约 2、库存应用 4、库存 TCP 9、预留 15、交易进程 22、支付进程 8、故障代理 2，共 62 项，失败、错误、跳过均为 0。包含原 50 项。实测关单先到 CLOSED、付款先到 PAID、并发竞争本轮 PAID。M4.6 部分成功后冲突仍为 FAILED，余额 10/0、5/0、2/0、9/0。
+- `python scripts/verify_m3.py` 通过，交易 2、子单 4、明细 6。`python scripts/verify_m4.py` 通过，三次指定中断均退出 137，发布积压 2 → 0、消费积压 3 → 0、重发 1 次。仅登记 1 个待查款，3 笔待付款、6 行预留保持不变。
+- `python scripts/verify_m5.py` 通过。交易 `01a27eaa-3f49-7977-bb2f-76f4ccdbb4ce`、尝试 `01a27eaa-6ad0-78f2-99a7-7d9773bb0f9b` 和渠道均核对为一次收款 19500 JPY。支付 Inbox、首行确认、退款事件 Kafka 确认、回补提交四处中断均为 137。重发沿用原事件，消费一次 APPLIED、一次 DUPLICATE。同店两进程并发只受理 `01a27eab-de11-7449-ae1c-928fd2c02045`。未发送退款通知，额度仍占用 7500，查证后已退 7500、处理中 0。库存不可达返回 UNAVAILABLE，回补 0、待执行 1。恢复后退款明细 `01a27eab-de14-7419-8c2d-06e8f3fa0700` 对应原预留 `01a27eaa-3f50-7103-9569-47768d026042`，B 店 SKU 87 回补 1 件。原确认 3 行不变，四行可用/预留 9/0、3/0、2/0、9/0。A 店 12000 READY，B 店 7500 REFUNDED，净收 12000。独立到期单三次未知保留 3 行，在确知 CLOSED 且交易收到关闭事件后才释放。
+- `python scripts/verify_m5.py --early-refund --both` 通过。库存尚未全部确认时两店并行退款，退款号 `01a27eac-ac07-7654-876e-f068302d7187` 和 `01a27eac-af7c-7d54-878c-0a6da178da66`。两个事件独立生效。首次回补提交后中断，恢复后三行共 4 件均回补，余额 10/0、5/0、2/0、9/0。支付仍为 PAID，已退 19500、处理中 0，净收 0。
+- 仅在本机和隔离网络验证，使用固定报价与模拟渠道。查款、消息投递和恢复由显式命令驱动。未测跨主机分区、Kafka 多副本、数据库主备切换和负载极限。未接真实支付或沙箱，未实现余额、物流或结算。等待独立验收。

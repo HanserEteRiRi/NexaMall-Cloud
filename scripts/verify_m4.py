@@ -65,10 +65,10 @@ def docker(*args):
                                    encoding="utf-8", errors="replace", timeout=30).strip()
 
 
-def interrupt(point, action, *args):
+def interrupt(point, action, *args, service="trade"):
     name = f"{env.PROJECT}-{point}"
-    compose("run", "-d", "--no-deps", "-T", "--name", name, "trade", "--trade.action=" + action,
-            "--trade.pause=" + point, *args)
+    compose("run", "-d", "--no-deps", "-T", "--name", name, service, f"--{service}.action={action}",
+            f"--{service}.pause={point}", *args)
     owner = docker("inspect", "--format", '{{index .Config.Labels "com.docker.compose.project"}}', name)
     check(owner, env.PROJECT)
     try:
@@ -78,7 +78,8 @@ def interrupt(point, action, *args):
             if "local-checkpoint=" + point in logs:
                 docker("kill", "--signal=KILL", name)
                 check(docker("wait", name), "137")
-                print(f"M4.5 killed={point} exit=137", flush=True)
+                stage = "M5.6" if env.PROJECT.startswith("nexamall-m5-") else "M4.5"
+                print(f"{stage} killed={point} exit=137", flush=True)
                 return logs
             if docker("inspect", "--format", "{{.State.Running}}", name) != "true":
                 break
