@@ -67,7 +67,19 @@ class InventoryClient implements AutoCloseable {
         return rpc(trace, "Cancel", line.reservationId()).cancel(request(line)).getResult();
     }
 
-    Result release(UUID trace, UUID id) {
+    Result release(UUID trace, TradeMapper.Line line) {
+        UUID id = line.reservationId();
+        // Release only carries an ID. Verify the immutable binding before using it.
+        var stored = find(trace, id);
+        if (stored.getResult() == Result.NOT_FOUND) {
+            return cancel(trace, line);
+        }
+        if (!stored.getDetails().equals(request(line))) {
+            return Result.PARAMETER_CONFLICT;
+        }
+        if (stored.getResult() != Result.RESERVED) {
+            return stored.getResult();
+        }
         return rpc(trace, "Release", id).release(ReservationKey.newBuilder().setReservationId(id.toString()).build())
                 .getResult();
     }

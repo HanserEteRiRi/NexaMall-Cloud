@@ -11,7 +11,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
+import com.nexamall.inventory.v1.InventoryReservationsGrpc;
+import com.nexamall.inventory.v1.ReservationRequest;
 import com.nexamall.inventory.v1.Result;
+import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -231,8 +234,9 @@ class TradeProcessIT {
             assertThat(caller.process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)).isTrue();
             assertThat(caller.process.exitValue()).isNotZero();
             UUID purchase = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
-            System.out.printf("M3.5 %s inventoryPid=%d killedTradePid=%d purchase=%s states=%s%n",
-                    fault, inventory.process.pid(), caller.process.pid(), purchase, states());
+            String stage = fault == FaultRelay.Fault.INVALID_SECOND_HOLD_RELEASE ? "M4.6" : "M3.5";
+            System.out.printf("%s %s inventoryPid=%d killedTradePid=%d purchase=%s states=%s%n",
+                    stage, fault, inventory.process.pid(), caller.process.pid(), purchase, states());
             assertThat(caller.output.toString()).contains("purchase=" + purchase).doesNotContain("trade-result");
         }
     }
@@ -432,6 +436,198 @@ class TradeProcessIT {
         assertThat(runDue()).contains("work-empty");
         assertThat(tradeDb.queryForObject("SELECT count(*) FROM trade.payment_review", Integer.class)).isZero();
         verifySingleCheckout();
+    }
+
+    private static String phase() {
+        return tradeDb.queryForObject("SELECT phase FROM trade.purchase WHERE expires_at IS NULL", String.class);
+    }
+
+    @Test
+    void conflictSecondShopReleasesEarlierLinesWithoutAbandon() throws Exception {
+        seed(2);
+        try (var relay = new FaultRelay(port, FaultRelay.Fault.INVALID_SECOND)) {
+            String result = submit(relay.port(), "partial", BASKET);
+            System.out.printf("M4.6 partial phase=%s lines=%s failure=%s balances=%s%n", phase(), states(), lastFailure(),
+                    stockDb.queryForList("SELECT available || '/' || reserved FROM inventory ORDER BY shop_id,sku_id", String.class));
+            assertThat(result).contains("status=INVALID_ARGUMENT");
+        }
+        assertThat(phase()).isEqualTo("FAILED");
+        assertThat(states()).containsExactly("RELEASED", "RELEASED", "CANCELLED");
+        assertThat(lastFailure()).isEqualTo("PERMANENT/INVALID_ARGUMENT");
+        assertThat(stockDb.queryForList("SELECT status FROM inventory_reservation ORDER BY shop_id,sku_id", String.class))
+                .containsExactly("RELEASED", "RELEASED", "CANCELLED");
+        noEventsOrTasks();
+        balances("10/0", "5/0", "2/0", "9/0");
+    }
+
+    @Test
+    void conflictExitAndOverlappingRecoveryReplayAndAbandonReleaseOnlyOnce() throws Exception {
+        seed(2);
+        interruptAfterCommit(FaultRelay.Fault.INVALID_SECOND_HOLD_RELEASE, Result.RELEASED);
+        assertThat(phase()).isEqualTo("FAILING");
+        assertThat(states()).containsExactly("RELEASING", "RESERVED", "CONFLICT");
+        balances("10/0", "3/2", "2/0", "9/0");
+        noEventsOrTasks();
+        try (var gate = tradeDb.getDataSource().getConnection(); var statement = gate.createStatement()) {
+            gate.setAutoCommit(false);
+            statement.execute("SELECT id FROM trade.purchase FOR UPDATE");
+            try (var recovering = checkout(port, "recover", 7, "crash", BASKET);
+                 var replay = checkout(port, "submit", 7, "crash", BASKET);
+                 var abandoning = checkout(port, "abandon", 7, "crash", BASKET)) {
+                await().atMost(40, TimeUnit.SECONDS).until(() -> tradeDb.queryForObject("""
+                        SELECT count(*) FROM pg_stat_activity WHERE datname='trade' AND wait_event_type='Lock'
+                            AND query LIKE 'SELECT phase FROM trade.purchase%'
+                        """, Integer.class) == 3);
+                gate.commit();
+                for (var worker : List.of(recovering, replay, abandoning)) {
+                    assertThat(worker.success()).contains("phase=FAILED").doesNotContain("method=Reserve");
+                }
+            }
+        }
+        for (String action : List.of("recover", "abandon")) {
+            assertThat(resume(port, action, "crash")).contains("phase=FAILED").doesNotContain("trade-rpc");
+        }
+        assertThat(submit(port, "crash", BASKET)).contains("phase=FAILED").doesNotContain("trade-rpc");
+        assertThat(phase()).isEqualTo("FAILED");
+        assertThat(states()).containsExactly("RELEASED", "RELEASED", "CANCELLED");
+        assertThat(lastFailure()).isEqualTo("PERMANENT/INVALID_ARGUMENT");
+        noEventsOrTasks();
+        balances("10/0", "5/0", "2/0", "9/0");
+    }
+
+    @Test
+    void conflictAfterLostSecondReplyCancelsTheCommittedReservation() throws Exception {
+        seed(2);
+        try (var relay = new FaultRelay(port, FaultRelay.Fault.DROP_SECOND)) {
+            assertThat(submit(relay.port(), "lost-b", BASKET)).contains("result=PREPARING");
+        }
+        assertThat(states()).containsExactly("RESERVED", "RESERVED", "UNKNOWN");
+        balances("9/1", "3/2", "1/1", "9/0");
+        UUID id = tradeDb.queryForObject("SELECT reservation_id FROM trade.line WHERE state='UNKNOWN'", UUID.class);
+        try (var relay = new FaultRelay(port, FaultRelay.Fault.INVALID_SECOND_FIND)) {
+            String logs = resume(relay.port(), "recover", "lost-b");
+            assertThat(logs).contains("method=Find reservation=" + id, "method=Cancel reservation=" + id,
+                    "phase=FAILED").doesNotContain("method=Reserve");
+            assertThat(tradeDb.queryForObject("SELECT failure_trace FROM trade.line WHERE shop_id=2", UUID.class))
+                    .isEqualTo(callTrace(logs));
+        }
+        assertThat(states()).containsExactly("RELEASED", "RELEASED", "RELEASED");
+        assertThat(stockDb.queryForObject("SELECT count(*) FROM inventory_reservation WHERE status='RELEASED'",
+                Integer.class)).isEqualTo(3);
+        noEventsOrTasks();
+        balances("10/0", "5/0", "2/0", "9/0");
+    }
+
+    private static UUID lineId(long shop, long sku) {
+        return tradeDb.queryForObject("SELECT reservation_id FROM trade.line WHERE shop_id=? AND sku_id=?",
+                UUID.class, shop, sku);
+    }
+
+    private static void priorReservation(UUID id, long shop, long sku, int quantity) {
+        var channel = NettyChannelBuilder.forAddress("127.0.0.1", port)
+                .usePlaintext().build();
+        try {
+            var request = ReservationRequest.newBuilder()
+                    .setReservationId(id.toString()).setShopId(shop).setSkuId(sku).setQuantity(quantity).build();
+            assertThat(InventoryReservationsGrpc.newBlockingStub(channel)
+                    .withDeadlineAfter(5, TimeUnit.SECONDS).reserve(request).getResult()).isEqualTo(Result.RESERVED);
+        } finally {
+            channel.shutdownNow();
+        }
+    }
+
+    @Test
+    void conflictLegacyPreparingRecoversWithoutReissuingReserve() throws Exception {
+        seed(2);
+        try (var child = checkout(port, "prepare", 7, "legacy", BASKET)) {
+            child.success();
+        }
+        priorReservation(lineId(1, 87), 1, 87, 1);
+        priorReservation(lineId(1, 88), 1, 88, 2);
+        tradeDb.execute("UPDATE trade.line SET state='RESERVED' WHERE shop_id=1");
+        tradeDb.execute("UPDATE trade.line SET state='CONFLICT', last_failure='PERMANENT/INVALID_ARGUMENT' WHERE shop_id=2");
+        assertThat(resume(port, "recover", "legacy")).contains("phase=FAILED").doesNotContain("method=Reserve");
+        assertThat(states()).containsExactly("RELEASED", "RELEASED", "CANCELLED");
+        noEventsOrTasks();
+        balances("10/0", "5/0", "2/0", "9/0");
+    }
+
+    @Test
+    void conflictLegacyCancellationSkipsForeignStockAndStillProcessesOtherLines() throws Exception {
+        seed(2);
+        try (var child = checkout(port, "prepare", 7, "foreign", BASKET)) {
+            child.success();
+        }
+        UUID foreign = lineId(1, 87);
+        priorReservation(foreign, 3, 87, 2);
+        priorReservation(lineId(1, 88), 1, 88, 2);
+        tradeDb.execute("UPDATE trade.purchase SET phase='CANCELLING'");
+        tradeDb.execute("UPDATE trade.line SET state='RESERVED' WHERE shop_id=1");
+        tradeDb.execute("UPDATE trade.line SET state='CONFLICT', last_failure='PERMANENT/INVALID_ARGUMENT' WHERE shop_id=2");
+        balances("10/0", "3/2", "2/0", "7/2");
+        String result = resume(port, "recover", "foreign");
+        assertThat(result).contains("result=REVIEW").doesNotContain("method=Release reservation=" + foreign,
+                "method=Cancel reservation=" + foreign, "method=Reserve");
+        assertThat(phase()).isEqualTo("REVIEW");
+        assertThat(states()).containsExactly("REVIEW", "RELEASED", "CANCELLED");
+        assertThat(tradeDb.queryForObject("""
+                SELECT compensation_trace FROM trade.line WHERE reservation_id=? AND compensation_failure='PARAMETER_CONFLICT'
+                """, UUID.class, foreign)).isEqualTo(callTrace(result));
+        assertThat(resume(port, "abandon", "foreign")).contains("result=REVIEW").doesNotContain("trade-rpc");
+        assertThat(stockDb.queryForObject("SELECT status FROM inventory_reservation WHERE reservation_id=?",
+                String.class, foreign)).isEqualTo("RESERVED");
+        noEventsOrTasks();
+        balances("10/0", "5/0", "2/0", "7/2");
+    }
+
+    @Test
+    void conflictOnReserveNeverCancelsUnrelatedReservation() throws Exception {
+        seed(2);
+        try (var child = checkout(port, "prepare", 7, "collision", BASKET)) {
+            child.success();
+        }
+        UUID foreign = lineId(2, 87);
+        priorReservation(foreign, 3, 87, 1);
+        assertThat(submit(port, "legitimate", "1:87:1")).contains("result=AWAITING_PAYMENT");
+        UUID other = tradeDb.queryForObject("""
+                SELECT reservation_id FROM trade.line JOIN trade.purchase ON purchase_id=id
+                 WHERE submit_key='legitimate'
+                """, UUID.class);
+        balances("9/1", "5/0", "2/0", "8/1");
+        assertThat(submit(port, "collision", BASKET)).contains("result=REVIEW")
+                .doesNotContain("method=Release reservation=" + foreign, "method=Cancel reservation=" + foreign);
+        assertThat(lastFailure()).isEqualTo("PARAMETER_CONFLICT");
+        assertThat(tradeDb.queryForList("""
+                SELECT state FROM trade.line JOIN trade.purchase ON purchase_id=id
+                 WHERE submit_key='collision' ORDER BY shop_id, sku_id
+                """, String.class)).containsExactly("RELEASED", "RELEASED", "REVIEW");
+        assertThat(resume(port, "recover", "collision")).contains("result=REVIEW").doesNotContain("trade-rpc");
+        assertThat(stockDb.queryForList("SELECT reservation_id FROM inventory_reservation WHERE status='RESERVED'",
+                UUID.class)).containsExactlyInAnyOrder(foreign, other);
+        assertThat(tradeDb.queryForObject("""
+                SELECT submit_key FROM trade.purchase JOIN trade.outbox ON id=purchase_id WHERE phase='AWAITING_PAYMENT'
+                """, String.class)).isEqualTo("legitimate");
+        assertThat(tradeDb.queryForObject("SELECT count(*) FROM trade.work", Integer.class)).isEqualTo(2);
+        balances("9/1", "5/0", "2/0", "8/1");
+    }
+
+    @Test
+    void conflictTransientCompensationIsBoundedWithoutBlockingOtherLines() throws Exception {
+        seed(2);
+        try (var relay = new FaultRelay(port, FaultRelay.Fault.INVALID_SECOND_UNREACHABLE_FIRST)) {
+            submit(relay.port(), "bounded", BASKET);
+            assertThat(states()).containsExactly("RELEASING", "RELEASED", "CANCELLED");
+            assertThat(phase()).isEqualTo("FAILING");
+            assertThat(resume(relay.port(), "recover", "bounded")).contains("result=FAILING");
+            assertThat(resume(relay.port(), "recover", "bounded")).contains("result=REVIEW");
+        }
+        assertThat(tradeDb.queryForObject("""
+                SELECT compensation_failures FROM trade.line WHERE state='REVIEW'
+                  AND compensation_failure='TRANSIENT/UNAVAILABLE' AND compensation_trace IS NOT NULL
+                """, Integer.class)).isEqualTo(3);
+        assertThat(resume(port, "recover", "bounded")).contains("result=REVIEW").doesNotContain("trade-rpc");
+        noEventsOrTasks();
+        balances("9/1", "5/0", "2/0", "9/0");
     }
 
     private static JdbcTemplate createDatabase(String name) {

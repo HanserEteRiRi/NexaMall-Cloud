@@ -1,5 +1,8 @@
 package com.nexamall.trade;
 
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import com.nexamall.inventory.v1.Result;
@@ -22,67 +25,109 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
     private record Outcome(String state, String failure) {}
 
     String run(UUID id, UUID trace, boolean abandon) {
+        var deferred = new HashSet<UUID>();
         while (true) {
             // The row lock serializes decisions only. Commit the intent before leaving for the network.
-            Step step = transaction.execute(status -> decide(id, abandon));
+            Step step = transaction.execute(status -> decide(id, abandon, deferred));
             if (step.line == null) {
                 return step.phase;
             }
             var line = step.line;
             Outcome outcome = call(trace, step);
             // A late reply cannot overwrite an outcome already recorded by another worker.
-            int changed = trades.move(line.reservationId(), step.intent, outcome.state, outcome.failure);
+            int changed;
+            if (outcome.failure == null) {
+                changed = trades.move(line.reservationId(), step.intent, outcome.state);
+            } else if (step.intent.equals("RESERVING")) {
+                changed = trades.failReserve(line.reservationId(), outcome.state, outcome.failure, trace);
+            } else {
+                changed = trades.failCompensation(line.reservationId(), step.intent, outcome.failure, trace,
+                        outcome.state.equals("REVIEW"));
+                // A failed RPC must neither spin nor prevent other lines from being compensated.
+                deferred.add(line.reservationId());
+            }
             LOG.info("trade-step trace={} purchase={} reservation={} outcome={} applied={}",
                     trace, id, line.reservationId(), outcome, changed);
-            if (changed == 1 && (outcome.state.equals("UNKNOWN") || outcome.state.equals(step.intent))) {
+            if (changed == 1 && outcome.state.equals("UNKNOWN")) {
                 return step.phase;
             }
         }
     }
 
-    private Step decide(UUID id, boolean abandon) {
+    private Step decide(UUID id, boolean abandon, Set<UUID> deferred) {
         String phase = trades.lock(id);
-        if (phase.equals("COMPENSATING") || phase.equals("CANCELLING")) {
-            return compensate(id, phase);
+        switch (phase) {
+            case "PREPARING", "COMPENSATING", "CANCELLING", "FAILING" -> { }
+            default -> { return Step.done(phase); }
         }
-        if (!phase.equals("PREPARING")) {
-            return Step.done(phase);
-        }
+
         var lines = trades.lines(id);
-        if (lines.stream().anyMatch(line -> line.state().equals("REJECTED"))) {
-            trades.transition(id, "COMPENSATING");
-            return compensate(id, "COMPENSATING");
+        String direction = phase;
+        if (lines.stream().anyMatch(line -> line.state().equals("CONFLICT") || line.state().equals("REVIEW"))) {
+            direction = "FAILING";
+        } else if (phase.equals("PREPARING")) {
+            if (lines.stream().anyMatch(line -> line.state().equals("REJECTED"))) {
+                direction = "COMPENSATING";
+            } else if (abandon || lines.stream().anyMatch(line ->
+                    line.state().equals("RELEASED") || line.state().equals("CANCELLED"))) {
+                direction = "CANCELLING";
+            }
         }
-        if (abandon || lines.stream().anyMatch(line -> line.state().equals("RELEASED") || line.state().equals("CANCELLED"))) {
-            trades.transition(id, "CANCELLING");
-            return compensate(id, "CANCELLING");
+        if (!direction.equals(phase)) {
+            trades.transition(id, direction);
+        }
+        if (!direction.equals("PREPARING")) {
+            return compensate(id, direction, lines, deferred);
         }
         for (var line : lines) {
             switch (line.state()) {
                 case "RESERVED" -> { continue; }
-                case "NEW", "UNKNOWN", "RESERVING" -> {
-                    return intent(phase, line, "RESERVING");
-                }
-                default -> { return Step.done("CONFLICT"); }
+                case "NEW", "UNKNOWN", "RESERVING" -> { return intent(phase, line, "RESERVING"); }
+                default -> throw new IllegalStateException("Unexpected forward state " + line.state());
             }
         }
         return transition(id, "AWAITING_PAYMENT");
     }
 
-    private Step compensate(UUID id, String phase) {
-        for (var line : trades.lines(id)) {
+    private Step compensate(UUID id, String phase, List<TradeMapper.Line> lines, Set<UUID> deferred) {
+        boolean pending = false;
+        boolean review = false;
+        for (var line : lines) {
             switch (line.state()) {
                 case "NEW", "REJECTED", "RELEASED", "CANCELLED" -> { continue; }
-                case "RESERVED", "RELEASING" -> { return intent(phase, line, "RELEASING"); }
-                case "UNKNOWN", "RESERVING", "CANCELLING" -> { return intent(phase, line, "CANCELLING"); }
-                default -> { return Step.done("CONFLICT"); }
+                case "REVIEW" -> {
+                    review = true;
+                    continue;
+                }
+                default -> { }
             }
+            if (deferred.contains(line.reservationId())) {
+                pending = true;
+                continue;
+            }
+            return switch (line.state()) {
+                case "RESERVED", "RELEASING" -> intent(phase, line, "RELEASING");
+                // Even a definite RPC error cannot rule out an earlier or concurrent attempt.
+                case "CONFLICT", "UNKNOWN", "RESERVING", "CANCELLING" -> intent(phase, line, "CANCELLING");
+                default -> throw new IllegalStateException("Unexpected compensation state " + line.state());
+            };
         }
-        return transition(id, phase.equals("COMPENSATING") ? "SHORTAGE" : "ABANDONED");
+        if (pending) {
+            return Step.done(phase);
+        }
+        if (review) {
+            return transition(id, "REVIEW");
+        }
+        return transition(id, switch (phase) {
+            case "FAILING" -> "FAILED";
+            case "COMPENSATING" -> "SHORTAGE";
+            case "CANCELLING" -> "ABANDONED";
+            default -> throw new IllegalStateException("Unexpected phase " + phase);
+        });
     }
 
     private Step intent(String phase, TradeMapper.Line line, String intent) {
-        trades.move(line.reservationId(), line.state(), intent, null);
+        trades.move(line.reservationId(), line.state(), intent);
         return new Step(phase, intent, line);
     }
 
@@ -102,17 +147,17 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
         try {
             Result result = switch (step.intent) {
                 case "RESERVING" -> inventory.reserve(trace, line);
-                case "RELEASING" -> inventory.release(trace, line.reservationId());
+                case "RELEASING" -> inventory.release(trace, line);
                 case "CANCELLING" -> inventory.cancel(trace, line);
                 default -> throw new IllegalStateException("Invalid inventory operation");
             };
             String state = switch (result) {
-                case RESERVED -> step.intent.equals("RESERVING") ? "RESERVED" : "CONFLICT";
+                case RESERVED -> step.intent.equals("RESERVING") ? "RESERVED" : "REVIEW";
                 case REJECTED, RELEASED, CANCELLED -> result.name();
                 case NOT_FOUND, RESULT_UNSPECIFIED, UNRECOGNIZED -> uncertain;
-                case CONFIRMED, STATUS_CONFLICT, PARAMETER_CONFLICT -> "CONFLICT";
+                case CONFIRMED, STATUS_CONFLICT, PARAMETER_CONFLICT -> "REVIEW";
             };
-            return new Outcome(state, state.equals("CONFLICT") || state.equals(uncertain) ? result.name() : null);
+            return new Outcome(state, state.equals("REVIEW") || state.equals(uncertain) ? result.name() : null);
         } catch (StatusRuntimeException failure) {
             var code = failure.getStatus().getCode();
             String kind = switch (code) {
@@ -122,7 +167,8 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
                 default -> "VERIFY";
             };
             LOG.warn("trade-failure trace={} reservation={} category={} status={}", trace, line.reservationId(), kind, code);
-            return new Outcome(kind.equals("PERMANENT") ? "CONFLICT" : uncertain, kind + "/" + code);
+            String permanent = step.intent.equals("RESERVING") ? "CONFLICT" : "REVIEW";
+            return new Outcome(kind.equals("PERMANENT") ? permanent : uncertain, kind + "/" + code);
         }
     }
 }

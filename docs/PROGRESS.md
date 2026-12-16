@@ -158,3 +158,12 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - `python scripts/verify_m4.py` 实测通过。交易提交后、Kafka 确认后及消费库提交后三个进程均在指定位置以 137 退出。PUBLISH 未完成数 2 → 0，重发 1 次，原事件 ID 不变。通知写入注入失败后 Inbox 数仍为 2，消费偏移未变。消费提交后中断时 Inbox 为 3，积压仍为 3。新进程识别两条重复，应用一条新消息，分区 0、1、2 的末端偏移 0、8、1，积压 3 → 0。3 个真实业务事件各有一条 Inbox，另有一条乱序样例，通知投影共 3 条。
 - 本次含故障暂停的最大创建到投递完成延迟 32097 ms。发布与消费恢复进程分别耗时 6.922 s 和 7.375 s，含进程启动，不含手动推进临时库租约的等待时间。重复执行到期任务仅登记 1 条 PENDING_CHECK。3 笔交易保持待付款，6 条库存预留，三店余额 7/3、7/3、9/0。
 - 首次脚本误以为消费组总会列出所有分区，修正为独立查询主题末端和已提交偏移。第二次末尾库存断言误用了转义换行，改为逐行核对后重新从空库完整通过。未测试多副本 Kafka 故障切换、跨主机分区、数据库主备切换、长时间积压或吞吐。没有接入真实付款、关单或外部通知。
+
+## M4.6 · 跨店冲突后的补偿与核查
+
+- 起点 `4a023b35a12ae5062afd63194919dab5f1c09ef3` 与 main 一致，GitHub Verify 49758284789 已通过。新增独立的 B 店故障模式，未应用外层诊断补丁。先用 `.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#conflictSecond*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 复现失败，主交易 PREPARING，明细 RESERVED、RESERVED、CONFLICT，四行可用/预留为 9/1、3/2、2/0、9/0。
+- 追加 V7，不改旧迁移。永久错误走 FAILING，核对绑定后释放，未知或可能在途的行按原参数 Cancel。明确归属冲突保留 REVIEW，继续处理安全行。临时补偿失败每次调用最多尝试该行一次，累计三次失败转 REVIEW。原始与补偿错误、调用标识分别保存，历史调用标识不补造。
+- 实际复验 A 店两行共 3 件预留后 B 店 INVALID_ARGUMENT，无须 abandon 即进入 FAILED。两行 RELEASED，B 店 CANCELLED，保留 PERMANENT/INVALID_ARGUMENT。四行恢复至 10/0、5/0、2/0、9/0，expires_at 为空，Outbox 和工作记录均为 0。保留首行永久错误测试。B 店实际已提交但丢响应且随后 Find 失败时，原标识 Cancel 使三行均为 RELEASED。
+- 首次释放已提交后终止交易 PID 28928，库存 PID 37640。进度 RELEASING、RESERVED、CONFLICT。数据库锁确认同键提交、恢复和放弃三个进程同时等待，再放行后仅补偿一次，终态重放无 RPC。旧 PREPARING、CANCELLING 冲突记录可恢复。归属不符时保留其他预留，另一笔真实待付款交易的库存与事件不变。模拟连续三次无法查证时，问题行保留 1 件进入 REVIEW，其余两行已补偿，后续恢复不再发 RPC。
+- Windows 本机 `.\mvnw.cmd -B -ntp clean verify` 用时 5 分 29 秒，原 43 项加新增 7 项，共 50 项，失败、错误、跳过均为 0。专项复现命令见 README。两套 Compose 实测通过。运行 `python scripts/verify_m3.py` 核对 2 笔交易、4 张子单、6 条明细。运行 `python scripts/verify_m4.py` 核对 3 个退出码 137，发布积压 2 → 0、消费积压 3 → 0，重发 1 次。最大投递延迟 43786 ms，发布和消费恢复 9.204 s、8.422 s。到期只登记 1 条 PENDING_CHECK，3 笔待付款和 6 条预留不变。
+- REVIEW 需人工核查，未增加人工处置平台。未测多主机分区、数据库主备故障切换和压测。GitHub Verify 在本步推送后单独核对。

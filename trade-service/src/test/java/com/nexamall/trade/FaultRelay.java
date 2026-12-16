@@ -25,7 +25,11 @@ import io.grpc.stub.StreamObserver;
 // One checkout per relay. All stock operations still run in the separate inventory JAR.
 final class FaultRelay extends InventoryReservationsGrpc.InventoryReservationsImplBase
         implements ServerInterceptor, AutoCloseable {
-    enum Fault { INVALID, DROP_RESPONSE, HOLD_RESERVE, HOLD_RELEASE, DELAY_REQUEST }
+    enum Fault {
+        INVALID, INVALID_SECOND, INVALID_SECOND_HOLD_RELEASE, INVALID_SECOND_UNREACHABLE_FIRST,
+        DROP_SECOND, INVALID_SECOND_FIND,
+        DROP_RESPONSE, HOLD_RESERVE, HOLD_RELEASE, DELAY_REQUEST
+    }
 
     private static final Metadata.Key<String> TRACE = Metadata.Key.of("x-correlation-id", Metadata.ASCII_STRING_MARSHALLER);
     private final Server server;
@@ -72,7 +76,9 @@ final class FaultRelay extends InventoryReservationsGrpc.InventoryReservationsIm
 
     @Override
     public void reserve(ReservationRequest request, StreamObserver<ReservationReply> observer) {
-        if (fault == Fault.INVALID) {
+        if (fault == Fault.INVALID || (request.getShopId() == 2 &&
+                (fault == Fault.INVALID_SECOND || fault == Fault.INVALID_SECOND_HOLD_RELEASE ||
+                 fault == Fault.INVALID_SECOND_UNREACHABLE_FIRST))) {
             observer.onError(Status.INVALID_ARGUMENT.asRuntimeException());
             return;
         }
@@ -81,7 +87,8 @@ final class FaultRelay extends InventoryReservationsGrpc.InventoryReservationsIm
             return;
         }
         ReservationReply reply = upstream().reserve(request);
-        if (fault == Fault.DROP_RESPONSE && committed.complete(reply)) {
+        if ((fault == Fault.DROP_RESPONSE || (fault == Fault.DROP_SECOND && request.getShopId() == 2))
+                && committed.complete(reply)) {
             observer.onError(Status.UNAVAILABLE.asRuntimeException());
             return;
         }
@@ -89,8 +96,29 @@ final class FaultRelay extends InventoryReservationsGrpc.InventoryReservationsIm
     }
 
     @Override
+    public void find(ReservationKey request, StreamObserver<ReservationReply> observer) {
+        var reply = upstream().find(request);
+        if (fault == Fault.INVALID_SECOND_UNREACHABLE_FIRST && reply.getDetails().getShopId() == 1
+                && reply.getDetails().getSkuId() == 87) {
+            observer.onError(Status.UNAVAILABLE.asRuntimeException());
+            return;
+        }
+        if (fault == Fault.INVALID_SECOND_FIND && reply.getDetails().getShopId() == 2) {
+            observer.onError(Status.INVALID_ARGUMENT.asRuntimeException());
+            return;
+        }
+        forward(reply, observer, false);
+    }
+
+    @Override
+    public void cancel(ReservationRequest request, StreamObserver<ReservationReply> observer) {
+        forward(upstream().cancel(request), observer, false);
+    }
+
+    @Override
     public void release(ReservationKey request, StreamObserver<ReservationReply> observer) {
-        forward(upstream().release(request), observer, fault == Fault.HOLD_RELEASE);
+        forward(upstream().release(request), observer,
+                fault == Fault.HOLD_RELEASE || fault == Fault.INVALID_SECOND_HOLD_RELEASE);
     }
 
     private void forward(ReservationReply reply, StreamObserver<ReservationReply> observer, boolean hold) {

@@ -94,12 +94,21 @@ java -jar trade-service/target/trade-service-2.0.0-SNAPSHOT.jar --spring.profile
 
 缺货时先补偿，再返回 SHORTAGE。日志的 `shortage` 列出已拒绝商品，`remaining` 是其余待重新确认商品，可能包括未尝试的明细。系统不会自动下单。重新确认需更换提交键并再次提交选定商品，预留时重新核对库存。
 
+### 跨店冲突补偿
+
+预留出现永久错误时，交易先保存 FAILING，随后逐行补偿。已成功预留的行先用 Find 核对原 UUID、店铺、SKU 和数量，再按原标识释放。尚未发出的 NEW 行不操作。请求在途、结果不明或遇到参数错误时，即使一次查无记录，也用原标识和完整参数 Cancel，防止迟到预留。明确发生标识归属或状态冲突的行保留为 REVIEW，其余可安全处理的行继续补偿。
+
+所有行安全收敛后，主交易为 FAILED，本地命令保留 `result=CONFLICT phase=FAILED`。无法核实的行与交易最终进入 REVIEW，保留库存供人工核查。临时补偿错误在同次调用中跳过该行，下次恢复可重试，累计三次失败后转 REVIEW。已进入 FAILED 或 REVIEW 的交易不再自动尝试。原始错误与补偿错误分开记录在明细的 `last_failure`、`compensation_failure`，各有对应调用标识。历史记录缺失的调用标识不补造。
+
+V7 升级后可通过原买家与提交键执行 `recover` 处理旧 PREPARING 或 CANCELLING 冲突记录。失败交易不创建待付款事件或到期任务。已待付款的交易仍按原到期核查规则处理。
+
 ### 跨进程故障与容器复验
 
-根工程 `clean verify` 包含全部独立 JVM 用例。单跑 M3.5 故障专项可执行下列命令。测试代理仅在测试进程中转发真实 gRPC 请求，按同步点暂存请求、丢弃响应或暂停返回。两个退出用例在库存提交后强制结束交易 JVM，由新 JVM 执行 recover。并发用例检查 PostgreSQL 中两个插入都被锁阻塞后才放行。
+根工程 `clean verify` 包含全部独立 JVM 用例。以下两条命令分别运行 M3.5 故障专项和 M4.6 冲突专项。测试代理仅在测试进程中转发真实 gRPC 请求，按同步点暂存请求、丢弃响应或暂停返回。退出用例在库存提交后强制结束交易 JVM，由新 JVM 执行 recover。并发用例先检查 PostgreSQL 中竞争进程已被锁阻塞，再放行。
 
 ```powershell
 .\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#fault*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify
+.\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#conflict*+invalid*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify
 ```
 
 完成打包后，在仓库根目录用 Python 3 和 Docker Compose v2 执行下列命令。Linux 上可用 `python3`。GitHub Verify 也依次执行全量构建和此脚本。

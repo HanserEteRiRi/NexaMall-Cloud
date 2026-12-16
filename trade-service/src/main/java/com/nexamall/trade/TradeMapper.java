@@ -24,11 +24,27 @@ interface TradeMapper {
     List<Line> lines(@Param("id") UUID id);
 
     @Update("""
-            UPDATE trade.line SET state = #{next}, last_failure = COALESCE(#{failure,jdbcType=VARCHAR}, last_failure)
+            UPDATE trade.line SET state = #{next}
              WHERE reservation_id = #{id} AND state = #{expected}
             """)
-    int move(@Param("id") UUID id, @Param("expected") String expected, @Param("next") String next,
-             @Param("failure") String failure);
+    int move(@Param("id") UUID id, @Param("expected") String expected, @Param("next") String next);
+
+    @Update("""
+            UPDATE trade.line SET state=#{next}, last_failure=#{failure}, failure_trace=#{trace}
+             WHERE reservation_id=#{id} AND state='RESERVING'
+            """)
+    int failReserve(@Param("id") UUID id, @Param("next") String next, @Param("failure") String failure,
+                    @Param("trace") UUID trace);
+
+    @Update("""
+            UPDATE trade.line
+               SET state=CASE WHEN #{review} OR compensation_failures >= 2 THEN 'REVIEW' ELSE state END,
+                   compensation_failure=#{failure}, compensation_trace=#{trace},
+                   compensation_failures=compensation_failures+1
+             WHERE reservation_id=#{id} AND state=#{expected}
+            """)
+    int failCompensation(@Param("id") UUID id, @Param("expected") String expected,
+                         @Param("failure") String failure, @Param("trace") UUID trace, @Param("review") boolean review);
 
     @Update("""
             UPDATE trade.purchase SET phase = #{phase},

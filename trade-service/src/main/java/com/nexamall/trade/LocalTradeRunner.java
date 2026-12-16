@@ -61,7 +61,11 @@ record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckou
         if ("submit".equals(action) && "AWAITING_PAYMENT".equals(result)) {
             checkpoint.reach("submitted");
         }
-        LOG.info("trade-result trace={} purchase={} result={}", trace, purchase.id(), result);
+        if ("FAILED".equals(result)) {
+            LOG.info("trade-result trace={} purchase={} result=CONFLICT phase=FAILED", trace, purchase.id());
+        } else {
+            LOG.info("trade-result trace={} purchase={} result={}", trace, purchase.id(), result);
+        }
         if (result.equals("SHORTAGE")) {
             var items = trades.lines(purchase.id()).stream().collect(Collectors.partitioningBy(
                     line -> line.state().equals("REJECTED"),
