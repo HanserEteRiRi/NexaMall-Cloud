@@ -177,3 +177,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 
 - M5.1 核对远端为 `a5a4f96fd44fa1472fd1a2e5c925cf2699951a76`。交易入口 pay 从数据库读取金额、币种、店铺、原明细和期限。支付主单以交易为唯一键，尝试按买家与支付键判重。渠道按原尝试标识条件收款和关单，数据库约束一笔交易最多一笔成功。
 - `.\mvnw.cmd -B -ntp "-Dit.test=PaymentProcessIT#*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、独立支付与渠道进程 3 项，无失败、错误、跳过。支付 PID 18408、渠道 PID 20264。同键并发创建一条尝试，改变期限返回 CONFLICT，未知时换键返回 BUSY，关闭与失败后允许在期限内换键。成功后重试仍为一笔 19500 JPY，迟到请求不能重开已关尝试。未知场景在临时库模拟未写回状态。
+
+## M5.3 · 支付结果与库存确认
+
+- M5.2 远端核对为 `0e337a7c8c8b6d1af2dfbe1cc0764ccd1700565d`。渠道响应、主动查询、通知使用同一支付状态机。资金成功与 Outbox 同事务，发布到 payment.results.v1。交易 Inbox 和逐行确认意图同事务，全部确认才允许履约。付款期限与金额快照保留。
+- `.\mvnw.cmd -B -ntp "-Dit.test=PaymentProcessIT#*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify` 通过契约 2 项、支付独立进程 4 项，无失败、错误、跳过。错误金额与币种均拒绝，回调与查询竞争和重复通知仅产生一条 PAID 事件。
+- `python scripts/verify_m5.py` 在隔离容器中完成交易 `01a27e98-8e84-7efa-8602-db401cd9e3bc` 付款 19500 JPY。Inbox 提交后、第一行库存确认提交后分别强制结束交易进程（137）。重启识别重复，第一行确认后可履约子单为 0，最终三行已确认，两张子单 12000 与 7500 均 READY，库存余额 9/0、3/0、1/0、9/0。

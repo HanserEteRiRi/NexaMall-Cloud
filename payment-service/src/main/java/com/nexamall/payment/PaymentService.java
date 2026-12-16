@@ -106,17 +106,22 @@ final class PaymentService {
             return attempt.toBuilder().setStatus(UNKNOWN).build();
         }
         if (!attempt.getOperation().equals(reply.getOperation())) return result(CONFLICT);
+        return observe(reply);
+    }
+
+    Outcome observe(Outcome reply) {
         return tx.execute(transaction -> apply(reply));
     }
 
     private Outcome apply(Outcome reply) {
         Operation operation = reply.getOperation();
         String purchase = operation.getPurchaseId();
-        db.queryForObject("SELECT status FROM payment.orders WHERE purchase_id=? FOR UPDATE", String.class, purchase);
-        String key = db.queryForObject("""
-                SELECT request_key FROM payment.attempts WHERE purchase_id=? AND attempt_id=?
-                """, String.class, purchase, UUID.fromString(operation.getAttemptId()));
-        Outcome saved = find(purchase, key);
+        var keys = db.queryForList("""
+                SELECT a.request_key FROM payment.orders o JOIN payment.attempts a USING (purchase_id)
+                WHERE purchase_id=? AND a.attempt_id::text=? FOR UPDATE OF o
+                """, String.class, purchase, operation.getAttemptId());
+        if (keys.isEmpty()) return result(CONFLICT);
+        Outcome saved = find(purchase, keys.getFirst());
         if (!operation.equals(saved.getOperation())) return result(CONFLICT);
         if (!unresolved(saved)) return saved;
         switch (reply.getStatus()) {
@@ -128,6 +133,11 @@ final class PaymentService {
         }
         if (reply.getStatus() == PAID) {
             db.update("UPDATE payment.orders SET status='PAID' WHERE purchase_id=?", purchase);
+            db.update("""
+                    INSERT INTO payment.outbox (event_id,purchase_id,attempt_id,event_type,amount,currency)
+                    VALUES (?,?,?,'PAID',?,?)
+                    """, v7(), purchase, UUID.fromString(operation.getAttemptId()),
+                    operation.getAmount(), operation.getCurrency());
         }
         return reply;
     }

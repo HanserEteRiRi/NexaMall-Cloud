@@ -33,6 +33,11 @@ message Outcome {
   Status status = 2;
 }
 
+message ResultEvent {
+  string event_id = 1;
+  Outcome outcome = 2;
+}
+
 message Item {
   string reservation_id = 1;
   int64 sku_id = 2;
@@ -67,10 +72,12 @@ service Channel {
   rpc Close(Operation) returns (Outcome);
   // Local simulator only. There is no real gateway.
   rpc Decide(Outcome) returns (Outcome);
+  rpc SendNotice(Operation) returns (Outcome);
 }
 service Payments {
   rpc Probe(Operation) returns (Outcome);
   rpc Start(StartRequest) returns (Outcome);
   rpc Query(AttemptKey) returns (Outcome);
   rpc Close(AttemptKey) returns (Outcome);
+  rpc Observe(Outcome) returns (Outcome);
 }

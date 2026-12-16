@@ -1,0 +1,72 @@
+x-db: &db
+  image: postgres:17.12
+  tmpfs: [/var/lib/postgresql/data]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 2s
+    timeout: 3s
+    retries: 40
+
+services:
+  channel-db:
+    <<: *db
+    networks: [channel-data]
+    environment:
+      POSTGRES_USER: channel_app
+      POSTGRES_DB: channel
+      POSTGRES_PASSWORD: ${M5_CHANNEL_PASSWORD:?use the M5 verification script}
+
+  payment-db:
+    <<: *db
+    networks: [payment-data]
+    environment:
+      POSTGRES_USER: payment_app
+      POSTGRES_DB: payment
+      POSTGRES_PASSWORD: ${M5_PAYMENT_PASSWORD:?use the M5 verification script}
+
+  channel:
+    image: eclipse-temurin:25-jre
+    networks: [channel-data, simulator]
+    depends_on:
+      channel-db:
+        condition: service_healthy
+    volumes:
+      - ./channel-service/target/channel-service-2.0.0-SNAPSHOT.jar:/app.jar:ro
+    entrypoint: ["java", "-jar", "/app.jar", "--spring.profiles.active=local"]
+    command: ["--channel.mode=container"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://channel-db:5432/channel
+      SPRING_DATASOURCE_USERNAME: channel_app
+      SPRING_DATASOURCE_PASSWORD: ${M5_CHANNEL_PASSWORD:?use the M5 verification script}
+      CHANNEL_PAYMENT_HOST: payment
+
+  payment:
+    image: eclipse-temurin:25-jre
+    networks: [payment-data, simulator, payments, events]
+    depends_on:
+      payment-db:
+        condition: service_healthy
+    volumes:
+      - ./payment-service/target/payment-service-2.0.0-SNAPSHOT.jar:/app.jar:ro
+    entrypoint: ["java", "-jar", "/app.jar", "--spring.profiles.active=local"]
+    command: ["--payment.mode=container"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://payment-db:5432/payment
+      SPRING_DATASOURCE_USERNAME: payment_app
+      SPRING_DATASOURCE_PASSWORD: ${M5_PAYMENT_PASSWORD:?use the M5 verification script}
+      PAYMENT_KAFKA: kafka:9092
+
+  trade:
+    networks: [payments]
+    environment:
+      TRADE_PAYMENT_MODE: container
+
+networks:
+  payments:
+    internal: true
+  simulator:
+    internal: true
+  channel-data:
+    internal: true
+  payment-data:
+    internal: true

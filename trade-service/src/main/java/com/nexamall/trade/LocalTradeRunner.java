@@ -15,12 +15,16 @@ import org.springframework.stereotype.Component;
 @Profile("local")
 record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckout checkout,
                         TradeMapper trades, TradeSaga saga, LocalWorker worker, LocalKafka kafka,
-                        LocalCheckpoint checkpoint, PaymentCommands payments) implements ApplicationRunner {
+                        LocalCheckpoint checkpoint, PaymentCommands payments, PaymentResults results) implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(LocalTradeRunner.class);
 
     @Override
     public void run(ApplicationArguments args) {
         String action = env.getRequiredProperty("trade.action");
+        if ("consume-results".equals(action)) {
+            results.consume(env.getProperty("trade.count", Integer.class, 1));
+            return;
+        }
         if ("publish".equals(action) || "consume".equals(action)) {
             int count = env.getProperty("trade.count", Integer.class, 1);
             if (count <= 0) {
@@ -47,11 +51,15 @@ record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckou
         String key = env.getRequiredProperty("trade.key");
         var purchase = switch (action) {
             case "prepare", "submit" -> checkout.prepare(buyer, key, env.getRequiredProperty("trade.items"));
-            case "recover", "abandon", "pay", "query-pay", "close-attempt" -> trades.find(buyer, key);
+            case "recover", "abandon", "pay", "query-pay", "close-attempt", "advance" -> trades.find(buyer, key);
             default -> throw new IllegalArgumentException("Unknown local trade command");
         };
         if (purchase == null) {
             LOG.info("trade-result result=NOT_FOUND");
+            return;
+        }
+        if ("advance".equals(action)) {
+            results.advance(purchase.id());
             return;
         }
         if (action.equals("pay") || action.equals("query-pay") || action.equals("close-attempt")) {

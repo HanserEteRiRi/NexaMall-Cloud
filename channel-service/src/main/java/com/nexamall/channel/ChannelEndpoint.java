@@ -1,24 +1,64 @@
 package com.nexamall.channel;
 
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import com.nexamall.payment.v1.ChannelGrpc;
 import com.nexamall.payment.v1.Operation;
 import com.nexamall.payment.v1.Outcome;
+import com.nexamall.payment.v1.PaymentsGrpc;
 import com.nexamall.payment.v1.Status;
+import io.grpc.ManagedChannel;
+import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
+import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
+@Profile("local")
 class ChannelEndpoint extends ChannelGrpc.ChannelImplBase {
     private final JdbcClient db;
     private final TransactionTemplate transaction;
+    private final PaymentsGrpc.PaymentsBlockingStub payments;
 
-    ChannelEndpoint(JdbcClient db, TransactionTemplate transaction) {
+    ChannelEndpoint(JdbcClient db, TransactionTemplate transaction, ManagedChannel paymentChannel) {
         this.db = db;
         this.transaction = transaction;
+        this.payments = PaymentsGrpc.newBlockingStub(paymentChannel);
+    }
+
+    Status runCommand(String action, String attempt) {
+        var record = find(attempt);
+        if (record.isEmpty()) {
+            return Status.NOT_FOUND;
+        }
+        Operation op = record.get().getOperation();
+        return switch (action) {
+            case "paid" -> execute(op, Status.PAID).getStatus();
+            case "notify" -> notifyPayment(op).getStatus();
+            default -> throw new IllegalArgumentException("Expected paid or notify");
+        };
+    }
+
+    @Override
+    public void sendNotice(Operation request, StreamObserver<Outcome> response) {
+        try {
+            response.onNext(notifyPayment(request));
+            response.onCompleted();
+        } catch (StatusRuntimeException e) {
+            response.onError(e);
+        }
+    }
+
+    private Outcome notifyPayment(Operation request) {
+        Outcome notice = execute(request, Status.UNKNOWN);
+        if (notice.getStatus() == Status.CONFLICT || notice.getStatus() == Status.NOT_FOUND) {
+            return notice;
+        }
+        return payments.withDeadlineAfter(5, TimeUnit.SECONDS).observe(notice);
     }
 
     @Override
@@ -46,16 +86,23 @@ class ChannelEndpoint extends ChannelGrpc.ChannelImplBase {
     }
 
     private void handle(Operation request, Status target, StreamObserver<Outcome> response) {
+        try {
+            response.onNext(execute(request, target));
+            response.onCompleted();
+        } catch (StatusRuntimeException e) {
+            response.onError(e);
+        }
+    }
+
+    private Outcome execute(Operation request, Status target) {
         if (!canonicalId(request.getPurchaseId()) || !canonicalId(request.getAttemptId())
                 || request.getAmount() <= 0 || !"JPY".equals(request.getCurrency())
                 || !request.getRefundId().isEmpty() || request.getShopId() != 0) {
-            response.onError(io.grpc.Status.INVALID_ARGUMENT.asRuntimeException());
-            return;
+            throw io.grpc.Status.INVALID_ARGUMENT.asRuntimeException();
         }
         Status status = target == Status.UNKNOWN ? lookup(request)
                 : transaction.execute(tx -> apply(request, target));
-        response.onNext(Outcome.newBuilder().setOperation(request).setStatus(status).build());
-        response.onCompleted();
+        return Outcome.newBuilder().setOperation(request).setStatus(status).build();
     }
 
     private static boolean canonicalId(String value) {
@@ -108,14 +155,19 @@ class ChannelEndpoint extends ChannelGrpc.ChannelImplBase {
     }
 
     private Status lookup(Operation request) {
+        return find(request.getAttemptId()).map(record ->
+                record.getOperation().equals(request) ? record.getStatus() : Status.CONFLICT).orElse(Status.NOT_FOUND);
+    }
+
+    private Optional<Outcome> find(String attempt) {
         return db.sql("""
                 SELECT purchase_id, amount, currency, status
                 FROM channel.payment_attempt WHERE attempt_id = ?
-                """).param(request.getAttemptId()).query((row, index) -> {
-            var original = Operation.newBuilder().setAttemptId(request.getAttemptId())
+                """).param(attempt).query((row, index) -> {
+            var original = Operation.newBuilder().setAttemptId(attempt)
                     .setPurchaseId(row.getString("purchase_id")).setAmount(row.getLong("amount"))
                     .setCurrency(row.getString("currency")).build();
-            return original.equals(request) ? Status.valueOf(row.getString("status")) : Status.CONFLICT;
-        }).optional().orElse(Status.NOT_FOUND);
+            return Outcome.newBuilder().setOperation(original).setStatus(Status.valueOf(row.getString("status"))).build();
+        }).optional();
     }
 }

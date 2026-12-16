@@ -37,6 +37,11 @@ final class PaymentsEndpoint extends PaymentsGrpc.PaymentsImplBase {
         send(response, () -> payments.close(request));
     }
 
+    @Override
+    public void observe(Outcome request, StreamObserver<Outcome> response) {
+        send(response, () -> payments.observe(request));
+    }
+
     private void send(StreamObserver<Outcome> response, Supplier<Outcome> call) {
         try {
             response.onNext(call.get());

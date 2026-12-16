@@ -40,10 +40,15 @@ class PaymentProcessIT {
         postgres = EmbeddedPostgres.start();
         ledger = TradeProcessIT.createDatabase(postgres, "payment");
         bank = TradeProcessIT.createDatabase(postgres, "channel");
-        channel = TradeProcessIT.start(postgres, "channel", "--channel.mode=local", "--channel.port=0");
+        int paymentPort;
+        try (var socket = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            paymentPort = socket.getLocalPort();
+        }
+        channel = TradeProcessIT.start(postgres, "channel", "--channel.mode=local", "--channel.port=0",
+                "--channel.payment.port=" + paymentPort);
         int port = channel.listening.get(45, TimeUnit.SECONDS);
         channelRpc = connect(port);
-        payment = TradeProcessIT.start(postgres, "payment", "--payment.mode=local", "--payment.port=0",
+        payment = TradeProcessIT.start(postgres, "payment", "--payment.mode=local", "--payment.port=" + paymentPort,
                 "--payment.channel.port=" + port);
         paymentRpc = connect(payment.listening.get(45, TimeUnit.SECONDS));
     }
@@ -159,5 +164,24 @@ class PaymentProcessIT {
         assertThat(payments().start(first.toBuilder().setKey("third").build()).getStatus()).isEqualTo(Status.PENDING);
         assertThat(bank.queryForObject("SELECT count(*) FROM channel.payment_attempt WHERE purchase_id=? AND status='PENDING'",
                 Integer.class, id)).isOne();
+    }
+
+    @Test
+    void duplicateNotificationsAndConcurrentQueryCommitOnePaidEvent() throws Exception {
+        var request = request("callback");
+        var pending = payments().start(request);
+        var paid = simulator().decide(pending.toBuilder().setStatus(Status.PAID).build());
+        assertThat(ledger.queryForObject("SELECT count(*) FROM payment.outbox WHERE purchase_id=?", Integer.class,
+                ref(request).getPurchaseId())).isZero();
+        var forged = paid.toBuilder().setOperation(paid.getOperation().toBuilder().setAmount(1)).build();
+        assertThat(payments().observe(forged).getStatus()).isEqualTo(Status.CONFLICT);
+        assertThat(payments().observe(paid.toBuilder().setOperation(paid.getOperation().toBuilder()
+                .setCurrency("USD")).build()).getStatus()).isEqualTo(Status.CONFLICT);
+        race(() -> payments().query(ref(request)), () -> simulator().sendNotice(paid.getOperation()));
+        assertThat(simulator().sendNotice(paid.getOperation())).isEqualTo(paid);
+        assertThat(payments().observe(pending)).isEqualTo(paid);
+        assertThat(ledger.queryForObject("""
+                SELECT count(*) FROM payment.outbox WHERE purchase_id=? AND event_type='PAID' AND amount=19500
+                """, Integer.class, ref(request).getPurchaseId())).isOne();
     }
 }

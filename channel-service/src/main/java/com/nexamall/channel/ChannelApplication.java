@@ -3,11 +3,14 @@ package com.nexamall.channel;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 
+import io.grpc.ManagedChannel;
+import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,7 +27,29 @@ public class ChannelApplication {
         Server server = context.getBeanProvider(Server.class).getIfAvailable();
         if (server != null) {
             server.awaitTermination();
+        } else {
+            context.close();
         }
+    }
+
+    @Bean(destroyMethod = "shutdownNow")
+    @Profile("local")
+    ManagedChannel paymentChannel(@Value("${channel.mode:local}") String mode,
+                                  @Value("${channel.payment.host:}") String host,
+                                  @Value("${channel.payment.port:9091}") int port) {
+        String address = host.isBlank() ? ("container".equals(mode) ? "payment" : "127.0.0.1") : host;
+        if (!address.equals("payment") && !address.equals("127.0.0.1")) {
+            throw new IllegalArgumentException("Expected local payment service");
+        }
+        return ManagedChannelBuilder.forAddress(address, port).usePlaintext().build();
+    }
+
+    @Bean
+    @Profile("local")
+    @ConditionalOnProperty(name = "channel.action")
+    ApplicationRunner channelCommand(ChannelEndpoint endpoint, @Value("${channel.action}") String action,
+                                     @Value("${channel.attempt}") String attempt) {
+        return args -> LOG.info("channel-result status={}", endpoint.runCommand(action, attempt));
     }
 
     @Bean(destroyMethod = "shutdownNow")
