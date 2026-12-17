@@ -206,3 +206,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - `python scripts/verify_m5.py` 通过。交易 `01a27eaa-3f49-7977-bb2f-76f4ccdbb4ce`、尝试 `01a27eaa-6ad0-78f2-99a7-7d9773bb0f9b` 和渠道均核对为一次收款 19500 JPY。支付 Inbox、首行确认、退款事件 Kafka 确认、回补提交四处中断均为 137。重发沿用原事件，消费一次 APPLIED、一次 DUPLICATE。同店两进程并发只受理 `01a27eab-de11-7449-ae1c-928fd2c02045`。未发送退款通知，额度仍占用 7500，查证后已退 7500、处理中 0。库存不可达返回 UNAVAILABLE，回补 0、待执行 1。恢复后退款明细 `01a27eab-de14-7419-8c2d-06e8f3fa0700` 对应原预留 `01a27eaa-3f50-7103-9569-47768d026042`，B 店 SKU 87 回补 1 件。原确认 3 行不变，四行可用/预留 9/0、3/0、2/0、9/0。A 店 12000 READY，B 店 7500 REFUNDED，净收 12000。独立到期单三次未知保留 3 行，在确知 CLOSED 且交易收到关闭事件后才释放。
 - `python scripts/verify_m5.py --early-refund --both` 通过。库存尚未全部确认时两店并行退款，退款号 `01a27eac-ac07-7654-876e-f068302d7187` 和 `01a27eac-af7c-7d54-878c-0a6da178da66`。两个事件独立生效。首次回补提交后中断，恢复后三行共 4 件均回补，余额 10/0、5/0、2/0、9/0。支付仍为 PAID，已退 19500、处理中 0，净收 0。
 - 仅在本机和隔离网络验证，使用固定报价与模拟渠道。查款、消息投递和恢复由显式命令驱动。未测跨主机分区、Kafka 多副本、数据库主备切换和负载极限。未接真实支付或沙箱，未实现余额、物流或结算。等待独立验收。
+
+## M6-A.1 · 构建与格式基线
+
+- 起点与远端 main 均为 a12b0d1f1ca5f6956d12f921989db45590a05a17。Windows 10.0 amd64、Temurin 25.0.5.1+2、Wrapper 3.3.4、Maven 3.9.11、Python 3.12.10。启动原 Docker Desktop 后客户端和引擎均为 20.10.24，Linux amd64、Compose 2.17.2、Buildx 0.10.4。
+- 原构建 `.\mvnw.cmd -B -ntp clean verify` 耗时 6:08，62 项全部通过。固定原测试类、方法和参数序号清单，`python scripts/check_tests.py` 核对 62/62，新增 0。Linux 使用 ./mvnw。
+- Enforcer 3.6.2 要求 Java [25,26)、Maven [3.9.11,4)。Spotless 3.1.0 在 validate 检查 src/main/java、src/test/java 的 LF、缩进制表符转换、行尾空白和末尾换行，跳过生成目录。首次按平台换行导致 Windows 与仓库 LF 冲突，统一 Java 为 LF，四个混合换行文件规范化后 Git 内容不变。独立 jar 样例含尾空格且无末尾换行，validate 失败，spotless:apply validate 修复后通过。根工程同命令通过，覆盖 46 个手写文件。无额外 Checkstyle 规则。
