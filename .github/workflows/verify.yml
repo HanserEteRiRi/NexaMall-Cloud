@@ -1,43 +1,85 @@
 name: Verify
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
-jobs:
-  verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-      - run: ./mvnw -B -ntp clean verify
-      - run: python3 scripts/build_images.py
-      - name: Verify isolated trade and inventory containers
-        run: python3 scripts/verify_images.py m3
-      - name: Verify Kafka delivery, recovery and due checks
-        run: python3 scripts/verify_images.py m4
 
-  payment:
+jobs:
+  quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario: [single-shop, both-shops]
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Bootstrap the checksum-verified Maven distribution
+        run: ./mvnw -v || (sleep 10 && ./mvnw -v) || (sleep 30 && ./mvnw -v)
+      - run: python3 scripts/check_boundaries.py
+      - run: ./mvnw -B -ntp -Pcoverage clean verify
+      - run: python3 scripts/check_tests.py
+      - run: python3 scripts/coverage.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: quality-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            */target/spotbugsXml.xml
+            trade-service/target/coverage-report/
+            !**/*.exec
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Bootstrap the checksum-verified Maven distribution
+        run: ./mvnw -v || (sleep 10 && ./mvnw -v) || (sleep 30 && ./mvnw -v)
+      - run: ./mvnw -B -ntp -Psbom -DskipTests package
       - run: python3 scripts/build_images.py
-      - name: Verify payment, refund, restock and expiry recovery
-        if: matrix.scenario == 'single-shop'
-        run: python3 scripts/verify_images.py single
-      - name: Refund both shops before inventory confirmation finishes
-        if: matrix.scenario == 'both-shops'
-        run: python3 scripts/verify_images.py both
+      - run: python3 scripts/inspect_images.py
+      - id: runtime
+        run: python3 scripts/measure_images.py
+      - run: python3 scripts/scan.py --self-test
+      - name: Verify Trivy distribution and download both databases
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy"
+          cd "$RUNNER_TEMP/trivy"
+          curl --retry 4 -fsSL https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o trivy.tgz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tgz" | sha256sum -c -
+          tar xzf trivy.tgz trivy
+          echo "$PWD" >> "$GITHUB_PATH"
+          for db in --download-db-only --download-java-db-only; do
+            ./trivy image --disable-telemetry --no-progress "$db" || ./trivy image --disable-telemetry --no-progress "$db"
+          done
+      - name: Scan the Java SBOM and the four local images
+        run: python3 scripts/scan.py
+      - name: Exercise all four scenarios with the same images
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
+        run: |
+          for scenario in m3 m4 single both; do
+            python3 scripts/verify_images.py "$scenario" | tee "$RUNNER_TEMP/$scenario.log"
+            grep -E '^(Image |Isolated Compose|M[345][. ])' "$RUNNER_TEMP/$scenario.log" > "target/images/$scenario.txt"
+          done
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: images-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            target/images/*.json
+            target/images/*.txt
+            target/image-runtime.json
+            target/supply/*.json

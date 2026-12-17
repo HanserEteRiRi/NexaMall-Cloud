@@ -151,5 +151,32 @@
                 </plugins>
             </build>
         </profile>
+        <profile>
+            <id>sbom</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.cyclonedx</groupId>
+                        <artifactId>cyclonedx-maven-plugin</artifactId>
+                        <version>2.9.3</version>
+                        <executions>
+                            <execution>
+                                <inherited>false</inherited>
+                                <phase>package</phase>
+                                <goals><goal>makeAggregateBom</goal></goals>
+                                <configuration combine.self="override">
+                                    <includeTestScope>false</includeTestScope>
+                                    <includeProvidedScope>false</includeProvidedScope>
+                                    <outputReactorProjects>false</outputReactorProjects>
+                                    <outputFormat>json</outputFormat>
+                                    <outputName>java</outputName>
+                                    <outputDirectory>${project.build.directory}/supply</outputDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 </project>

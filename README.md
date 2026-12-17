@@ -49,7 +49,7 @@
 
 安装 JDK 25，在仓库根目录运行 `./mvnw -B -ntp clean verify`（Windows 使用 `.\mvnw.cmd -B -ntp clean verify`）。测试会启动临时 PostgreSQL 和独立的服务进程，无需预先创建数据库。
 
-构建通过后，可使用 Python 3 和 Docker Compose v2 复现以下场景。
+容器验证另需 Python 3.11+、Docker BuildKit 和 Compose v2。先在根目录运行 `python scripts/build_images.py`，再复现以下场景。此命令从源码构建本地镜像，无需预先生成宿主机 JAR。
 
 - [跨店下单与缺货补偿](scripts/verify_m3.py) · 运行 `python scripts/verify_m3.py`，核对两家店的子订单、商品明细和库存余额。
 - [消息投递与故障恢复](scripts/verify_m4.py) · 运行 `python scripts/verify_m4.py`，在三个不同时间点中断进程，核对消息积压、重复投递和到期任务的处理结果。
@@ -72,6 +72,49 @@
 在 Linux 或 macOS 上用 `./mvnw` 替换 `.\mvnw.cmd`。根 POM 继承 Spring Boot 4.1.3 的依赖和插件版本管理，Wrapper 3.3.4 固定 Maven 3.9.11 并校验下载包的 SHA-256。
 
 测试在 x86-64 环境下通过 Zonky 启动临时 PostgreSQL 17.12 进程，使用独立数据目录和随机端口，结束时关闭并清理。无需本地数据库账号或 Docker。请使用允许启动子进程的普通用户运行，PostgreSQL 的 `initdb` 不支持以 root 运行。
+
+## 质量检查与独立进程覆盖率
+
+Enforcer 支持 Java 25、Maven 3.9.11 至 4.0 之前版本，禁止依赖服务实现产物。Spotless 在 validate 检查手写 Java，修正用 `./mvnw spotless:apply`。ArchUnit 对六模块编译输出检查包边界，SpotBugs 检查生产代码 Medium 及以上，排除两个契约的 v1 生成包。以下命令在根目录运行，先完成 clean 再生成其他报告。Windows 将 `./mvnw` 换为 `.\mvnw.cmd`。
+
+```sh
+python scripts/check_boundaries.py
+./mvnw -B -ntp -Pcoverage clean verify
+python scripts/check_tests.py
+python scripts/coverage.py
+```
+
+原 62 项按完整方法标识核对，新增架构测试单列。JaCoCo 合并本次构建的测试与服务 JVM 数据，报告位于 `trade-service/target/coverage-report`。服务侧单独核对四个关键方法。强杀之前通过 JDK Attach 采集本机子进程，快照后到退出之间可能有遗漏。查看 summary.json 的 missing 和日志中的 coverage-missing。契约无手写生产类，分母只含四个服务。Compose 未带代理。此轮记录基线，不设统一百分比。
+
+## 独立镜像与供应链验证
+
+共享 [Dockerfile](Dockerfile) 的构建和运行基础镜像按摘要固定。BuildKit 只接收 POM、生产源码、契约与迁移等白名单文件。运行镜像使用 UID 10001 与 JRE，/tmp 可写，业务入口需显式配置。单独构建用 `python scripts/build_images.py --service inventory`，参数也可为 trade、payment、channel。全量复现用下列命令。
+
+```sh
+python scripts/build_images.py
+python scripts/inspect_images.py
+python scripts/measure_images.py
+python scripts/verify_images.py m3
+python scripts/verify_images.py m4
+python scripts/verify_images.py single
+python scripts/verify_images.py both
+```
+
+`--measure` 使用预拉取的基础镜像、每服务独立 Maven 缓存、禁用层缓存的第一次构建和紧随其后的重复构建。常规构建共享 Maven 缓存。target/images 保存 Git HEAD、工作区状态、基础镜像、平台、本地 ID 和大小。target/image-runtime.json 记录启动与内存采样。隔离脚本仅复制 Compose、场景脚本和镜像元数据，检查每个服务的镜像 ID 和零挂载，使用临时数据库，退出后清理本次项目。执行 Maven clean 后需重建镜像元数据。
+
+安装 Trivy 0.77.0 后，在同一份干净源码中保留上述镜像与元数据，再执行以下步骤。只访问本地 Docker 引擎中的应用镜像，下载安全数据库需要网络。
+
+```sh
+./mvnw -B -ntp -Psbom -DskipTests package
+trivy image --disable-telemetry --download-db-only
+trivy image --disable-telemetry --download-java-db-only
+python scripts/scan.py --self-test
+python scripts/scan.py
+```
+
+target/supply 保存 Java 聚合 CycloneDX 清单、四个镜像清单、Trivy JSON 与 gate.json。扫描按每份报告统计，包含重复出现的共享组件。已有修复版本的 CRITICAL 阻断，其他等级及暂无修复的发现均保留报告，依赖升级、基础镜像变更或数据库更新后复查。没有按漏洞编号设置豁免。扫描结果用于筛查，仍需核实实际可达性。缺库、库超期、组件不完整、镜像错配或命令失败都不能判为通过。离线样例只验证判定逻辑。
+
+[Verify](.github/workflows/verify.yml) 在推送、拉取请求或手动触发时执行。quality 作业上传 SpotBugs 与覆盖率，images 作业上传同一批镜像的元数据、运行采样、场景摘要和清单扫描。产物名称含提交 SHA。没有发布镜像、部署或签名步骤。
 
 ## 独立服务进程
 
@@ -112,13 +155,13 @@ V7 升级后可通过原买家与提交键执行 `recover` 处理旧 PREPARING �
 .\mvnw.cmd -B -ntp "-Dit.test=TradeProcessIT#conflict*+invalid*" "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" verify
 ```
 
-完成打包后，在仓库根目录用 Python 3 和 Docker Compose v2 执行下列命令。Linux 上可用 `python3`。GitHub Verify 也依次执行全量构建和此脚本。
+构建本地镜像后，在仓库根目录执行下列命令。Linux 上可用 `python3`。GitHub Verify 在隔离副本中执行同一脚本。
 
 ```powershell
 python scripts/verify_m3.py
 ```
 
-脚本以随机项目名启动 [隔离的 Compose 环境](compose.m3.yaml)，需要能拉取 `postgres:17.12` 和 `eclipse-temurin:25-jre`。两个服务只读挂载各自的 JAR。两个数据库各用独立内部网络、临时密码和内存数据目录，服务间仅共享 RPC 网络，宿主机不发布端口。测试脚本在临时库存库写入样例，提交跨店交易、同键重放和缺货交易，按交易 ID 核对重放，按调用标识核对两端日志，分别查库断言子单、明细和余额。脚本退出时清理本次项目。
+脚本以随机项目名启动 [隔离的 Compose 环境](compose.m3.yaml)，需要能拉取 `postgres:17.12`。交易和库存使用本地镜像，启动时检查实际 ID 和挂载。两个数据库各用独立内部网络、临时密码和内存数据目录，服务间仅共享 RPC 网络，宿主机不发布端口。测试脚本在临时库存库写入样例，提交跨店交易、同键重放和缺货交易，按交易 ID 核对重放，按调用标识核对两端日志，分别查库断言子单、明细和余额。脚本退出时清理本次项目。
 
 ### 本地到期核查
 
@@ -128,7 +171,7 @@ python scripts/verify_m3.py
 
 ### Kafka 与通知投影
 
-根工程完成打包后运行 `python scripts/verify_m4.py`。脚本叠加 [Kafka 配置](compose.m4.yaml)，启动独立的单节点 KRaft、三分区主题和服务进程，使用原有临时数据库与隔离网络。Kafka 不向宿主机开放端口。脚本只在测试中构造序号 2 验证乱序，业务只发首次待付款事件。
+完成镜像构建后运行 `python scripts/verify_m4.py`。脚本叠加 [Kafka 配置](compose.m4.yaml)，启动独立的单节点 KRaft、三分区主题和服务进程，使用原有临时数据库与隔离网络。Kafka 不向宿主机开放端口。脚本只在测试中构造序号 2 验证乱序，业务只发首次待付款事件。
 
 显式 local 工作命令 `publish` 按租约投递，分区键为交易 ID。收到 Kafka 确认后才将 PUBLISH 工作置为 DONE。独立的 `consume` 进程禁用自动提交。每条消息的 Inbox 和通知投影共用一个数据库事务，提交后再确认该分区的下一偏移。两个命令的 `--trade.count` 默认为 1，分别表示本批最大发送数和预期消费数。
 
@@ -136,13 +179,13 @@ python scripts/verify_m3.py
 
 ### M4 故障复现
 
-执行根工程 `clean verify`，然后依次运行 `python scripts/verify_m3.py` 与 `python scripts/verify_m4.py`。M4 脚本检查随机 Compose 项目标签后，仅终止本次创建的故障容器，验证退出码 137。三个同步点为交易提交后、Kafka 确认后和 Inbox 提交后。脚本还在一次性库内注入通知写入失败，验证事务回滚和未推进的 Kafka 消费进度。日志中的 `reject_notice` 是该断言预期触发的约束。
+执行 `python scripts/build_images.py`，然后依次运行 `python scripts/verify_m3.py` 与 `python scripts/verify_m4.py`。M4 脚本检查随机 Compose 项目标签后，仅终止本次创建的故障容器，验证退出码 137。三个同步点为交易提交后、Kafka 确认后和 Inbox 提交后。脚本还在一次性库内注入通知写入失败，验证事务回滚和未推进的 Kafka 消费进度。日志中的 `reject_notice` 是该断言预期触发的约束。
 
 以 `M4.5` 开头的输出记录发布积压、分区偏移差、重试次数、事件创建至投递完成的最大延迟，以及独立进程启动到本批恢复命令退出的耗时。脚本只在临时库推进中断任务的租期和样例交易的核查期限，恢复计时不含等待原租约到期的时间。数据用于功能复验，不代表生产吞吐或延迟。
 
 ### 本地模拟支付、关单与退款
 
-从仓库根目录执行完整构建，再运行下面两组验证。GitHub Verify 在独立作业中执行相同脚本。每次运行都叠加 [M5 配置](compose.m5.yaml)，创建独立的交易、库存、支付和模拟渠道进程与数据库，使用临时账号密码、内网 gRPC 和单节点 Kafka，结束后清理本次项目。
+从仓库根目录执行镜像构建，再运行下面两组验证。GitHub Verify 使用同一批本地镜像执行四组回归。每次运行都叠加 [M5 配置](compose.m5.yaml)，创建独立的交易、库存、支付和模拟渠道进程与数据库，使用临时账号密码、内网 gRPC 和单节点 Kafka，结束后清理本次项目。
 
 ```powershell
 python scripts/verify_m5.py
