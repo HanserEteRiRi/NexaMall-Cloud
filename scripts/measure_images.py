@@ -66,13 +66,11 @@ def main():
         image = f"nexamall/{name}:{tag}"
         images[name] = inspect_json("image", image)["Id"]
         service = services[name]
-        args = (service.get("entrypoint") or [])[3:] + (service.get("command") or [])
+        if service["image"] != image or service.get("volumes") or service.get("entrypoint"):
+            raise RuntimeError(f"Unexpected runtime configuration for {name}")
         if name == "trade":
-            args.extend(["--trade.action=submit", "--trade.pause=submitted", "--trade.buyer=7",
-                         "--trade.key=metrics", "--trade.items=1:87:1,1:88:2,2:87:1"])
-        service.pop("entrypoint", None)
-        service.pop("volumes", None)
-        service.update(image=image, command=args)
+            service["command"] = ["--trade.action=submit", "--trade.pause=submitted", "--trade.buyer=7",
+                                  "--trade.key=metrics", "--trade.items=1:87:1,1:88:2,2:87:1"]
 
     def compose(*args):
         return run("docker", "compose", "-p", project, "-f", "-", *args, data=json.dumps(config), env=env)

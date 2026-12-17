@@ -1,4 +1,5 @@
 """Run the packaged services in a disposable, isolated Compose project."""
+import json
 import os
 from pathlib import Path
 import re
@@ -11,6 +12,8 @@ PROJECT = "nexamall-m3-" + secrets.token_hex(8)
 ENV = dict(os.environ, M3_STOCK_PASSWORD=secrets.token_hex(24), M3_TRADE_PASSWORD=secrets.token_hex(24))
 
 
+IMAGES = ROOT / "target/images"
+ENV["NEXAMALL_TAG"] = json.loads((IMAGES / "inventory.json").read_text())["revision"]
 FILES = ["-f", "compose.m3.yaml"]
 
 
@@ -47,7 +50,31 @@ def submit(key, items, expected):
 
 
 def start(*services):
+    config = json.loads(compose("config", "--format", "json"))["services"]
+    expected = {}
+    for name in ("inventory", "trade", "payment", "channel"):
+        if name not in config:
+            continue
+        image = json.loads((IMAGES / f"{name}.json").read_text())
+        check(image["revision"], ENV["NEXAMALL_TAG"])
+        check(config[name]["image"], image["name"])
+        check(bool(config[name].get("volumes")), False)
+        check(bool(config[name].get("build")), False)
+        check(subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}",
+                                      image["name"]], text=True).strip(), image["id"])
+        expected[name] = image["id"]
     compose("up", "-d", "--wait", "inventory", "trade-db", *services)
+    # A detached one-shot probe also exposes the actual CLI container for inspection.
+    probe = compose("run", "-d", "--no-deps", "-T", "trade", "--trade.action=due").splitlines()[-1]
+    for name, image_id in expected.items():
+        cid = probe if name == "trade" else compose("ps", "-q", name)
+        data = json.loads(subprocess.check_output(["docker", "inspect", cid]))[0]
+        check(data["Config"]["Labels"]["com.docker.compose.project"], PROJECT)
+        check(data["Image"], image_id)
+        check(data["Mounts"], [])
+        print(f"Image {name} id={image_id} mounts=0", flush=True)
+    check(subprocess.check_output(["docker", "wait", probe], text=True, timeout=90).strip(), "0")
+    subprocess.run(["docker", "rm", probe], check=True)
     for _ in range(60):
         if "inventory-listener" in compose("logs", "inventory"):
             break
@@ -81,10 +108,6 @@ def verify():
 
 
 if __name__ == "__main__":
-    for name in ("inventory", "trade"):
-        jar = ROOT / f"{name}-service/target/{name}-service-2.0.0-SNAPSHOT.jar"
-        if not jar.is_file():
-            raise FileNotFoundError(f"Build with Maven first. Missing {jar}")
     try:
         verify()
     finally:

@@ -14,10 +14,11 @@ jobs:
           java-version: '25'
           cache: maven
       - run: ./mvnw -B -ntp clean verify
+      - run: python3 scripts/build_images.py
       - name: Verify isolated trade and inventory containers
-        run: python3 scripts/verify_m3.py
+        run: python3 scripts/verify_images.py m3
       - name: Verify Kafka delivery, recovery and due checks
-        run: python3 scripts/verify_m4.py
+        run: python3 scripts/verify_images.py m4
 
   payment:
     runs-on: ubuntu-latest
@@ -33,10 +34,10 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: ./mvnw -B -ntp -DskipTests package
+      - run: python3 scripts/build_images.py
       - name: Verify payment, refund, restock and expiry recovery
         if: matrix.scenario == 'single-shop'
-        run: python3 scripts/verify_m5.py
+        run: python3 scripts/verify_images.py single
       - name: Refund both shops before inventory confirmation finishes
         if: matrix.scenario == 'both-shops'
-        run: python3 scripts/verify_m5.py --early-refund --both
+        run: python3 scripts/verify_images.py both

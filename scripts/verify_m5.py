@@ -170,6 +170,7 @@ def both_shops():
     check(sql("payment", "SELECT status,amount,refund_pending,refunded FROM payment.orders"), "PAID|19500|0|19500")
     check(sql("channel", "SELECT count(*),sum(amount) FROM channel.refunds WHERE status='REFUNDED'"), "2|19500")
     stock(["10|0", "5|0", "2|0", "9|0"])
+    check(sql("channel", "SELECT count(*),sum(amount) FROM channel.payment_attempt WHERE status='PAID'"), "1|19500")
     print(f"M5.6 both={a},{b} early=True refunded=19500 lines=3 units=4 net=0", flush=True)
 
 

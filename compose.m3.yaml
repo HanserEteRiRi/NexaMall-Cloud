@@ -26,26 +26,25 @@ services:
       POSTGRES_PASSWORD: ${M3_TRADE_PASSWORD:?use the M3 verification script}
 
   inventory:
-    image: eclipse-temurin:25-jre
+    image: nexamall/inventory:${NEXAMALL_TAG:?build images first}
+    pull_policy: never
     networks: [stock-data, rpc]
     depends_on:
       inventory-db:
         condition: service_healthy
-    volumes:
-      - ./inventory-service/target/inventory-service-2.0.0-SNAPSHOT.jar:/app.jar:ro
-    entrypoint: ["java", "-jar", "/app.jar", "--inventory.grpc.mode=container"]
     environment:
+      INVENTORY_GRPC_MODE: container
       SPRING_DATASOURCE_URL: jdbc:postgresql://inventory-db:5432/inventory
       SPRING_DATASOURCE_USERNAME: inventory_app
       SPRING_DATASOURCE_PASSWORD: ${M3_STOCK_PASSWORD:?use the M3 verification script}
 
   trade:
-    image: eclipse-temurin:25-jre
+    image: nexamall/trade:${NEXAMALL_TAG:?build images first}
+    pull_policy: never
     networks: [trade-data, rpc]
-    volumes:
-      - ./trade-service/target/trade-service-2.0.0-SNAPSHOT.jar:/app.jar:ro
-    entrypoint: ["java", "-jar", "/app.jar", "--spring.profiles.active=local", "--trade.inventory.mode=container"]
     environment:
+      SPRING_PROFILES_ACTIVE: local
+      TRADE_INVENTORY_MODE: container
       SPRING_DATASOURCE_URL: jdbc:postgresql://trade-db:5432/trade
       SPRING_DATASOURCE_USERNAME: trade_app
       SPRING_DATASOURCE_PASSWORD: ${M3_TRADE_PASSWORD:?use the M3 verification script}

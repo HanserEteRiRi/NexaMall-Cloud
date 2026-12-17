@@ -25,32 +25,30 @@ services:
       POSTGRES_PASSWORD: ${M5_PAYMENT_PASSWORD:?use the M5 verification script}
 
   channel:
-    image: eclipse-temurin:25-jre
+    image: nexamall/channel:${NEXAMALL_TAG:?build images first}
+    pull_policy: never
     networks: [channel-data, simulator]
     depends_on:
       channel-db:
         condition: service_healthy
-    volumes:
-      - ./channel-service/target/channel-service-2.0.0-SNAPSHOT.jar:/app.jar:ro
-    entrypoint: ["java", "-jar", "/app.jar", "--spring.profiles.active=local"]
     command: ["--channel.mode=container"]
     environment:
+      SPRING_PROFILES_ACTIVE: local
       SPRING_DATASOURCE_URL: jdbc:postgresql://channel-db:5432/channel
       SPRING_DATASOURCE_USERNAME: channel_app
       SPRING_DATASOURCE_PASSWORD: ${M5_CHANNEL_PASSWORD:?use the M5 verification script}
       CHANNEL_PAYMENT_HOST: payment
 
   payment:
-    image: eclipse-temurin:25-jre
+    image: nexamall/payment:${NEXAMALL_TAG:?build images first}
+    pull_policy: never
     networks: [payment-data, simulator, payments, events]
     depends_on:
       payment-db:
         condition: service_healthy
-    volumes:
-      - ./payment-service/target/payment-service-2.0.0-SNAPSHOT.jar:/app.jar:ro
-    entrypoint: ["java", "-jar", "/app.jar", "--spring.profiles.active=local"]
     command: ["--payment.mode=container"]
     environment:
+      SPRING_PROFILES_ACTIVE: local
       SPRING_DATASOURCE_URL: jdbc:postgresql://payment-db:5432/payment
       SPRING_DATASOURCE_USERNAME: payment_app
       SPRING_DATASOURCE_PASSWORD: ${M5_PAYMENT_PASSWORD:?use the M5 verification script}
