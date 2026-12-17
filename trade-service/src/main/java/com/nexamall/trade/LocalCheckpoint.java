@@ -1,7 +1,6 @@
 package com.nexamall.trade;
 
 import java.io.IOException;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.slf4j.LoggerFactory;
@@ -20,7 +19,7 @@ record LocalCheckpoint(@Value("${trade.pause:}") String pause) {
         LoggerFactory.getLogger(LocalCheckpoint.class).info("local-checkpoint={}", point);
         try {
             if (System.in.read() < 0) {
-                new CountDownLatch(1).await(120, TimeUnit.SECONDS);
+                TimeUnit.SECONDS.sleep(120);
                 throw new IllegalStateException("Checkpoint timed out");
             }
         } catch (IOException | InterruptedException failure) {

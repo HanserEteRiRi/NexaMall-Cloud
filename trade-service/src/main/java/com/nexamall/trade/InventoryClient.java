@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
-class InventoryClient implements AutoCloseable {
+final class InventoryClient implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(InventoryClient.class);
     private static final Metadata.Key<String> TRACE = Metadata.Key.of("x-correlation-id", Metadata.ASCII_STRING_MARSHALLER);
     private final ManagedChannel channel;

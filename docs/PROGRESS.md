@@ -212,3 +212,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - 起点与远端 main 均为 a12b0d1f1ca5f6956d12f921989db45590a05a17。Windows 10.0 amd64、Temurin 25.0.5.1+2、Wrapper 3.3.4、Maven 3.9.11、Python 3.12.10。启动原 Docker Desktop 后客户端和引擎均为 20.10.24，Linux amd64、Compose 2.17.2、Buildx 0.10.4。
 - 原构建 `.\mvnw.cmd -B -ntp clean verify` 耗时 6:08，62 项全部通过。固定原测试类、方法和参数序号清单，`python scripts/check_tests.py` 核对 62/62，新增 0。Linux 使用 ./mvnw。
 - Enforcer 3.6.2 要求 Java [25,26)、Maven [3.9.11,4)。Spotless 3.1.0 在 validate 检查 src/main/java、src/test/java 的 LF、缩进制表符转换、行尾空白和末尾换行，跳过生成目录。首次按平台换行导致 Windows 与仓库 LF 冲突，统一 Java 为 LF，四个混合换行文件规范化后 Git 内容不变。独立 jar 样例含尾空格且无末尾换行，validate 失败，spotless:apply validate 修复后通过。根工程同命令通过，覆盖 46 个手写文件。无额外 Checkstyle 规则。
+
+## M6-A.2 · 依赖边界与静态分析
+
+- A.1 已推送核对 e3d33f0f1817ec1e32353ba87689b75d3b526342。Maven dependency:tree 限定 com.nexamall 后，库存依赖库存契约，支付和模拟渠道依赖支付契约，交易依赖两份契约。Enforcer 检查直接和传递依赖，即使代码未使用也禁止引用服务产物。`python scripts/check_boundaries.py` 使用一次性 reactor 证明 trade-service 引用 inventory-contract 通过，引用 inventory-service 被 BannedDependencies 拒绝。
+- ArchUnit 1.5.1 分别导入六个模块的 target/classes，检查归属与真实字节码引用。合法契约夹具通过，引用其他服务实现包的测试夹具被拦截。SpotBugs 4.10.5.0 检查生产类 Medium 及以上，过滤仅限两个生成的 v1 包。首轮 CT_CONSTRUCTOR_THROW 两处，将 InventoryClient 与 LocalPaymentConfiguration 设为 final，后者只用参数注入，无 Bean 方法互调，关闭配置类代理。RV_RETURN_VALUE_IGNORED 一处，故障等待改为同样 120 秒的 sleep。无业务规则变更，无手写代码豁免。
+- `.\mvnw.cmd -B -ntp "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dit.test=ModuleBoundaryIT,PaymentProcessIT,TradeProcessIT#findUsesIndependentJvmsAndDatabases" verify` 通过，2 项契约、2 项新增架构检查、8 项支付和 1 项交易网络测试通过，六模块 SpotBugs 均无剩余发现。报告在各模块 target/spotbugsXml.xml。

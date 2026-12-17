@@ -1,0 +1,4 @@
+<FindBugsFilter>
+    <!-- Generated protobuf messages and gRPC stubs only. -->
+    <Match><Class name="~com\.nexamall\.(inventory|payment)\.v1\..*"/></Match>
+</FindBugsFilter>

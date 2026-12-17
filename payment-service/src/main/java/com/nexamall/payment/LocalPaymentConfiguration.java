@@ -21,7 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Configuration(proxyBeanMethods = false)
 @Profile("local")
 @ConditionalOnProperty(name = "payment.mode")
-class LocalPaymentConfiguration {
+final class LocalPaymentConfiguration {
     private static final Logger LOG = LoggerFactory.getLogger(LocalPaymentConfiguration.class);
     private final boolean container;
 
