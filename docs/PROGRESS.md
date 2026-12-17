@@ -225,3 +225,16 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - JaCoCo 0.8.16，按模块、Surefire/Failsafe 和 fork 区分文件，服务进程按 UUID 独立写入。强杀前及长期服务关闭前使用本地 Attach 读取 JMX 探针。交易 4、库存 1、支付 2、渠道 2 个快照，保留强杀和查库断言。本机无空文件缺少快照，最后快照至退出之间不能保证采集。合并仅用本轮 clean 输出，见 trade-service/target/coverage-report 下各模块 HTML、XML 和 summary.json。
 - 行 / 分支命中分别为库存 145/152、68/80，交易 252/627、132/411，支付 260/310、150/221，渠道 117/152、62/101。仅使用对应子进程数据抽查 InventoryService.reserve 10 行、TradeSaga.run 18 行、PaymentService.expire 14 行、ChannelEndpoint.apply 16 行。两契约模块仅有生成代码，不计入分母。未设统一阈值。
 - 不把 Compose 运行算入 Maven 覆盖率，交易的支付结果消费、退款编排、Kafka 发布和渠道命令仍有缺口，部分校验和异常分支未命中。仅 coverage 配置启用测试代理，工具与数据放在 target，未加入生产依赖。
+
+## M6-A.4 · 独立非 root 镜像
+
+- A.3 远端 b0dfefead340a02ac72e9d1d07e00f68b46cf179。下表为该 HEAD 加本步改动的本地预提交验证（dirty=true），linux/amd64，未发布，无 RepoDigest。干净提交复建见下一步。基础镜像锁定 `maven:3.9.11-eclipse-temurin-25@sha256:407c4423cec0cf2981055bc2c6c0dc211d9605b6669279b95997f2d1c7e91e2c` 和 `eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a`。运行时仅 JRE。旧 BuildKit 不识别首轮以通配符开头的模块白名单，改用明确路径。构建使用与 Wrapper 一致的 Maven，避免精简 JDK 缺 unzip 导致 Wrapper 切换压缩包格式。
+- `python scripts/build_images.py --measure --jobs 2`，冷构建使用预拉取基础镜像、独立新 Maven 缓存、--no-cache，含并行等待。热构建重复同命令并核实 ID 不变。Boot 分层保留约 38 至 59 MB 依赖目录，应用 JAR 约 17 至 80 KB，可复用不变的依赖层。未测单次代码改动节约的传输量。
+- `python -B scripts/inspect_images.py` 核对导出文件系统与项目 JAR，未见源码、私钥、测试配置、覆盖率代理或构建工具。契约关闭 proto 源嵌入。`python scripts/measure_images.py` 验证四个 Java 进程为 PID 1、UID 10001、无挂载、可写 /tmp，默认 SIGTERM 均退出 143。启动按容器 StartedAt 至监听日志计算，交易至首次下单提交暂停点。内存为该点之后一次 docker stats 采样，不代表峰值。
+
+|服务|本地镜像 ID（sha256）|字节|冷/热秒|启动秒|MiB|
+|---|---|---:|---:|---:|---:|
+|库存|ed060d2db068d71ec059a0b6fff590edb2e95e3f40f908d7041ae794cc14c089|383735945|74.41/0.47|2.902|326.9|
+|交易|9c74b3f50fb93a66c8be882bb83c6404316e6302adc7ead06414abf66bbb6fd7|396491730|65.14/0.38|2.855|290.2|
+|支付|34f2c15c87ae4d861105a5e41d2eb06793f865967084623d3ab63713753edad2|396369379|53.19/0.44|2.175|276|
+|渠道|3f3aab47a14a315123cd80bdde08c4fd9cbe2f4e95d6fd7774c5558d031576d3|375572869|86.03/0.38|2.049|272|

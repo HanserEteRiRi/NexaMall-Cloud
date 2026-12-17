@@ -36,6 +36,9 @@
             <plugin>
                 <groupId>io.github.ascopes</groupId>
                 <artifactId>protobuf-maven-plugin</artifactId>
+                <configuration>
+                    <embedSourcesInClassOutputs>false</embedSourcesInClassOutputs>
+                </configuration>
             </plugin>
         </plugins>
     </build>

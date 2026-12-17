@@ -1,6 +1,7 @@
 # Maven build output
 target/
 *.class
+__pycache__/
 
 # IDE metadata
 .idea/
