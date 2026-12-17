@@ -231,6 +231,7 @@ class TradeProcessIT {
              var caller = checkout(relay.port(), "submit", 7, "crash", BASKET)) {
             assertThat(relay.awaitCommit().getResult()).isEqualTo(expected);
             assertThat(caller.process.isAlive()).isTrue();
+            caller.coverage.snapshot(caller.process);
             assertThat(caller.process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)).isTrue();
             assertThat(caller.process.exitValue()).isNotZero();
             UUID purchase = tradeDb.queryForObject("SELECT id FROM trade.purchase", UUID.class);
@@ -400,6 +401,7 @@ class TradeProcessIT {
             expireLease();
             try (var crashed = trade(port, "--trade.action=due", "--trade.pause=claimed")) {
                 waitForClaim(crashed);
+                crashed.coverage.snapshot(crashed.process);
                 assertThat(crashed.process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)).isTrue();
             }
             expireLease();
@@ -661,8 +663,9 @@ class TradeProcessIT {
                 "--spring.datasource.username=" + service + "_app",
                 "--spring.flyway.url=" + postgres.getJdbcUrl(service + "_app", service),
                 "--spring.flyway.user=" + service + "_app"));
+        var coverage = ChildCoverage.configure(command, service);
         command.addAll(List.of(arguments));
-        return new Child(new ProcessBuilder(command).redirectErrorStream(true).start());
+        return new Child(new ProcessBuilder(command).redirectErrorStream(true).start(), coverage);
     }
 
     private static Child trade(int targetPort, String... arguments) throws IOException {
@@ -704,7 +707,10 @@ class TradeProcessIT {
         final CompletableFuture<Integer> listening = new CompletableFuture<>();
         final Thread reader;
 
-        Child(Process process) {
+        final ChildCoverage coverage;
+
+        Child(Process process, ChildCoverage coverage) {
+            this.coverage = coverage;
             this.process = process;
             reader = Thread.startVirtualThread(() -> {
                 try (var stream = process.inputReader()) {
@@ -734,6 +740,9 @@ class TradeProcessIT {
 
         @Override
         public void close() throws InterruptedException {
+            if (process.isAlive() && listening.isDone() && !listening.isCompletedExceptionally()) {
+                coverage.snapshot(process);
+            }
             process.destroy();
             if (!process.waitFor(8, TimeUnit.SECONDS)) {
                 process.destroyForcibly().waitFor(5, TimeUnit.SECONDS);

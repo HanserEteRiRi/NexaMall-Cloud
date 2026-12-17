@@ -218,3 +218,10 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - A.1 已推送核对 e3d33f0f1817ec1e32353ba87689b75d3b526342。Maven dependency:tree 限定 com.nexamall 后，库存依赖库存契约，支付和模拟渠道依赖支付契约，交易依赖两份契约。Enforcer 检查直接和传递依赖，即使代码未使用也禁止引用服务产物。`python scripts/check_boundaries.py` 使用一次性 reactor 证明 trade-service 引用 inventory-contract 通过，引用 inventory-service 被 BannedDependencies 拒绝。
 - ArchUnit 1.5.1 分别导入六个模块的 target/classes，检查归属与真实字节码引用。合法契约夹具通过，引用其他服务实现包的测试夹具被拦截。SpotBugs 4.10.5.0 检查生产类 Medium 及以上，过滤仅限两个生成的 v1 包。首轮 CT_CONSTRUCTOR_THROW 两处，将 InventoryClient 与 LocalPaymentConfiguration 设为 final，后者只用参数注入，无 Bean 方法互调，关闭配置类代理。RV_RETURN_VALUE_IGNORED 一处，故障等待改为同样 120 秒的 sleep。无业务规则变更，无手写代码豁免。
 - `.\mvnw.cmd -B -ntp "-Dtest=ReservationProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dit.test=ModuleBoundaryIT,PaymentProcessIT,TradeProcessIT#findUsesIndependentJvmsAndDatabases" verify` 通过，2 项契约、2 项新增架构检查、8 项支付和 1 项交易网络测试通过，六模块 SpotBugs 均无剩余发现。报告在各模块 target/spotbugsXml.xml。
+
+## M6-A.3 · 独立 JVM 覆盖率
+
+- A.2 远端 0ff8b62c38f1ed27ff00de46c19ec3adc101a3db。A.1 CI 首次下载 Maven 失败，重跑成功。运行 `.\mvnw.cmd -B -ntp -Pcoverage clean verify`（6:42）、`python scripts/check_tests.py`、`python scripts/coverage.py` 通过，原 62 项逐项匹配，新增 2 项架构测试，零失败、错误、跳过。
+- JaCoCo 0.8.16，按模块、Surefire/Failsafe 和 fork 区分文件，服务进程按 UUID 独立写入。强杀前及长期服务关闭前使用本地 Attach 读取 JMX 探针。交易 4、库存 1、支付 2、渠道 2 个快照，保留强杀和查库断言。本机无空文件缺少快照，最后快照至退出之间不能保证采集。合并仅用本轮 clean 输出，见 trade-service/target/coverage-report 下各模块 HTML、XML 和 summary.json。
+- 行 / 分支命中分别为库存 145/152、68/80，交易 252/627、132/411，支付 260/310、150/221，渠道 117/152、62/101。仅使用对应子进程数据抽查 InventoryService.reserve 10 行、TradeSaga.run 18 行、PaymentService.expire 14 行、ChannelEndpoint.apply 16 行。两契约模块仅有生成代码，不计入分母。未设统一阈值。
+- 不把 Compose 运行算入 Maven 覆盖率，交易的支付结果消费、退款编排、Kafka 发布和渠道命令仍有缺口，部分校验和异常分支未命中。仅 coverage 配置启用测试代理，工具与数据放在 target，未加入生产依赖。
