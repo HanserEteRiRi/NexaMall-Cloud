@@ -4,7 +4,7 @@ COPY . .
 ARG SERVICE
 ARG CACHE_ID=nexamall
 RUN --mount=type=cache,id=${CACHE_ID},target=/root/.m2,sharing=locked \
-    case "$SERVICE" in inventory|payment|channel|trade) ;; *) exit 1 ;; esac && \
+    case "$SERVICE" in inventory|payment|channel|trade|identity) ;; *) exit 1 ;; esac && \
     mvn -B -ntp -pl "$SERVICE-service" -am -Dmaven.test.skip=true package && \
     java -Djarmode=tools -jar "$SERVICE-service"/target/*-SNAPSHOT.jar extract \
       --layers --destination /layers --application-filename app.jar --libraries app/lib/

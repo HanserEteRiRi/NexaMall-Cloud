@@ -1,4 +1,5 @@
 """Run after a full clean verify. Compare test identities including parameter indices."""
+import re
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -6,16 +7,40 @@ root = Path(__file__).resolve().parents[1]
 expected = set((root / "scripts/m5-tests.txt").read_text(encoding="utf-8").splitlines())
 if len(expected) != 62:
     raise SystemExit("Expected 62 distinct M5 cases")
+prior = {
+    "com.nexamall.trade." + case for case in (
+        "ModuleBoundaryIT#inspectAllSixProductionOutputsBeforeBootRepackagingLayout",
+        "ModuleBoundaryIT#tradeMayUseInventoryContractButNotImplementation",
+        "RecoveryIT#expiredClaimCannotOverwriteTheWorkerThatResumedTheSameReservations",
+        "RuntimeModeIT#conflictingRolesFailBeforeOpeningDatabaseOrListener",
+        "RuntimeModeIT#headlessResolverAndRoundRobinAreOnTheRuntimeClasspath",
+        "RuntimeModeIT#packagedApiResolvesTheHeadlessTargetAndReusesItsChannel(Path)",
+        "RuntimeModeIT#separateApiAndWorkerKeepBuyerScopeAndDrainOnTerm",
+    )
+}
+sensitive = re.compile(
+    r"example\.invalid|redaction-probe|isolated audit failure|[a-f0-9-]{36}\.[a-z0-9_-]{43}"
+    r"|\{pbkdf2-sha256-600000\}", re.I)
 actual = set()
 for report in root.glob("*/target/*-reports/TEST-*.xml"):
-    for case in ElementTree.parse(report).iter("testcase"):
+    tree = ElementTree.parse(report)
+    if report.relative_to(root).parts[0] == "identity-service":
+        for node in tree.iter():
+            if node.tag in {"system-out", "system-err", "failure", "error"} and sensitive.search(
+                    "".join(node.itertext()) + node.get("message", "")):
+                raise SystemExit("Sensitive marker in identity test output")
+    for case in tree.iter("testcase"):
         identity = case.attrib["classname"] + "#" + case.attrib["name"]
         if identity in actual or any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
             raise SystemExit("Repeated or unsuccessful case: " + identity)
         actual.add(identity)
-missing = expected - actual
+missing = (expected | prior) - actual
 if missing:
-    raise SystemExit("Missing M5 cases: " + ", ".join(sorted(missing)))
+    raise SystemExit("Missing M5 or M6 cases: " + ", ".join(sorted(missing)))
+added = sum(name.startswith("com.nexamall.identity.") for name in actual)
+if added < 12:
+    raise SystemExit("Incomplete identity suite")
+print(f"M7-A prior {len(expected | prior)}, identity {added}, skipped 0, output markers 0")
 print(f"M5 baseline {len(expected)}/{len(expected)}, additional tests {len(actual - expected)}")
 for name in sorted(actual - expected):
     print("+", name)

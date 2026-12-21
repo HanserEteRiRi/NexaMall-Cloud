@@ -1,0 +1,85 @@
+"""M7-A image gate fixtures. No Docker daemon, database or network required."""
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+import identity_image as gate
+sys.path.pop(0)
+
+
+class IdentityImageTests(unittest.TestCase):
+    def setUp(self):
+        self.image = dict(id='local', revision='revision', name='test')
+        self.project = dict(name='nexamall', version='1')
+        self.parts = {key: '1' for key in gate.DEPS}
+        props = [dict(name='aquasecurity:trivy:ImageID', value='local'),
+                 dict(name='aquasecurity:trivy:Labels:org.opencontainers.image.revision', value='revision')]
+        self.doc = dict(bomFormat='CycloneDX', metadata=dict(component=dict(properties=props)),
+                        components=[dict(name=k, version='1') for k in (*gate.DEPS, 'libc6')])
+
+    def check(self):
+        return gate.check_bom(self.image, self.project, self.parts, self.doc)
+
+    def test_identity_does_not_need_grpc_or_old_services(self):
+        self.assertEqual(self.check()['spring-security-crypto'], '1')
+        self.doc['components'].append(dict(name='trade-service', version='1'))
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_both_sboms_must_identify_service_and_dependency_versions(self):
+        for key in gate.DEPS:
+            with self.subTest(key=key), patch.dict(self.parts, {key: 'other'}), self.assertRaises(ValueError):
+                self.check()
+        self.doc['components'].pop(2)
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_unrelated_image_or_revision_rejected(self):
+        for key in ('id', 'revision'):
+            with self.subTest(key=key), patch.dict(self.image, {key: 'other'}), self.assertRaises(ValueError):
+                self.check()
+
+    def test_baseline_is_version_specific_and_deduplicated_with_sources(self):
+        old = dict(VulnerabilityID='CVE-2026-136270', PkgName='libc6', InstalledVersion='2.43-2ubuntu2.7',
+                   FixedVersion='2.43-2ubuntu2.8', Severity='HIGH')
+        reports = {'trade': {'Results': [{'Vulnerabilities': [old]}]},
+                   'identity': {'Results': [{'Vulnerabilities': [
+                       old, dict(old, InstalledVersion='new'), dict(old, Severity='LOW')]}]}}
+        rows = gate.high_delta(reports)
+        self.assertEqual([(v['in_m6_e'], v['sources']) for v in rows],
+                         [(True, ['identity', 'trade']), (False, ['identity'])])
+
+    def test_identity_critical_still_blocks_after_original_gate_passes(self):
+        scanner = {key: dict(NextUpdate='2099-01-01T00:00:00Z') for key in ('JavaDB', 'VulnerabilityDB')}
+        result = dict(Results=[{'Class': 'lang-pkgs'}, {'Class': 'os-pkgs'}])
+        files = {'gate.json': dict(status='passed', scanner=scanner),
+                 'identity.cdx.json': self.doc}
+        for source in (*gate.SERVICES, 'java'):
+            files[source + '-scan.json'] = result
+            files['gate.json'][source] = gate.assess(result)
+        critical = dict(VulnerabilityID='sample', Severity='CRITICAL', FixedVersion='2')
+        files['identity-scan.json'] = dict(Metadata=dict(ImageID='local'), Results=[
+            {'Class': 'lang-pkgs', 'Vulnerabilities': [critical]}, {'Class': 'os-pkgs'}])
+        with patch.object(gate, 'run', return_value=json.dumps(scanner)), patch.object(gate, 'trivy'), \
+                patch.object(gate, 'read', side_effect=lambda path: files[path.name]), \
+                patch.object(gate, 'bom', return_value=(self.project, self.parts)), \
+                patch.object(gate, 'high_delta', return_value=[]), self.assertRaisesRegex(ValueError, 'critical'):
+            gate.scan_identity(self.image, {})
+
+    def test_failed_health_probe_removes_containers_and_keeps_credentials_separate(self):
+        with patch.object(gate, 'container', side_effect=['db', '', 'api']) as launch, \
+                patch.object(gate, 'run', return_value='3') as run, patch.object(gate.subprocess, 'run'), \
+                patch.object(gate, 'wait_for', side_effect=[None, TimeoutError]), self.assertRaises(TimeoutError):
+            gate.smoke('local')
+        db, migration, api = (call.args for call in launch.call_args_list)
+        self.assertEqual(db[0], 'none')
+        self.assertEqual(migration[:2], api[:2])
+        self.assertEqual(api[:2], ('container:db', 'local'))
+        self.assertEqual(migration[2]['SPRING_DATASOURCE_USERNAME'], 'identity_migrate')
+        self.assertEqual(api[2]['SPRING_DATASOURCE_USERNAME'], 'identity_app')
+        self.assertNotIn('IDENTITY_MODE', api[2])
+        self.assertNotEqual(migration[2]['SPRING_DATASOURCE_PASSWORD'], api[2]['SPRING_DATASOURCE_PASSWORD'])
+        self.assertEqual([call.args[-1] for call in run.call_args_list if call.args[1] == 'rm'], ['api', 'db'])
