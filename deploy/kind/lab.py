@@ -142,11 +142,15 @@ def load_images(*images, control=False):
     ids = dict(zip(images, run('docker', 'image', 'inspect', '--format', '{{.Id}}',
                                *images).splitlines(), strict=True))
 
+    def reference(tag):
+        if '/' in tag and '.' in tag.split('/', 1)[0]:
+            return tag
+        return 'docker.io/' + ('' if '/' in tag else 'library/') + tag
+
     def missing(node):
         actual = json.loads(run('docker', 'exec', node, 'crictl', 'images', '-o', 'json'))
         tags = {tag: item['id'] for item in actual['images'] for tag in item.get('repoTags') or []}
-        return [tag for tag, digest in ids.items() if tags.get(
-            'docker.io/' + ('' if '/' in tag else 'library/') + tag) != digest]
+        return [tag for tag, digest in ids.items() if tags.get(reference(tag)) != digest]
 
     pending = {node: todo for node in targets if (todo := missing(node))}
     if not pending:

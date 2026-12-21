@@ -396,3 +396,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 
 - D.3 远端 6728472d1ecfffc0a49c2f03de6ce414f3a85bb1，正常组 50839719575 实验已发起。新增 fault 独立冷建，复用 C.7 强杀与自动恢复，支付期间中断 Collector。分开记录杀进程区间、剩余租期、领取和处理，断言积压归零时交易仍待回补。
 - 本地 28 项 Python、Helm strict lint、Prometheus 3.5.0 promtool test rules 的 4 组样例均通过。Windows 官方包 SHA256 b3c2607d1e80a277735fd3cde86432eb1b6843897cb82fb04fbf4c7ffb1d1c36。仅提取 promtool，未启动本机服务。告警样例不计入真实接管，集群触发、去重、恢复和实际分段值待串行复验。
+
+## M6-D.5 API CPU 对照实验
+
+- D.4 远端 a0a00a488741ce4fe4d01737c6acc21d95992a63，故障组 50840679577 在正常组后串行执行。D.2 Verify 50838445631 通过。
+- [控制变量与复现](ELASTICITY.md)。API 独立 HPA、限时查询和采样，默认关闭副本响应头及伸缩。metrics-server 发布清单、镜像摘要和临时集群身份均需验证。
+- 本地 Maven 离线 verify 定向 RuntimeModeIT 4 项和静态检查通过，Python 39 项、Helm lint 及开启 HPA 的渲染通过。负载测试使用虚拟时钟独立检查 54 个窗口，真实扩缩、吞吐与成本待前组释放实验槽位后实测。

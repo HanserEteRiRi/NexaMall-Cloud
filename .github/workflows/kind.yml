@@ -5,7 +5,7 @@ on:
       experiment:
         description: Run one isolated experiment
         type: choice
-        options: [recovery, baseline, observe, fault]
+        options: [recovery, baseline, observe, fault, hpa]
         default: recovery
 concurrency:
   group: nexamall-experiment
@@ -76,6 +76,9 @@ jobs:
       - name: Replay C.7 and check local alert firing and resolution
         if: inputs.experiment == 'fault'
         run: python3 deploy/kind/observe.py --fault
+      - name: Compare fixed API and CPU HPA under bounded order queries
+        if: inputs.experiment == 'hpa'
+        run: python3 deploy/kind/hpa.py
       - name: Inspect lab signals on failure
         if: failure() && (inputs.experiment == 'observe' || inputs.experiment == 'fault')
         working-directory: deploy/kind

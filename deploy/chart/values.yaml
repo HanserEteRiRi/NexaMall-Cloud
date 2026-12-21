@@ -9,6 +9,8 @@ server:
   replicas: 1
 inventoryMode: headless
 api:
+  hpa: false
+  reportInstance: false
   replicas: 0
   parallelism: 4
   poolSize: 4

@@ -98,6 +98,9 @@ spec:
         - "--trade.{{ .role }}.parallelism={{ .config.parallelism }}"
         {{- if $api }}
         - "--trade.probe=true"
+        {{- if .config.reportInstance }}
+        - "--trade.api.report-instance=true"
+        {{- end }}
         {{- else }}
         - {{ printf "--trade.worker.tasks=%s" .config.tasks | quote }}
         {{- end }}

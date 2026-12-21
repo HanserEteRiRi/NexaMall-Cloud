@@ -51,6 +51,7 @@ final class TradeApi {
     private final Semaphore permits;
     private final InetSocketAddress address;
     private final boolean metrics;
+    private final String sampleInstance;
     private HttpServer server;
     private ExecutorService executor;
     private volatile boolean accepting;
@@ -62,6 +63,9 @@ final class TradeApi {
         this.saga = saga;
         this.payments = payments;
         metrics = env.getProperty("nm.metrics.enabled", Boolean.class, false);
+        String hostname = env.getProperty("HOSTNAME", "");
+        sampleInstance = env.getProperty("trade.api.report-instance", Boolean.class, false)
+                && hostname.matches("trade-api-[a-z0-9]+-[a-z0-9]{5}") ? hostname : null;
         int limit = env.getProperty("trade.api.parallelism", Integer.class, 4);
         if (limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid API parallelism");
         permits = new Semaphore(limit);
@@ -117,6 +121,7 @@ final class TradeApi {
             }
             byte[] bytes = response.text().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+            if (sampleInstance != null) exchange.getResponseHeaders().set("X-NM-Pod", sampleInstance);
             exchange.sendResponseHeaders(response.code(), bytes.length);
             exchange.getResponseBody().write(bytes);
         }
