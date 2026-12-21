@@ -64,7 +64,8 @@ class RuntimeModeIT {
                     assertThat(stock.queryForObject("SELECT sum(reserved) FROM inventory", Integer.class)).isEqualTo(4);
                     terminate(api, "trade-api-stopped");
                 }
-                try (var worker = TradeProcessIT.start(pg, "trade", "--trade.role=worker", "--trade.worker.port=0")) {
+                try (var worker = TradeProcessIT.start(pg, "trade", "--trade.role=worker", "--trade.worker.port=0",
+                        "--trade.worker.tasks=due")) {
                     request(client, worker.listening.get(45, TimeUnit.SECONDS), "/health", null, 200);
                     assertThat(worker.output.toString()).doesNotContain("trade-api-listener");
                     terminate(worker, "trade-worker-stopped");

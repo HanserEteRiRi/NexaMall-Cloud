@@ -324,3 +324,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 
 - local 下交易仅可选择 trade.action、trade.role=api、trade.role=worker 之一。内网表单 POST /submit、/query、/pay、/refund 复用原逻辑，默认 127.0.0.1:9080，/live、/ready。买家参数仅供隔离测试，不具备身份认证。交易 Worker 独立监听 /health，默认 9081，复用 DUE 登记。支付 API、命令、Worker 互斥，后台无 PaymentTask 时拒启，投递任务在 C.3 接入。
 - 每个进程可独立配置连接池、API 并发和后台轮询，停止接单后限时退出。Windows 离线 Maven verify 指定 RuntimeModeIT，2 项成功，无失败、错误和跳过，格式与 SpotBugs 通过。用真实临时 PostgreSQL、独立库存及交易 JVM 检查作用域、输入、重复请求、互斥与进程退出。Windows 不提供 SIGTERM 钩子语义，Linux CI 单独断言关闭日志。端到端支付与退款由后续常驻场景验证。
+
+## M6-C.3 常驻投递与消费
+
+交易和支付发布端按租约代次提交，复用原事件 ID，失败退避。两个消费组各自用独立线程管理 poll、分区分配和手动提交，业务事务完成后再提交位点，失败重入组。交易可用 trade.worker.tasks 单独选择 due、publish、notice、results。
+
+本机限制 CPU 和堆，离线 verify 指定 RuntimeModeIT 2/2 通过，补充客户端初始化异常重试后再次离线编译通过。故障脚本语法检查通过。C.1 的 GitHub Verify 50818865400 和单节点隔离冷装、升级、清理 50818897607 均成功。真实双链路四次强杀、位点和副作用验证通过 gh workflow run workers.yml --ref main 单独启动，随推送后结果补记。本机未启动容器。

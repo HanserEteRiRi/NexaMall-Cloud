@@ -17,6 +17,10 @@ interface WorkMapper {
             """)
     int expireExhausted(String kind);
 
+    default Lease claim(String kind) {
+        return claimFor(kind, 60);
+    }
+
     @Select(value = """
             WITH candidate AS (
                 SELECT purchase_id, kind FROM trade.work
@@ -26,12 +30,13 @@ interface WorkMapper {
                  ORDER BY due_at, purchase_id LIMIT 1 FOR UPDATE SKIP LOCKED
             )
             UPDATE trade.work w
-               SET state='LEASED', generation=generation+1, lease_until=clock_timestamp()+interval '60 seconds',
+               SET state='LEASED', generation=generation+1,
+                   lease_until=clock_timestamp()+#{leaseSeconds} * interval '1 second',
                    retry_at=NULL, last_failure=CASE WHEN state='LEASED' THEN 'LEASE_EXPIRED' ELSE last_failure END
               FROM candidate c WHERE w.purchase_id=c.purchase_id AND w.kind=c.kind
             RETURNING w.purchase_id, w.kind, w.generation
             """, affectData = true)
-    Lease claim(@Param("kind") String kind);
+    Lease claimFor(@Param("kind") String kind, @Param("leaseSeconds") int leaseSeconds);
 
     String OWNER = """
              WHERE purchase_id=#{lease.purchaseId} AND kind=#{lease.kind} AND generation=#{lease.generation}

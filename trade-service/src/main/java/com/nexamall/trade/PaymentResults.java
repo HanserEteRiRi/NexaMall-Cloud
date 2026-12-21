@@ -48,16 +48,20 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
                     throw new IllegalStateException("Received " + handled + " of " + count);
                 }
                 for (var record : consumer.poll(Duration.ofSeconds(1))) {
-                    String result = receive(record);
-                    LOG.info("payment-inbox={} purchase={} partition={} offset={}",
-                            result, record.key(), record.partition(), record.offset());
-                    checkpoint.reach("payment-inbox");
+                    applyAndCheckpoint(record);
                     consumer.commitSync(Map.of(new TopicPartition(TOPIC, record.partition()),
                             new OffsetAndMetadata(record.offset() + 1)));
                     handled++;
                 }
             }
         }
+    }
+
+    void applyAndCheckpoint(ConsumerRecord<String, byte[]> record) {
+        String result = receive(record);
+        LOG.info("payment-inbox={} purchase={} partition={} offset={}",
+                result, record.key(), record.partition(), record.offset());
+        checkpoint.reach("payment-inbox");
     }
 
     private static UUID id(String value) {
