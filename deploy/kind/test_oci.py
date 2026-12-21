@@ -83,6 +83,6 @@ class RegistryTest(unittest.TestCase):
                 self.assertEqual(registry.archive(path, 'trade', oci.BASE, item), ref)
             with tarfile.open(path) as tar:
                 self.assertEqual(len(tar.getmembers()), 5)
-                self.assertIn(tag.encode(), tar.extractfile('index.json').read())
+                self.assertIn(ref.encode(), tar.extractfile('index.json').read())
             with patch.object(registry, 'blob', side_effect=[config, layer[::-1]]), self.assertRaises(RuntimeError):
                 registry.archive(Path(tmp) / 'bad.tar', 'trade', oci.BASE, item)

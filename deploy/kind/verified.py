@@ -32,6 +32,20 @@ def inspect(node, ref, config):
     return dict(node=node, ref=ref, config=config)
 
 
+def registered(node, ref, config):
+    # The CRI plugin consumes containerd image events asynchronously.
+    def visible():
+        rows = json.loads(run('docker', 'exec', node, 'crictl', 'images', '-o', 'json'))['images']
+        for row in rows:
+            if ref in (row.get('repoDigests') or []):
+                require(row['id'] == config, 'Unexpected CRI config')
+                return True
+        return False
+
+    lab.wait_for(visible, 'Digest not visible in CRI: ' + ref, 45)
+    return inspect(node, ref, config)
+
+
 def preload(bundles):
     """The registry stays on loopback. Import verified OCI layouts without exposing a network port."""
     targets = nodes()
@@ -45,13 +59,14 @@ def preload(bundles):
                 require(bundle.registry.archive(path, service, bundle.revision, item) == ref, 'Archive mismatch')
                 for node in targets:
                     ctr = ['docker', 'exec', '-i', node, 'ctr', '-n', 'k8s.io', 'images']
+                    local = ['--local'] if '--local' in run(*ctr, 'import', '--help') else []
                     with path.open('rb') as stream:
-                        lab.guarded([*ctr, 'import', '--snapshotter=overlayfs', '-'], stdin=stream)
-                    names = run(*ctr, 'list', '-q').splitlines()
-                    require(item['tag'] in names, 'Missing transport name')
-                    if ref not in names:
-                        run(*ctr, 'tag', item['tag'], ref)
-                    bundle.evidence['nodes'].append(inspect(node, ref, bundle.config(service)))
+                        lab.guarded([*ctr, 'import', *local, '--snapshotter=overlayfs', '-'], stdin=stream)
+                    rows = [row.split() for row in run(*ctr, 'list').splitlines() if row.startswith(ref + ' ')]
+                    require(len(rows) == 1 and rows[0][2] == item['manifest'], 'Containerd descriptor mismatch')
+                    record = registered(node, ref, bundle.config(service))
+                    bundle.evidence['nodes'].append(record)
+                    print('Verified CRI', record, flush=True)
 
 
 class Bundle:

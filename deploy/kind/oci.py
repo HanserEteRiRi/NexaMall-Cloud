@@ -83,11 +83,9 @@ class Registry:
         manifest, doc = self.request(service, item['manifest'])
         data = encode(doc)
         require(digest(data) == manifest == item['manifest'], 'Noncanonical manifest')
-        # A local transport tag lets containerd index the descriptor. Workloads only use @sha256.
-        tag = item['tag']
+        # Import with the actual digest-qualified name, never a transport tag.
         descriptor = dict(mediaType=OCI, size=len(data), digest=manifest,
-                          annotations={'io.containerd.image.name': tag,
-                                       'org.opencontainers.image.ref.name': revision})
+                          annotations={'io.containerd.image.name': ref})
         written = set()
         with tarfile.open(path, 'x') as tar:
             def put(name, payload):

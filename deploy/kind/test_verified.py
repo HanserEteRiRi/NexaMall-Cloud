@@ -51,3 +51,11 @@ class VerifiedTest(unittest.TestCase):
             with patch('verified.run', return_value=json.dumps(dict(status=dict(id=config, repoDigests=[ref])))):
                 with self.assertRaisesRegex(RuntimeError, 'Node image mismatch'):
                     verified.inspect('node', 'ref', 'id')
+
+    def test_async_cri_registration(self):
+        ready = dict(id='config', repoDigests=['ref'])
+        replies = [dict(images=[]), dict(images=[ready]), dict(status=ready)]
+        with patch('verified.run', side_effect=list(map(json.dumps, replies))), patch('lab.time.sleep'):
+            self.assertEqual(verified.registered('node', 'ref', 'config')['config'], 'config')
+        with patch('verified.run', return_value=json.dumps(dict(images=[ready]))), self.assertRaises(RuntimeError):
+            verified.registered('node', 'ref', 'other')
