@@ -701,7 +701,7 @@ class TradeProcessIT {
 
     static final class Child implements AutoCloseable {
         private static final Pattern LISTENING = Pattern.compile(
-                "(?:inventory-listener pid=\\d+ address=127\\.0\\.0\\.1|channel-listener|payment-listener) port=(\\d+)");
+                "(?:inventory-listener pid=\\d+ address=127\\.0\\.0\\.1|channel-listener|payment-listener|trade-api-listener|trade-worker-listener|payment-worker-listener) port=(\\d+)");
         final Process process;
         final StringBuffer output = new StringBuffer();
         final CompletableFuture<Integer> listening = new CompletableFuture<>();

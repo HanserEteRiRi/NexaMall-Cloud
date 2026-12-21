@@ -2,6 +2,7 @@ package com.nexamall.payment;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.concurrent.TimeUnit;
 
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
@@ -9,6 +10,7 @@ import io.grpc.Server;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
@@ -47,6 +49,21 @@ final class LocalPaymentConfiguration {
     @Bean
     PaymentService paymentService(PaymentChannel channel, JdbcTemplate db, TransactionTemplate tx) {
         return new PaymentService(channel, db, tx);
+    }
+
+    @Bean
+    DisposableBean paymentDrain(Server server, @Value("${payment.shutdown-seconds:5}") int seconds) {
+        // Destroyed before its Server dependency and the underlying simulator channel.
+        return () -> {
+            server.shutdown();
+            try {
+                if (!server.awaitTermination(seconds, TimeUnit.SECONDS)) server.shutdownNow();
+            } catch (InterruptedException interrupted) {
+                server.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+            LOG.info("payment-listener stopped");
+        };
     }
 
     @Bean(destroyMethod = "shutdownNow")

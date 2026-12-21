@@ -1,0 +1,90 @@
+package com.nexamall.trade;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+
+import com.nexamall.trade.TradeProcessIT.Child;
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class RuntimeModeIT {
+    private static String request(HttpClient client, int port, String path, String data, int status) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .timeout(Duration.ofSeconds(20));
+        if (data != null) {
+            builder.header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(data));
+        }
+        var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        return response.body();
+    }
+
+    private static void terminate(Child child, String marker) throws Exception {
+        child.coverage.snapshot(child.process);
+        assertThat(child.process.toHandle().destroy()).isTrue();
+        assertThat(child.process.waitFor(18, TimeUnit.SECONDS)).isTrue();
+        child.reader.join(2000);
+        // Windows TerminateProcess does not deliver SIGTERM to JVM shutdown hooks.
+        if (!System.getProperty("os.name").startsWith("Windows")) {
+            assertThat(child.output.toString()).contains(marker);
+        }
+    }
+
+    @Test
+    void separateApiAndWorkerKeepBuyerScopeAndDrainOnTerm() throws Exception {
+        try (var pg = EmbeddedPostgres.start(); var client = HttpClient.newHttpClient()) {
+            var stock = TradeProcessIT.createDatabase(pg, "inventory");
+            var trades = TradeProcessIT.createDatabase(pg, "trade");
+            try (var inventory = TradeProcessIT.start(pg, "inventory", "--inventory.grpc.mode=local",
+                    "--inventory.grpc.port=0")) {
+                int target = inventory.listening.get(45, TimeUnit.SECONDS);
+                stock.update("INSERT INTO inventory VALUES (1,87,10,0),(1,88,5,0),(2,87,2,0)");
+                try (var api = TradeProcessIT.start(pg, "trade", "--trade.role=api", "--trade.api.port=0",
+                        "--trade.inventory.port=" + target)) {
+                    int port = api.listening.get(45, TimeUnit.SECONDS);
+                    request(client, port, "/ready", null, 200);
+                    String key = "buyer=7&key=internal";
+                    String basket = key + "&items=1:87:1,1:88:2,2:87:1";
+                    String result = request(client, port, "/submit", basket, 200);
+                    assertThat(result).contains("status=AWAITING_PAYMENT");
+                    assertThat(request(client, port, "/submit", basket, 200)).isEqualTo(result);
+                    assertThat(request(client, port, "/query", key, 200)).isEqualTo(result);
+                    request(client, port, "/query", "buyer=8&key=internal", 404);
+                    request(client, port, "/submit", key + "&items=1:87:2", 409);
+                    request(client, port, "/submit", key + "&items=1:87:0", 400);
+                    request(client, port, "/query", key + "&buyer=8", 400);
+                    assertThat(trades.queryForObject("SELECT count(*) FROM trade.purchase", Integer.class)).isOne();
+                    assertThat(stock.queryForObject("SELECT sum(reserved) FROM inventory", Integer.class)).isEqualTo(4);
+                    terminate(api, "trade-api-stopped");
+                }
+                try (var worker = TradeProcessIT.start(pg, "trade", "--trade.role=worker", "--trade.worker.port=0")) {
+                    request(client, worker.listening.get(45, TimeUnit.SECONDS), "/health", null, 200);
+                    assertThat(worker.output.toString()).doesNotContain("trade-api-listener");
+                    terminate(worker, "trade-worker-stopped");
+                }
+            }
+        }
+    }
+
+    @Test
+    void conflictingRolesFailBeforeOpeningDatabaseOrListener() throws Exception {
+        try (var pg = EmbeddedPostgres.start()) {
+            for (String name : new String[]{"trade", "payment"}) {
+                try (var child = TradeProcessIT.start(pg, name, "--" + name + ".role=worker",
+                        "--" + name + ".action=publish")) {
+                    assertThat(child.process.waitFor(25, TimeUnit.SECONDS)).isTrue();
+                    child.reader.join(2000);
+                    assertThat(child.process.exitValue()).isNotZero();
+                    assertThat(child.output.toString()).contains(name + ".role").doesNotContain("-listener port=");
+                }
+            }
+        }
+    }
+}

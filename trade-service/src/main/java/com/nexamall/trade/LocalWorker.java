@@ -11,10 +11,14 @@ record LocalWorker(WorkMapper work, LocalCheckpoint checkpoint) {
     private static final Logger LOG = LoggerFactory.getLogger(LocalWorker.class);
 
     void due() {
+        due(true);
+    }
+
+    void due(boolean verbose) {
         work.expireExhausted("DUE");
         var lease = work.claim("DUE");
         if (lease == null) {
-            LOG.info("work-empty kind=DUE");
+            if (verbose) LOG.info("work-empty kind=DUE");
             return;
         }
         LOG.info("work-claimed {}", lease);

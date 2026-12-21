@@ -20,6 +20,7 @@ record LocalTradeRunner(Environment env, InventoryClient inventory, LocalCheckou
 
     @Override
     public void run(ApplicationArguments args) {
+        if (env.containsProperty("trade.role")) return;
         String action = env.getRequiredProperty("trade.action");
         if ("consume-results".equals(action)) {
             results.consume(env.getProperty("trade.count", Integer.class, 1));

@@ -123,13 +123,28 @@ class PaymentCommands {
     }
 
     void execute(String action, TradeMapper.Purchase purchase) {
+        boolean refund = action.endsWith("refund");
+        var reply = invoke(action, purchase, env.getProperty("trade.payment-key", ""),
+                refund ? env.getRequiredProperty("trade.shop", Long.class) : 0L,
+                refund ? env.getRequiredProperty("trade.refund-key") : "");
+        LOG.info("{}", result(action, purchase.id(), reply));
+    }
+
+    static String result(String action, UUID id, Outcome reply) {
+        if (action.endsWith("refund")) {
+            return "refund-result refund=" + reply.getOperation().getRefundId() + " status=" + reply.getStatus();
+        }
+        return "payment-result purchase=" + id + " attempt=" + reply.getOperation().getAttemptId()
+                + " status=" + reply.getStatus();
+    }
+
+    Outcome invoke(String action, TradeMapper.Purchase purchase, String paymentKey, long shop, String refundKey) {
         var id = purchase.id();
-        var key = AttemptKey.newBuilder().setPurchaseId(id.toString())
-                .setKey(env.getProperty("trade.payment-key", "")).build();
+        var key = AttemptKey.newBuilder().setPurchaseId(id.toString()).setKey(paymentKey).build();
         var channel = connect();
         try {
             var rpc = PaymentsGrpc.newBlockingStub(channel).withDeadlineAfter(10, TimeUnit.SECONDS);
-            Outcome reply = switch (action) {
+            return switch (action) {
                 case "pay" -> {
                     if (!purchase.phase().equals("AWAITING_PAYMENT") || key.getKey().isBlank()) {
                         throw new IllegalStateException("An awaiting purchase and payment key are required");
@@ -137,18 +152,10 @@ class PaymentCommands {
                     yield rpc.start(StartRequest.newBuilder().setSnapshot(snapshot(id)).setKey(key.getKey()).build());
                 }
                 case "query-pay" -> rpc.query(key);
-                case "refund", "query-refund" -> refunds.request(id,
-                        env.getRequiredProperty("trade.shop", Long.class),
-                        env.getRequiredProperty("trade.refund-key"), action.equals("query-refund"), rpc);
+                case "refund", "query-refund" -> refunds.request(id, shop, refundKey, action.equals("query-refund"), rpc);
                 case "close-attempt" -> rpc.close(key);
                 default -> throw new IllegalArgumentException("Invalid payment command");
             };
-            if (action.endsWith("refund")) {
-                LOG.info("refund-result refund={} status={}", reply.getOperation().getRefundId(), reply.getStatus());
-                return;
-            }
-            LOG.info("payment-result purchase={} attempt={} status={}", id,
-                    reply.getOperation().getAttemptId(), reply.getStatus());
         } finally {
             channel.shutdownNow();
         }

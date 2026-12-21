@@ -319,3 +319,8 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - 基线 126924974f3512fc6772f0f49d1e0e5ef0f5df59。本机 Windows 可用内存 21.5 GiB，项目、临时目录、Docker Desktop 数据盘同在 C 盘，空余约 7.5 GiB。实际冷启动预检拒绝，未启动 Docker 或 WSL，未调整系统配置。保留传输前 8 GiB、传输中 5 GiB 保护。
 - identity.py setup 在两个 Namespace 后立即应用双向拒绝及白名单，失败停止。完整与分步入口一致，冷安装后保持隔离做升级再验实际网络。python -m unittest discover -s deploy/kind 通过 8 项，覆盖顺序、失败中断、网络正反例、资源不足和传输中止。Verify 纳入离线测试。
 - 新增按需 Kind acceptance，使用 GitHub 标准临时单节点，启动前检查磁盘和内存，先于初始化安装策略，运行 --install 后按归属清理。提交时尚未执行该托管工作流，后续补记实测。
+
+## M6-C.2 请求与后台运行模式
+
+- local 下交易仅可选择 trade.action、trade.role=api、trade.role=worker 之一。内网表单 POST /submit、/query、/pay、/refund 复用原逻辑，默认 127.0.0.1:9080，/live、/ready。买家参数仅供隔离测试，不具备身份认证。交易 Worker 独立监听 /health，默认 9081，复用 DUE 登记。支付 API、命令、Worker 互斥，后台无 PaymentTask 时拒启，投递任务在 C.3 接入。
+- 每个进程可独立配置连接池、API 并发和后台轮询，停止接单后限时退出。Windows 离线 Maven verify 指定 RuntimeModeIT，2 项成功，无失败、错误和跳过，格式与 SpotBugs 通过。用真实临时 PostgreSQL、独立库存及交易 JVM 检查作用域、输入、重复请求、互斥与进程退出。Windows 不提供 SIGTERM 钩子语义，Linux CI 单独断言关闭日志。端到端支付与退款由后续常驻场景验证。
