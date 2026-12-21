@@ -1,1 +1,73 @@
-groups: []
+# Lab timing: scrape and ledger refresh every 5s, evaluate every 2s.
+groups:
+  - name: nexamall
+    interval: 2s
+    rules:
+      # Require a positive desired count. Missing discovery data is not a measured outage.
+      # A minute tolerates a cold start or one replacement during the 30s lease experiment.
+      - alert: ServiceUnavailable
+        expr: |
+          (max by (service, role) (nm_lab_ready{job="infrastructure"}) == 0)
+          and (max by (service, role) (nm_lab_replicas{job="infrastructure"}) > 0)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: No ready replica for a requested role
+
+      # Lag represents assigned partitions, so combine owners. Ignore unknown lag (-1).
+      # Require a full minute to avoid alerting on a brief rebalance or a single batch.
+      - alert: KafkaBacklog
+        expr: |
+          sum by (group, topic) (
+            (nm_kafka_lag_records{job="apps"} >= 0)
+            and on (job, instance) (up{job="apps"} == 1)
+          ) > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Consumer group has sustained unprocessed records
+
+      # A failed refresh, a down target or three missed refreshes invalidate a snapshot.
+      - record: nm:ledger_fresh
+        expr: |
+          (nm_ledger_refresh_ok{job="apps"} == 1)
+          and on (job, instance) (nm_ledger_snapshot_age_seconds{job="apps"} < 15)
+          and on (job, instance) (up{job="apps"} == 1)
+
+      # One shared trade ledger. Keep the same fingerprint across worker changes.
+      # 6s exceeds a normal 5s poll; one extra evaluation leaves room before lease expiry.
+      - alert: RestockStalled
+        expr: |
+          max(
+            nm_ledger_oldest_seconds{job="apps",queue="restock"}
+            and on (job, instance) nm:ledger_fresh
+          ) > 6
+        for: 2s
+        labels: {severity: warning, service: trade}
+        annotations:
+          summary: A refunded line is still awaiting stock recovery
+
+      # Compare balances within each snapshot before collapsing replicas. Two full
+      # scrape intervals filter transient observations. No business row is modified.
+      - alert: RefundLimitExceeded
+        expr: |
+          max((
+            nm_ledger_money_jpy{job="apps",balance="refunded"}
+            + ignoring (balance) nm_ledger_money_jpy{job="apps",balance="held"}
+            - ignoring (balance) nm_ledger_money_jpy{job="apps",balance="paid"}
+          ) and on (job, instance) nm:ledger_fresh) > 0
+        for: 10s
+        labels: {severity: critical, service: payment}
+        annotations:
+          summary: Held and completed refunds exceed paid JPY
+
+      - alert: ExcessRestock
+        expr: |
+          max((
+            nm_ledger_stock_units{job="apps",effect="restocked"}
+            - ignoring (effect) nm_ledger_stock_units{job="apps",effect="confirmed"}
+          ) and on (job, instance) nm:ledger_fresh) > 0
+        for: 10s
+        labels: {severity: critical, service: inventory}
+        annotations:
+          summary: Restocked units exceed confirmed units

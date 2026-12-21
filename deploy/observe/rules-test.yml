@@ -1,0 +1,125 @@
+rule_files:
+  - rules.yml
+evaluation_interval: 2s
+tests:
+  - name: Cold discovery and a brief replacement do not imply an outage
+    interval: 5s
+    input_series:
+      - series: 'nm_lab_ready{job="infrastructure",service="trade",role="worker"}'
+        values: '_ _ 0 0 0 1 2 1 0 1 2 2 2 2 2'
+      - series: 'nm_lab_replicas{job="infrastructure",service="trade",role="worker"}'
+        values: '_ _ 2+0x12'
+      - series: 'nm_lab_ready{job="infrastructure",service="payment",role="worker"}'
+        values: '0+0x14'
+      - series: 'nm_lab_replicas{job="infrastructure",service="payment",role="worker"}'
+        values: '0+0x14'
+    alert_rule_test:
+      - {eval_time: 6s, alertname: ServiceUnavailable, exp_alerts: []}
+      - {eval_time: 70s, alertname: ServiceUnavailable, exp_alerts: []}
+      - {eval_time: 70s, alertname: RestockStalled, exp_alerts: []}
+
+  - name: Sustained availability and backlog failures clear on recovery
+    interval: 5s
+    input_series:
+      - series: 'nm_lab_ready{job="infrastructure",service="payment",role="server"}'
+        values: '0+0x13 1'
+      - series: 'nm_lab_replicas{job="infrastructure",service="payment",role="server"}'
+        values: '1+0x14'
+      - series: 'up{job="apps",instance="a"}'
+        values: '1+0x14'
+      - series: 'nm_kafka_lag_records{job="apps",instance="a",group="buyers",topic="payments"}'
+        values: '1+0x13 0'
+      - series: 'nm_kafka_lag_records{job="apps",instance="a",group="unknown",topic="payments"}'
+        values: '-1+0x14'
+    alert_rule_test:
+      - {eval_time: 58s, alertname: ServiceUnavailable, exp_alerts: []}
+      - {eval_time: 58s, alertname: KafkaBacklog, exp_alerts: []}
+      - eval_time: 64s
+        alertname: ServiceUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical, service: payment, role: server}
+            exp_annotations: {summary: No ready replica for a requested role}
+      - eval_time: 64s
+        alertname: KafkaBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, group: buyers, topic: payments}
+            exp_annotations: {summary: Consumer group has sustained unprocessed records}
+      - {eval_time: 70s, alertname: ServiceUnavailable, exp_alerts: []}
+      - {eval_time: 70s, alertname: KafkaBacklog, exp_alerts: []}
+
+  - name: A shared pending refund survives worker turnover while lag is zero
+    interval: 5s
+    input_series:
+      - series: 'up{job="apps",instance="a"}'
+        values: '1 1 1 0 0'
+      - series: 'nm_ledger_refresh_ok{job="apps",instance="a"}'
+        values: '1+0x4'
+      - series: 'nm_ledger_snapshot_age_seconds{job="apps",instance="a"}'
+        values: '1+0x4'
+      - series: 'nm_ledger_oldest_seconds{job="apps",instance="a",pod="old",queue="restock"}'
+        values: '0 6 11 16 21'
+      - series: 'up{job="apps",instance="b"}'
+        values: '1+0x4'
+      - series: 'nm_ledger_refresh_ok{job="apps",instance="b"}'
+        values: '1+0x4'
+      - series: 'nm_ledger_snapshot_age_seconds{job="apps",instance="b"}'
+        values: '1+0x4'
+      - series: 'nm_ledger_oldest_seconds{job="apps",instance="b",pod="new",queue="restock"}'
+        values: '0 5 10 15 0'
+      - series: 'nm_kafka_lag_records{job="apps",instance="b",group="buyers",topic="payments"}'
+        values: '0+0x4'
+    alert_rule_test:
+      - {eval_time: 8s, alertname: RestockStalled, exp_alerts: []}
+      - {eval_time: 10s, alertname: RestockStalled, exp_alerts: []}
+      - eval_time: 12s
+        alertname: RestockStalled
+        exp_alerts:
+          - exp_labels: {service: trade, severity: warning}
+            exp_annotations: {summary: A refunded line is still awaiting stock recovery}
+      - eval_time: 16s
+        alertname: RestockStalled
+        exp_alerts:
+          - exp_labels: {service: trade, severity: warning}
+            exp_annotations: {summary: A refunded line is still awaiting stock recovery}
+      - {eval_time: 20s, alertname: RestockStalled, exp_alerts: []}
+
+  - name: Synthetic ledger breaches require fresh samples and clear at equality
+    interval: 5s
+    input_series:
+      - series: 'up{job="apps",instance="p"}'
+        values: '1+0x8'
+      - series: 'nm_ledger_refresh_ok{job="apps",instance="p"}'
+        values: '0 0 0 1 1 1 1 1 1'
+      - series: 'nm_ledger_snapshot_age_seconds{job="apps",instance="p"}'
+        values: '1+0x8'
+      - series: 'nm_ledger_money_jpy{job="apps",instance="p",balance="paid"}'
+        values: '19500+0x8'
+      - series: 'nm_ledger_money_jpy{job="apps",instance="p",balance="refunded"}'
+        values: '7500+0x8'
+      - series: 'nm_ledger_money_jpy{job="apps",instance="p",balance="held"}'
+        values: '12001+0x6 12000 0'
+      - series: 'up{job="apps",instance="i"}'
+        values: '1+0x8'
+      - series: 'nm_ledger_refresh_ok{job="apps",instance="i"}'
+        values: '1+0x8'
+      - series: 'nm_ledger_snapshot_age_seconds{job="apps",instance="i"}'
+        values: '15 20 25 1 1 1 1 1 1'
+      - series: 'nm_ledger_stock_units{job="apps",instance="i",effect="restocked"}'
+        values: '5+0x6 4 4'
+      - series: 'nm_ledger_stock_units{job="apps",instance="i",effect="confirmed"}'
+        values: '4+0x8'
+    alert_rule_test:
+      - {eval_time: 24s, alertname: RefundLimitExceeded, exp_alerts: []}
+      - {eval_time: 24s, alertname: ExcessRestock, exp_alerts: []}
+      - eval_time: 30s
+        alertname: RefundLimitExceeded
+        exp_alerts:
+          - exp_labels: {severity: critical, service: payment}
+            exp_annotations: {summary: Held and completed refunds exceed paid JPY}
+      - eval_time: 30s
+        alertname: ExcessRestock
+        exp_alerts:
+          - exp_labels: {severity: critical, service: inventory}
+            exp_annotations: {summary: Restocked units exceed confirmed units}
+      - {eval_time: 40s, alertname: RefundLimitExceeded, exp_alerts: []}
+      - {eval_time: 40s, alertname: ExcessRestock, exp_alerts: []}

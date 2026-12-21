@@ -1,4 +1,5 @@
 """Resident recovery in the owned lab. After SIGKILL only observe and lift the test fault."""
+from contextlib import nullcontext
 import json
 import re
 
@@ -44,7 +45,7 @@ def audit_images():
                      ('inventory', 'server'), ('channel', 'server')}, 'Missing deployed role')
 
 
-def transact(post):
+def transact(post, outage=nullcontext):
     buyer = dict(buyer=7, key='resident')
     response = post('/submit', dict(**buyer, items='1:87:1,1:88:2,2:87:1'))
     purchase = sql('trade', 'SELECT id FROM trade.purchase')
@@ -53,11 +54,12 @@ def transact(post):
     response = post('/pay', {**buyer, 'payment-key': 'first'})
     attempt = sql('payment', 'SELECT attempt_id FROM payment.attempts')
     require(f'attempt={attempt} status=PENDING' in response, response)
-    for action in ('paid', 'notify'):
-        require('status=PAID' in command('channel', action, '--channel.attempt=' + attempt), 'Payment failed')
-    wait_for(lambda: sql('trade', "SELECT count(*) FROM trade.shop_order WHERE fulfillment='READY'") == '2',
-             'Automatic confirmation failed')
-    expect('inventory', 'SELECT available,reserved FROM inventory ORDER BY shop_id,sku_id', '9|0\n3|0\n1|0\n9|0')
+    with outage():
+        for action in ('paid', 'notify'):
+            require('status=PAID' in command('channel', action, '--channel.attempt=' + attempt), 'Payment failed')
+        wait_for(lambda: sql('trade', "SELECT count(*) FROM trade.shop_order WHERE fulfillment='READY'") == '2',
+                 'Automatic confirmation failed')
+        expect('inventory', 'SELECT available,reserved FROM inventory ORDER BY shop_id,sku_id', '9|0\n3|0\n1|0\n9|0')
     response = post('/refund', {**buyer, 'shop': 2, 'refund-key': 'return-2'})
     refund = sql('trade', 'SELECT refund_id FROM trade.refund')
     require(f'refund={refund} status=PENDING' in response, response)
@@ -67,8 +69,10 @@ def transact(post):
     return purchase
 
 
-def interrupt(active):
+def interrupt(active, evidence=None):
     wait_for(lambda: sql('inventory', 'SELECT count(*) FROM inventory_restock') == '1', 'No inventory restock')
+    if evidence is not None:
+        evidence['stock_visible_by_ms'] = int(sql('inventory', 'SELECT ' + CLOCK))
     line = sql('inventory', 'SELECT refund_line_id,reservation_id,quantity FROM inventory_restock')
     expect('trade', 'SELECT refund_line_id,reservation_id,quantity,state FROM trade.refund_line', line + '|PENDING')
     owner, generation, expires = sql('trade', """
@@ -96,12 +100,16 @@ def interrupt(active):
     require(killed_at < int(expires), 'Missed the lease window')
     print('C.7 killed', victim, target, 'exit=137 owner', owner, 'generation', generation,
           'stock committed', line, 'trade PENDING', 'kill_ms', before, killed_at, 'expires_ms', expires)
+    if evidence is not None:
+        evidence.update(stock_line=line, owner=owner, victim=victim, generation=int(generation),
+                        kill_start_ms=before, killed_by_ms=killed_at, expires_ms=int(expires),
+                        remaining_at_observation_ms=int(expires) - killed_at)
     # Remove only the crashed Pod. Its Deployment rebuilds it independently of the lease.
     k('-n', APPS, 'delete', 'pod/' + victim, '--wait=false')
     return owner, int(generation), int(expires), killed_at, victim
 
 
-def observe(purchase, crash, original):
+def observe(purchase, crash, original, evidence=None):
     owner, generation, expires, killed_at, victim = crash
     wait_for(lambda: sql('trade', 'SELECT state FROM trade.refund_line') == 'RESTOCKED', 'No automatic takeover')
     wait_for(lambda: sql('trade', 'SELECT recovery_owner IS NULL FROM trade.purchase') == 't', 'Lease not cleared')
@@ -123,6 +131,10 @@ def observe(purchase, crash, original):
     require(len(proof) == 1, f'Expected exactly one successful claimant, observed {len(proof)}')
     name, successor, claimed = proof[0]
     require(owner != successor and expires <= claimed <= finished, 'Stale owner or premature claim')
+    if evidence is not None:
+        evidence.update(successor=successor, successor_pod=name, new_generation=current,
+                        claimed_ms=claimed, finished_ms=finished, expired_to_claim_ms=claimed - expires,
+                        claim_to_finish_ms=finished - claimed, observed_kill_to_finish_ms=finished - killed_at)
     print('C.7 successor', name, successor, 'generation', current, 'claimed_ms', claimed,
           'wait_after_kill_ms', claimed - killed_at, 'finished_ms', finished, 'total_ms', finished - killed_at,
           'rebuilt', sorted(set(active) - set(original)))

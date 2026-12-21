@@ -5,6 +5,7 @@ import math
 import re
 import shutil
 import subprocess
+import sys
 from threading import Event, Thread
 import time
 from urllib.parse import urlencode
@@ -13,6 +14,7 @@ from urllib.request import urlopen
 import lab
 from lab import APPS, NAME, CONFIG, ROOT, apply, get, k, require, run, wait_for
 import metrics
+import fault
 from network import OBSERVE, SCRAPE_TARGETS, labels, peer, policy
 from migrate import REV, sql, verify_images
 from balance import upgrade
@@ -65,6 +67,9 @@ def install(report):
         print('Loading', image, flush=True)
         run('docker', 'pull', image)
         report['tools'][image] = run('docker', 'image', 'inspect', '--format', '{{index .RepoDigests 0}}', image)
+    run('docker', 'run', '--rm', '--network=none', '--memory=256m', '--cpus=1',
+        '-v', str(CHART) + ':/rules:ro', '-w', '/rules', '--entrypoint', '/bin/promtool',
+        'prom/prometheus:v3.5.0', 'test', 'rules', 'rules-test.yml')
     lab.load_images(*images)
     lab.preflight()
     run('helm', '--kubeconfig', CONFIG, '--kube-context', 'kind-' + NAME, '-n', OBSERVE,
@@ -230,28 +235,36 @@ def ready(grafana, count):
     return len(rows) == count and len(valid) == count - 3
 
 
-def main():
+def main(crash=False):
     report = dict(revision=REV, tools={}, min_available_gib=round(lab.headroom(), 2),
                   disk_gib=round(shutil.disk_usage(ROOT).free / 2**30, 2))
     OUT.mkdir(parents=True, exist_ok=True)
     try:
         install(report)
-        rollout()
+        if crash:
+            rollout(2, 'worker.leaseSeconds=30', 'worker.pause=armed-restocked')
+        else:
+            rollout()
         takeover.audit_images()
         seed()
         with ExitStack() as stack:
             grafana = stack.enter_context(forward('grafana', 3000))
             control = stack.enter_context(forward('discovery', 8001))
             stack.enter_context(publish(control, report))
-            wait_for(lambda: ready(grafana, 6), 'Scrapes or ledger snapshot missing')
+            wait_for(lambda: ready(grafana, 7 if crash else 6), 'Scrapes or ledger snapshot missing')
             with resident.client() as post:
-                purchase = normal(post)
+                purchase = fault.replay(post, control, report) if crash else normal(post)
             time.sleep(18)
+            if not crash:
+                report['control_alerts'] = control('/alerts')
+                require(not report['control_alerts'], 'Alert during normal refund')
             dashboards(grafana, report)
             audit_trace(grafana, report, purchase)
+            if crash:
+                fault.correlate(report)
     finally:
         (OUT / 'observe.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n', encoding='utf-8')
 
 
 if __name__ == '__main__':
-    main()
+    main(sys.argv[1:] == ['--fault'])

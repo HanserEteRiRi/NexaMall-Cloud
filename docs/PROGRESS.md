@@ -391,3 +391,8 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 
 - D.2 远端 9d58900918cafbecd168d6a3bd57ed561b9a70de。基线 50835740928 同提交重试通过，[原始计数及复现](LAB-OBSERVE.md)。六角色授权抓取、拒绝越权、敏感路径 404，五笔订单各类调用计数 1 → 5，时序数均保持 1。
 - Helm 声明式部署七组件、五个仪表盘，带网络隔离、动态发现和实际查询核账。25 项 Python 与 Helm strict lint 通过。仅 GitHub 免费单节点满足本轮冷建要求，推送后用 experiment=observe 验证，运行结果另记。
+
+## M6-D.4 本地告警与接管复盘
+
+- D.3 远端 6728472d1ecfffc0a49c2f03de6ce414f3a85bb1，正常组 50839719575 实验已发起。新增 fault 独立冷建，复用 C.7 强杀与自动恢复，支付期间中断 Collector。分开记录杀进程区间、剩余租期、领取和处理，断言积压归零时交易仍待回补。
+- 本地 28 项 Python、Helm strict lint、Prometheus 3.5.0 promtool test rules 的 4 组样例均通过。Windows 官方包 SHA256 b3c2607d1e80a277735fd3cde86432eb1b6843897cb82fb04fbf4c7ffb1d1c36。仅提取 promtool，未启动本机服务。告警样例不计入真实接管，集群触发、去重、恢复和实际分段值待串行复验。
