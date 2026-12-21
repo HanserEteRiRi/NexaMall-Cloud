@@ -85,7 +85,7 @@ def audit():
         print(service, 'ready, probes active, runtime identity and logs checked')
 
 
-def command(service, action, *args, expected='Complete', deadline=None):
+def command(service, action, *args, expected='Complete', deadline=None, verified=None):
     require(headroom() >= 8, 'Pause before Job: low memory')
     template = json.loads(get('cm/' + service + '-command')['data']['job.json'])
     spec = template['spec']
@@ -93,6 +93,8 @@ def command(service, action, *args, expected='Complete', deadline=None):
     require(spec['backoffLimit'] == 0 and 0 < spec['activeDeadlineSeconds'] <= 300
             and pod['restartPolicy'] == 'Never' and pod['serviceAccountName'] == service + '-app',
             'Invalid Job policy')
+    if verified:
+        require(pod['containers'][0]['image'] == verified.ref(service), 'Command image mismatch')
     if deadline:
         spec['activeDeadlineSeconds'] = deadline
     pod['containers'][0]['args'] = [f'--{service}.action={action}', *args]
@@ -109,6 +111,8 @@ def command(service, action, *args, expected='Complete', deadline=None):
         print('DeadlineExceeded')
         return ''
     pod = get('pods', APPS, '-l', 'job-name=' + ref.split('/')[1])['items'][0]
+    if verified:
+        verified.observe(service, pod)
     exit_code = pod['status']['containerStatuses'][0]['state']['terminated']['exitCode']
     logs = k('-n', APPS, 'logs', ref, private=True)
     print(ref, 'exit', exit_code, condition.get('reason', condition['type']))

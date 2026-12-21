@@ -426,3 +426,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 从干净的当前提交或指定 D 基线 a66f98c 各串行构建四个服务一次。收集 Java、Python、质量、子进程覆盖率、SBOM、Trivy、非 root 和四组 Compose 证据，逐文件 SHA-256 复核。可修复 HIGH 按运行镜像 P1、仅 Java 清单 P2 列出版本和修复目标，沿用原阻断规则。
 - 只推送临时 runner 回环仓库。区分测试过的配置 ID、OCI manifest 摘要及部署引用。GHCR 只校验固定目标和最小权限样例。
 - python -B -m unittest discover -s deploy/kind 运行 74 项通过（含并行准备的后续 9 项，本步新增 10 项）。覆盖混入提交、换镜像、报告缺失、扫描失败、标签或配置变化及异常清理。实际两版构建、扫描明细与仓库联调留到 E.6–7 串行运行，本机未启动 Docker/WSL。
+
+## M6-E.2 签名与按摘要部署
+
+- 固定 Cosign v2.6.1 并校验二进制 SHA-256。runner 单次生成独立密钥，固定公钥指纹，禁用公共日志，验签绑定摘要、服务、提交和完整清单哈希。会话结束销毁临时目录。此信任只覆盖本次 runner。
+- 部署前核查仓库标签、签名、节点 CRI 配置 ID 与 repoDigest、Helm 渲染结果。实际 Pod、迁移及命令 Job 留下 UID 和 imageID。普通部署仍使用原 HEAD 防误用校验。
+- 本步 8 项新增 Python 通过，连同并行准备的演练共 95 项通过。Helm strict lint 通过，四个模板分别命中 inventory 2、payment 4、channel 3、trade 4 处摘要引用，拒绝外部标签。真实签名、改指拒绝和节点命中待远端集成。

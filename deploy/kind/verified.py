@@ -1,0 +1,161 @@
+"""One in-memory approval and independent trust root per release experiment."""
+import ipaddress
+import json
+import re
+
+import delivery_gate
+import lab
+import migrate
+import oci
+import releases
+from lab import APPS, SERVICES, get, require, run
+
+
+def expect_rejection(call, reason):
+    try:
+        call()
+    except RuntimeError as exc:
+        if reason in str(exc):
+            return reason
+        raise
+    raise RuntimeError('Negative gate incorrectly accepted')
+
+
+def nodes():
+    return [n for n in lab.owned() if lab.single_node() or not n.endswith('-control-plane')]
+
+
+def inspect(node, ref, config):
+    info = json.loads(run('docker', 'exec', node, 'crictl', 'inspecti', '-o', 'json', ref))['status']
+    require(info['id'] == config and ref in info['repoDigests'], 'Node image mismatch')
+    return dict(node=node, ref=ref, config=config)
+
+
+def preload(cid, bundles):
+    """Map only the lab registry name, in an owned node, while fetching the approved bytes."""
+    targets = nodes()
+    run('docker', 'network', 'connect', lab.NAME, cid)
+    try:
+        networks = json.loads(run('docker', 'inspect', '--format', '{{json .NetworkSettings.Networks}}', cid))
+        addr = ipaddress.IPv4Address(networks[lab.NAME]['IPAddress'])
+        require(addr.is_private, 'Expected an isolated registry bridge')
+        for node in targets:
+            for bundle in bundles:
+                for service in SERVICES:
+                    ref = bundle.ref(service, cached=False)
+                    directory = '/etc/containerd/certs.d/' + ref.split('/')[0]
+                    run('docker', 'exec', '-i', node, 'sh', '-ec',
+                        'mkdir -p "$1"; cat > "$1/hosts.toml"', 'nm', directory,
+                        data=f'server = "http://{addr}:5000"\n')
+                    lab.guarded(['docker', 'exec', node, 'crictl', 'pull', ref])
+                    bundle.evidence['nodes'].append(inspect(node, ref, bundle.config(service)))
+    finally:
+        run('docker', 'network', 'disconnect', lab.NAME, cid)
+
+
+class Bundle:
+    def __init__(self, registry, signer, report, output):
+        self.registry, self.signer, self.report = registry, signer, report
+        self.revision = report['revision']
+        require(self.revision in (oci.BASE, migrate.REV) and migrate.REV != oci.BASE, 'Unknown version')
+        delivery_gate.verify(report, self.revision, output)
+        self.approved = oci.digest(oci.encode(report))
+        require(oci.digest((output / 'approved.json').read_bytes()) == self.approved, 'Approval mismatch')
+        self.evidence = dict(revision=self.revision, approved=self.approved, signatures={}, negative={},
+                             nodes=[], pods=[], deployments=[])
+        for service in SERVICES:
+            ref = self.source(service)
+            args = ref, service, self.revision, self.approved
+            unsigned = signer.unsigned(*args)
+            self.evidence['signatures'][service] = signer.sign(*args)
+            if service == 'payment':
+                self.evidence['negative'].update(signer.negatives(*args), unsigned=unsigned)
+                changed = dict(report['origins'][service], manifest='sha256:' + '0' * 64)
+                self.evidence['negative']['digest'] = expect_rejection(
+                    lambda: registry.check(service, self.revision, changed), 'unapproved digest')
+
+    def moved(self, deploy):
+        service = 'payment'
+        _, doc = self.registry.request(service, self.revision)
+        other = dict(doc, annotations={'lab': 'retargeted'})
+        try:
+            self.registry.request(service, self.revision, oci.encode(other))
+            self.evidence['negative']['moved'] = expect_rejection(deploy, 'Tag moved')
+        finally:
+            self.registry.request(service, self.revision, oci.encode(doc))
+        self.ref(service)
+
+    def config(self, service):
+        return self.report['images'][service]['id']
+
+    def source(self, service):
+        require(self.approved == oci.digest(oci.encode(self.report)), 'Approval changed')
+        item = self.report['origins'][service]
+        require(item['config'] == self.config(service), 'Untested config')
+        return self.registry.check(service, self.revision, item)
+
+    def ref(self, service, cached=True):
+        ref = self.source(service)
+        self.signer.verify(ref, service, self.revision, self.approved)
+        if cached:
+            for node in nodes():
+                inspect(node, ref, self.config(service))
+        return ref
+
+    def observe(self, service, pod):
+        ref = self.source(service)
+        spec = pod['spec']
+        container, = spec['containers']
+        status, = pod['status']['containerStatuses']
+        require(container['image'] == ref and container['imagePullPolicy'] == 'Never' and
+                status['imageID'].removeprefix('docker-pullable://') in
+                (ref, self.config(service), ref.split('@')[1]), 'Unexpected running image')
+        record = inspect(spec['nodeName'], ref, self.config(service))
+        self.evidence['pods'].append(dict(record, uid=pod['metadata']['uid'], name=pod['metadata']['name'],
+                                          imageID=status['imageID']))
+
+    def audit(self, service):
+        pods = get('pods', APPS, '-l', f'app in ({service},{service}-migrate)')['items']
+        roles = set()
+        for pod in pods:
+            role = pod['metadata']['labels'].get('role')
+            if role not in ('migrate', 'api', 'worker', 'server') or pod['metadata'].get('deletionTimestamp'):
+                continue
+            if role == 'migrate':
+                require(pod['status']['phase'] == 'Succeeded', 'Migration incomplete')
+            else:
+                require(pod['status']['containerStatuses'][0]['ready'], 'Workload unavailable')
+            self.observe(service, pod)
+            roles.add(role)
+        expected = {'api', 'worker'} if service == 'trade' else {'server'}
+        if service == 'payment':
+            expected.add('worker')
+        require(roles == expected | {'migrate'}, 'Missing delivery role')
+
+    def command(self, service, action, *args):
+        return releases.command(service, action, *args, verified=self)
+
+    def deploy(self, service, *, pause='', unready=False):
+        require(lab.headroom() >= 8, 'Pause before delivery: low memory')
+        ref = self.ref(service)
+        options = ['--set-string', 'revision=' + self.revision, '--set-string', 'deliveryRef=' + ref]
+        settings = dict(inventory='server.replicas=2', trade='api.replicas=1,worker.replicas=2',
+                        payment='worker.replicas=1,worker.leaseSeconds=45', channel='')
+        if settings[service]:
+            options.extend(['--set', settings[service]])
+        if pause:
+            require(service == 'payment' and pause == 'ack', 'Unsupported pause')
+            options.extend(['--set-string', 'worker.pause=ack'])
+        if unready:
+            require(service == 'payment' and self.revision == migrate.REV, 'Only candidate payment')
+            options.extend(['--set', 'deliveryUnready=true'])
+        rendered = releases.helm('template', service, releases.CHART, *options)
+        images = re.findall(r'^\s*"?image"?:\s*"?([^",\s]+)', rendered, re.M)
+        require(len(images) == dict(channel=3, inventory=2, trade=4, payment=4)[service]
+                and set(images) == {ref} and 'kind: Secret' not in rendered, 'Unsafe Helm images')
+        self.evidence['deployments'].append(dict(service=service, ref=ref, pause=pause, unready=unready))
+        print('Deploying', service, ref, flush=True)
+        releases.helm('upgrade', '--install', service, releases.CHART, '--atomic', '--wait',
+                      '--timeout', '55s' if unready else '3m', *options)
+        require(not unready, 'Unready rollout succeeded')
+        self.audit(service)

@@ -9,6 +9,10 @@
 {{- if $runtime -}}
 {{- $account = printf "%s-%s" $service .role -}}
 {{- end -}}
+{{- $ref := .root.Values.deliveryRef -}}
+{{- if and $ref (not (regexMatch (printf "^127[.]0[.]0[.]1:[1-9][0-9]{3,4}/nm/%s@sha256:[a-f0-9]{64}$" $service) $ref)) }}
+{{- fail "Invalid delivery reference" }}
+{{- end }}
 metadata:
   labels:
     app: {{ ternary $account $service $migration }}
@@ -29,7 +33,7 @@ spec:
     fsGroup: 10001
   containers:
     - name: {{ ternary "flyway" $service $migration }}
-      image: {{ printf "nexamall/%s:%s" $service .root.Values.revision | quote }}
+      image: {{ default (printf "nexamall/%s:%s" $service .root.Values.revision) $ref | quote }}
       imagePullPolicy: Never
       securityContext:
         allowPrivilegeEscalation: false

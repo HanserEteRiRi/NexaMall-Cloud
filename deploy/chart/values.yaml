@@ -1,5 +1,6 @@
 # Always supply --set-string revision=<full commit> (including offline templates).
 revision: ""
+deliveryRef: ""
 tracing:
   enabled: false
 metrics:
