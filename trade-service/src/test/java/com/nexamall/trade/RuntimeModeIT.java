@@ -4,16 +4,44 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 import com.nexamall.trade.TradeProcessIT.Child;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RuntimeModeIT {
+    @Test
+    void packagedApiResolvesTheHeadlessTargetAndReusesItsChannel(@TempDir Path temp) throws Exception {
+        Path hosts = Files.writeString(temp.resolve("hosts"), "127.0.0.1 localhost inventory-headless inventory\n");
+        try (var pg = EmbeddedPostgres.start(); var client = HttpClient.newHttpClient()) {
+            TradeProcessIT.createDatabase(pg, "inventory");
+            TradeProcessIT.createDatabase(pg, "trade");
+            try (var inventory = TradeProcessIT.start(pg, "inventory", "--inventory.grpc.mode=local",
+                    "--inventory.grpc.port=0")) {
+                int target = inventory.listening.get(45, TimeUnit.SECONDS);
+                try (var api = TradeProcessIT.startWithHosts(pg, "trade", hosts, "--trade.role=api",
+                        "--trade.api.port=0", "--trade.probe=true", "--trade.inventory.mode=headless",
+                        "--trade.inventory.port=" + target)) {
+                    int port = api.listening.get(45, TimeUnit.SECONDS);
+                    for (int i = 0; i < 2; i++) {
+                        String result = request(client, port, "/probe", "target=headless", 200);
+                        assertThat(result).endsWith("errors=0");
+                        String trace = result.split(" ")[0];
+                        assertThat(inventory.output.toString().lines()
+                                .filter(line -> line.contains(trace + " method=Find"))).hasSize(12);
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void headlessResolverAndRoundRobinAreOnTheRuntimeClasspath() {
         assertThat(io.grpc.LoadBalancerRegistry.getDefaultRegistry().getProvider("round_robin")).isNotNull();

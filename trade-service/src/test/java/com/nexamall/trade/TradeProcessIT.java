@@ -657,12 +657,18 @@ class TradeProcessIT {
     }
 
     static Child start(EmbeddedPostgres postgres, String service, String... arguments) throws IOException {
+        return startWithHosts(postgres, service, null, arguments);
+    }
+
+    static Child startWithHosts(EmbeddedPostgres postgres, String service, Path hosts, String... arguments)
+            throws IOException {
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-jar", System.getProperty(service + ".jar"), "--spring.profiles.active=local",
                 "--spring.datasource.url=" + postgres.getJdbcUrl(service + "_app", service),
                 "--spring.datasource.username=" + service + "_app",
                 "--spring.flyway.url=" + postgres.getJdbcUrl(service + "_app", service),
                 "--spring.flyway.user=" + service + "_app"));
+        if (hosts != null) command.add(1, "-Djdk.net.hosts.file=" + hosts);
         var coverage = ChildCoverage.configure(command, service);
         command.addAll(List.of(arguments));
         return new Child(new ProcessBuilder(command).redirectErrorStream(true).start(), coverage);

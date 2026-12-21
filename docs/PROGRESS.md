@@ -364,3 +364,7 @@ C.4、C.5 Verify 50822613481、50823295970 均成功。Worker acceptance 5082332
 C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客户端未就绪，所属集群清理成功。发现 Docker 上下文遗漏了交易 DNS 的 SPI 注册文件。只补该文件，镜像导出时验证 app.jar 内的实现名，并在常驻升级后等待实际 Deployment 就绪。C.7 kind 50825641717 构建时 Maven Central 返回 HTTP 429，未创建集群。保持原仓库和依赖版本，随修正提交重跑。
 
 用本机 Java 25 按 Dockerfile 分层提取，app.jar 内注册值为 com.nexamall.trade.InventoryDns。13 项离线检查通过。
+
+### M6-C.7 地址刷新线程复核
+
+检查本机 grpc-core 1.84.1 的 onResult2 实现，发现其要求通道同步上下文。解析仍在专用线程，通知改为通过该上下文提交。新增 RuntimeModeIT#packagedApiResolvesTheHeadlessTargetAndReusesItsChannel，独立交易 JVM 使用临时 hosts 文件解析至回环库存进程。离线 verify 单项及 SpotBugs 通过，连续两组各 12 次 Find 且服务端 trace 匹配。此项只验证真实 RPC 和打包加载，多地址分配另看集群实测。

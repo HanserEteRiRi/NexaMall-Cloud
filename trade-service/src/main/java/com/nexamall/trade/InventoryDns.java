@@ -40,7 +40,7 @@ public final class InventoryDns extends NameResolverProvider {
         return new NameResolver() {
             private final java.util.concurrent.ScheduledExecutorService refresh =
                     Executors.newSingleThreadScheduledExecutor();
-            private List<EquivalentAddressGroup> previous = List.of();
+            private volatile List<EquivalentAddressGroup> previous = List.of();
 
             @Override
             public String getServiceAuthority() {
@@ -57,7 +57,10 @@ public final class InventoryDns extends NameResolverProvider {
                         if (!addresses.equals(previous) && !refresh.isShutdown()) {
                             var result = ResolutionResult.newBuilder()
                                     .setAddressesOrError(StatusOr.fromValue(addresses)).build();
-                            if (listener.onResult2(result).isOk()) previous = addresses;
+                            // onResult2 must run on the channel's synchronization context, not the DNS executor.
+                            args.getSynchronizationContext().execute(() -> {
+                                if (!refresh.isShutdown() && listener.onResult2(result).isOk()) previous = addresses;
+                            });
                         }
                     } catch (UnknownHostException failure) {
                         previous = List.of();
