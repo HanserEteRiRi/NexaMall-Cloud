@@ -11,7 +11,7 @@ import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import org.springframework.context.annotation.*;
 import org.springframework.core.annotation.Order;
-import org.springframework.security.config.Customizer;
+
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -40,10 +40,45 @@ class SecurityConfig {
     }
 
     @Bean
+    org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer<
+            org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext> claims(Clients clients) {
+        return context -> {
+            var principal=context.getPrincipal();
+            if (principal==null || !(principal.getDetails() instanceof Sessions.User user)) throw Grants.invalid();
+            var pc=clients.pc(context.getRegisteredClient().getId());
+            if (!pc.domain().equals(user.domain())) throw Grants.invalid();
+            boolean access="access_token".equals(context.getTokenType().getValue());
+            context.getClaims().subject(user.account().toString())
+                    .audience(java.util.List.of(access ? pc.audience() : pc.id()))
+                    .claim("domain",user.domain()).claim("ver",user.version())
+                    .claim("token_use",access?"access":"id").claim("sid",user.id().toString())
+                    .claim("amr",java.util.List.of(user.method().split("[+]")))
+                    .expiresAt(java.time.Instant.now().plusSeconds(300));
+        };
+    }
+
+    private static void capabilities(java.util.Map<String,Object> values) {
+        values.keySet().removeIf(k -> k.startsWith("revocation_") || k.startsWith("introspection_")
+                || k.startsWith("device_") || k.startsWith("pushed_") || k.startsWith("userinfo_")
+                || k.startsWith("end_session_") || k.startsWith("registration_"));
+        values.put("grant_types_supported",java.util.List.of("authorization_code"));
+        values.put("response_types_supported",java.util.List.of("code"));
+        values.put("token_endpoint_auth_methods_supported",java.util.List.of("none"));
+        values.put("code_challenge_methods_supported",java.util.List.of("S256"));
+        values.put("scopes_supported",java.util.List.of("openid","buyer.read","merchant.read","platform.read"));
+    }
+
+    @Bean
     @Order(1)
-    SecurityFilterChain protocol(HttpSecurity http) throws Exception {
+    SecurityFilterChain protocol(HttpSecurity http, Clients clients, Sessions sessions) throws Exception {
         var server = new OAuth2AuthorizationServerConfigurer();
-        http.securityMatcher(server.getEndpointsMatcher()).with(server, s -> s.oidc(Customizer.withDefaults()))
+        http.addFilterAfter(new ProtocolBoundary(clients,sessions),
+                        org.springframework.security.web.context.SecurityContextHolderFilter.class)
+                .securityMatcher(server.getEndpointsMatcher()).with(server, s -> s
+                        .authorizationServerMetadataEndpoint(e -> e.authorizationServerMetadataCustomizer(
+                                m -> m.claims(SecurityConfig::capabilities)))
+                        .oidc(o -> o.providerConfigurationEndpoint(e -> e.providerConfigurationCustomizer(
+                                m -> m.claims(SecurityConfig::capabilities)))))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(c -> c.disable())
                 .authorizeHttpRequests(a -> a.anyRequest().authenticated());
