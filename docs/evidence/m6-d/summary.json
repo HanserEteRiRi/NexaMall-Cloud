@@ -1,0 +1,410 @@
+{
+  "revision": "e43d081271b2c0ac8583208986f2873395f47796",
+  "images": {
+    "inventory": "sha256:136829accdcf8f55ba2caabdef0a4bde113b77116e64588a6742ff9ae894ff99",
+    "trade": "sha256:a32beb38d61865f57e5f2d5acc1903ec19df9ea4b5f2b4fb4cd9b084148dfa5d",
+    "payment": "sha256:b5c25e3ec519b6b5c2973684082b03aea07eb2007d84a1d60cb53df8a2fb6b1a",
+    "channel": "sha256:4c7cabb50391cc67f51ece5e72e935f12eddd856a352149625a7372b13f51413"
+  },
+  "baseline": {
+    "first_submit_without_collector": true,
+    "reserved_units": 5,
+    "snapshots": [
+      {
+        "Reserve": {
+          "count": 1.0,
+          "series": 1
+        },
+        "orders": 1,
+        "submit": {
+          "count": 1.0,
+          "series": 1
+        }
+      },
+      {
+        "Reserve": {
+          "count": 5.0,
+          "series": 1
+        },
+        "orders": 5,
+        "submit": {
+          "count": 5.0,
+          "series": 1
+        }
+      }
+    ]
+  },
+  "observe": {
+    "panels": {
+      "nm-infra": 9,
+      "nm-java": 9,
+      "nm-kafka": 10,
+      "nm-money": 7,
+      "nm-trade": 10
+    },
+    "no_data": [],
+    "events": 23,
+    "traces": 8,
+    "min_available_gib": 11.36,
+    "timeline": null,
+    "alerts": []
+  },
+  "fault": {
+    "panels": {
+      "nm-infra": 9,
+      "nm-java": 9,
+      "nm-kafka": 10,
+      "nm-money": 7,
+      "nm-trade": 10
+    },
+    "no_data": [],
+    "events": 24,
+    "traces": 6,
+    "min_available_gib": 11.23,
+    "timeline": {
+      "collector_down_ms": 1797874060093,
+      "paid_confirmed_by_ms": 1797874073278,
+      "collector_back_ms": 1797874074594,
+      "stock_visible_by_ms": 1797874081554,
+      "stock_line": "01a299a5-443f-7e27-b2f1-beff3ce4dd66|01a299a4-ef89-756e-991a-ff8a48be50b8|1",
+      "owner": "trade-worker-84876fd7f-rpnc9-63430c95-ddb7-4c50-86d9-3be81838f4eb",
+      "victim": "trade-worker-84876fd7f-rpnc9",
+      "generation": 3,
+      "kill_start_ms": 1797874082182,
+      "killed_by_ms": 1797874082385,
+      "expires_ms": 1797874110008,
+      "remaining_at_observation_ms": 27623,
+      "lag_zero_ms": 1797874086699,
+      "paid_outbox_ms": 1797874069684,
+      "refund_outbox_ms": 1797874079014,
+      "successor": "trade-worker-84876fd7f-nkfd9-f491edd3-eb46-45cc-a1b4-c94d43091c52",
+      "successor_pod": "trade-worker-84876fd7f-nkfd9",
+      "new_generation": 4,
+      "claimed_ms": 1797874110525,
+      "finished_ms": 1797874110542,
+      "expired_to_claim_ms": 517,
+      "claim_to_finish_ms": 17,
+      "observed_kill_to_finish_ms": 28157
+    },
+    "alerts": [
+      {
+        "received_ms": 1797874094190,
+        "name": "RestockStalled",
+        "status": "firing",
+        "fingerprint": "17cff92aa6817bb4",
+        "start": "2026-12-21T17:28:13.185Z",
+        "end": "0001-01-01T00:00:00Z"
+      },
+      {
+        "received_ms": 1797874119193,
+        "name": "RestockStalled",
+        "status": "resolved",
+        "fingerprint": "17cff92aa6817bb4",
+        "start": "2026-12-21T17:28:13.185Z",
+        "end": "2026-12-21T17:28:37.185Z"
+      }
+    ]
+  },
+  "hpa": {
+    "fixed": {
+      "requested": 1,
+      "ready": 1,
+      "final_ready": 1,
+      "max_connections": 2,
+      "max_active": 1,
+      "max_lock_waits": 0,
+      "all_clients_peak": 37,
+      "server_limit": 100,
+      "observed_commits": 21108,
+      "observed_rollbacks": 0,
+      "events": [],
+      "phases": {
+        "cooldown": {
+          "planned": 375,
+          "sent": 375,
+          "dropped": 0,
+          "ok": 375,
+          "errors": 0,
+          "throughput": 3.0,
+          "p95_ms": 1.85,
+          "p99_ms": 2.285,
+          "pods": {
+            "trade-api-6cf8c9b67d-kdcld": 375
+          },
+          "error_percent": 0.0
+        },
+        "steady": {
+          "planned": 11250,
+          "sent": 11250,
+          "dropped": 0,
+          "ok": 11250,
+          "errors": 0,
+          "throughput": 150.0,
+          "p95_ms": 1.004,
+          "p99_ms": 1.687,
+          "pods": {
+            "trade-api-6cf8c9b67d-kdcld": 11250
+          },
+          "error_percent": 0.0
+        },
+        "step": {
+          "planned": 6750,
+          "sent": 6750,
+          "dropped": 0,
+          "ok": 6750,
+          "errors": 0,
+          "throughput": 150.0,
+          "p95_ms": 1.41,
+          "p99_ms": 2.064,
+          "pods": {
+            "trade-api-6cf8c9b67d-kdcld": 6750
+          },
+          "error_percent": 0.0
+        },
+        "warmup": {
+          "planned": 125,
+          "sent": 125,
+          "dropped": 0,
+          "ok": 125,
+          "errors": 0,
+          "throughput": 5.0,
+          "p95_ms": 4.198,
+          "p99_ms": 139.79,
+          "pods": {
+            "trade-api-6cf8c9b67d-kdcld": 125
+          },
+          "error_percent": 0.0
+        }
+      },
+      "startup": {
+        "trade-api-6cf8c9b67d-kdcld": {
+          "created_ms": 1797872966000,
+          "ready_ms": 1797872972000,
+          "cold_ms": 6000,
+          "first_ms": 1797872989320,
+          "ready_to_first_ms": 17320
+        }
+      }
+    },
+    "elastic": {
+      "requested": 3,
+      "ready": 3,
+      "final_ready": 1,
+      "max_connections": 6,
+      "max_active": 0,
+      "max_lock_waits": 0,
+      "all_clients_peak": 41,
+      "server_limit": 100,
+      "observed_commits": 21211,
+      "observed_rollbacks": 0,
+      "events": [
+        {
+          "at": "2026-12-21T17:14:47Z",
+          "reason": "FailedGetResourceMetric",
+          "count": 1,
+          "message": "failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)"
+        },
+        {
+          "at": "2026-12-21T17:14:47Z",
+          "reason": "FailedComputeMetricsReplicas",
+          "count": 1,
+          "message": "invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)"
+        },
+        {
+          "at": "2026-12-21T17:15:02Z",
+          "reason": "SuccessfulRescale",
+          "count": 1,
+          "message": "New size: 3; reason: cpu resource utilization (percentage of request) above target"
+        },
+        {
+          "at": "2026-12-21T17:18:02Z",
+          "reason": "SuccessfulRescale",
+          "count": 1,
+          "message": "New size: 1; reason: All metrics below target"
+        }
+      ],
+      "phases": {
+        "cooldown": {
+          "planned": 375,
+          "sent": 375,
+          "dropped": 0,
+          "ok": 375,
+          "errors": 0,
+          "throughput": 3.0,
+          "p95_ms": 2.184,
+          "p99_ms": 2.769,
+          "pods": {
+            "trade-api-54c99f9db5-9sq68": 276,
+            "trade-api-54c99f9db5-lwtck": 51,
+            "trade-api-54c99f9db5-z8pzp": 48
+          },
+          "error_percent": 0.0
+        },
+        "steady": {
+          "planned": 11250,
+          "sent": 11250,
+          "dropped": 0,
+          "ok": 11250,
+          "errors": 0,
+          "throughput": 150.0,
+          "p95_ms": 1.283,
+          "p99_ms": 1.951,
+          "pods": {
+            "trade-api-54c99f9db5-9sq68": 3733,
+            "trade-api-54c99f9db5-lwtck": 3756,
+            "trade-api-54c99f9db5-z8pzp": 3761
+          },
+          "error_percent": 0.0
+        },
+        "step": {
+          "planned": 6750,
+          "sent": 6750,
+          "dropped": 0,
+          "ok": 6750,
+          "errors": 0,
+          "throughput": 150.0,
+          "p95_ms": 1.857,
+          "p99_ms": 2.481,
+          "pods": {
+            "trade-api-54c99f9db5-9sq68": 2256,
+            "trade-api-54c99f9db5-lwtck": 2258,
+            "trade-api-54c99f9db5-z8pzp": 2236
+          },
+          "error_percent": 0.0
+        },
+        "warmup": {
+          "planned": 125,
+          "sent": 125,
+          "dropped": 0,
+          "ok": 125,
+          "errors": 0,
+          "throughput": 5.0,
+          "p95_ms": 27.833,
+          "p99_ms": 360.985,
+          "pods": {
+            "trade-api-54c99f9db5-9sq68": 112,
+            "trade-api-54c99f9db5-lwtck": 7,
+            "trade-api-54c99f9db5-z8pzp": 6
+          },
+          "error_percent": 0.0
+        }
+      },
+      "startup": {
+        "trade-api-54c99f9db5-9sq68": {
+          "created_ms": 1797873272000,
+          "ready_ms": 1797873279000,
+          "cold_ms": 7000,
+          "first_ms": 1797873289168,
+          "ready_to_first_ms": 10168
+        },
+        "trade-api-54c99f9db5-lwtck": {
+          "created_ms": 1797873302000,
+          "ready_ms": 1797873309000,
+          "cold_ms": 7000,
+          "first_ms": 1797873311222,
+          "ready_to_first_ms": 2222
+        },
+        "trade-api-54c99f9db5-z8pzp": {
+          "created_ms": 1797873302000,
+          "ready_ms": 1797873309000,
+          "cold_ms": 7000,
+          "first_ms": 1797873309752,
+          "ready_to_first_ms": 752
+        }
+      }
+    }
+  },
+  "keda": {
+    "fixed": {
+      "requested": 1,
+      "ready": 1,
+      "final_ready": 1,
+      "max_connections": 3,
+      "max_active": 1,
+      "max_lock_waits": 0,
+      "all_clients_peak": 37,
+      "server_limit": 100,
+      "observed_commits": 58166,
+      "observed_rollbacks": 0,
+      "events": [],
+      "peak_sampled_lag": 55852,
+      "duplicates_observed": {
+        "trade-results-5bcc94b946-rfsh6": 60000
+      },
+      "max_recovery_age_s": 0.0,
+      "partitions": {
+        "end": [
+          20000,
+          20002,
+          20000
+        ],
+        "committed": [
+          20000,
+          20002,
+          20000
+        ],
+        "lag": [
+          0,
+          0,
+          0
+        ],
+        "total_lag": 0
+      },
+      "sent": 60000,
+      "start_to_observed_catchup_ms": 45922
+    },
+    "elastic": {
+      "requested": 3,
+      "ready": 3,
+      "final_ready": 1,
+      "max_connections": 8,
+      "max_active": 3,
+      "max_lock_waits": 1,
+      "all_clients_peak": 42,
+      "server_limit": 100,
+      "observed_commits": 56537,
+      "observed_rollbacks": 0,
+      "events": [
+        {
+          "at": "2026-12-21T17:00:10Z",
+          "reason": "SuccessfulRescale",
+          "count": 1,
+          "message": "New size: 3; reason: external metric s0-kafka-payment-results-v1(&LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: trade-results,},MatchExpressions:[]LabelSelectorRequirement{},}) above target"
+        },
+        {
+          "at": "2026-12-21T17:01:25Z",
+          "reason": "SuccessfulRescale",
+          "count": 1,
+          "message": "New size: 1; reason: All metrics below target"
+        }
+      ],
+      "peak_sampled_lag": 51346,
+      "duplicates_observed": {
+        "trade-results-5bcc94b946-rfsh6": 29765,
+        "trade-results-5bcc94b946-r22zm": 14403,
+        "trade-results-5bcc94b946-s2gdz": 15832
+      },
+      "max_recovery_age_s": 0.0,
+      "partitions": {
+        "end": [
+          40000,
+          40002,
+          40000
+        ],
+        "committed": [
+          40000,
+          40002,
+          40000
+        ],
+        "lag": [
+          0,
+          0,
+          0
+        ],
+        "total_lag": 0
+      },
+      "sent": 60000,
+      "start_to_observed_catchup_ms": 41470
+    }
+  }
+}

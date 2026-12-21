@@ -274,6 +274,8 @@ gRPC 入口校验标准 UUIDv7 文本、正整数店铺和 SKU 标识及正数�
 
 ## 观测和弹性实验
 
+[同一批镜像的实测报告](docs/M6-D-RESULTS.md)记录接管时间、两组扩缩对照、原始计数和未覆盖场景。
+
 `gh workflow run kind.yml --ref main -f experiment=suite` 在同一个 Linux runner 上构建一次镜像，串行冷建、回收六个隔离环境，再跑常驻进程故障回归。该命令只适合专属测试环境。采集、伸缩控制器和模拟故障默认关闭。
 
 - [观测手册](docs/LAB-OBSERVE.md)包含基线、五类仪表盘、日志和追踪、告警与强杀接管的复现路径。

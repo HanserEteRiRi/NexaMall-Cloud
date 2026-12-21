@@ -1,0 +1,731 @@
+{
+  "revision": "e43d081271b2c0ac8583208986f2873395f47796",
+  "tools": {
+    "grafana/grafana:12.3.2": "grafana/grafana@sha256:ba93c9d192e58b23e064c7f501d453426ccf4a85065bf25b705ab1e98602bfb1",
+    "grafana/loki:3.5.5": "grafana/loki@sha256:31628519045e7f28692a7ae73b4a3fd293dccb425585ed5d16ceea3b5c9592e6",
+    "grafana/tempo:2.8.2": "grafana/tempo@sha256:0ef775495967cd5d7a6b2e146b6ea695d624803c8db8349fb8ce4164f719f9b7",
+    "otel/opentelemetry-collector-contrib:0.132.0": "otel/opentelemetry-collector-contrib@sha256:e0f565815b2b8e78eb9fdbb80f6190c921ab323aaa8ccceab3255c6d4225f4af",
+    "prom/alertmanager:v0.28.1": "prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba",
+    "prom/prometheus:v3.5.0": "prom/prometheus@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996",
+    "python:3.13.5-alpine3.22": "python@sha256:37b14db89f587f9eaa890e4a442a3fe55db452b69cca1403cc730bd0fbdc8aaf"
+  },
+  "min_available_gib": 11.36,
+  "disk_gib": 75.74,
+  "control_alerts": [],
+  "queries": {
+    "nm-infra": [
+      {"title":"已就绪副本","unit":"short","expr":"sum(nm_lab_ready{job=\"infrastructure\"})","samples":[{"labels":{},"at":1797874662.21,"value":6.0}],"source":"instant"},
+      {"title":"当前副本","unit":"short","expr":"sum(nm_lab_replicas{job=\"infrastructure\"})","samples":[{"labels":{},"at":1797874662.214,"value":6.0}],"source":"instant"},
+      {"title":"重启次数","unit":"short","expr":"sum(nm_lab_restarts{job=\"infrastructure\"})","samples":[{"labels":{},"at":1797874662.217,"value":0.0}],"source":"instant"},
+      {
+        "title": "进程 CPU 使用率",
+        "unit": "percentunit",
+        "expr": "max by (pod) (process_cpu_usage{job=\"apps\"} >= 0)",
+        "samples": [{"labels":{"pod":"inventory-7c6b7b75fc-x7xzp"},"at":1797874662.22,"value":0.008823529411764706},{"labels":{"pod":"payment-8db468b5b-84vqf"},"at":1797874662.22,"value":0.02},{"labels":{"pod":"payment-worker-5d656fcfcf-wz56v"},"at":1797874662.22,"value":0.015384615384615385},{"labels":{"pod":"channel-6b57d99f74-x9z9g"},"at":1797874662.22,"value":0.0125},{"labels":{"pod":"trade-worker-6d4fbdccd5-snf2g"},"at":1797874662.22,"value":0.02564102564102564},{"labels":{"pod":"trade-api-6694f586-vpnn7"},"at":1797874662.22,"value":0.014285714285714285}],
+        "source": "instant"
+      },
+      {
+        "title": "JVM 已用内存",
+        "unit": "bytes",
+        "expr": "sum by (pod) (jvm_memory_used_bytes{job=\"apps\"})",
+        "samples": [{"labels":{"pod":"inventory-7c6b7b75fc-x7xzp"},"at":1797874662.225,"value":117911592.0},{"labels":{"pod":"payment-8db468b5b-84vqf"},"at":1797874662.225,"value":95439480.0},{"labels":{"pod":"payment-worker-5d656fcfcf-wz56v"},"at":1797874662.225,"value":103546008.0},{"labels":{"pod":"channel-6b57d99f74-x9z9g"},"at":1797874662.225,"value":90371968.0},{"labels":{"pod":"trade-worker-6d4fbdccd5-snf2g"},"at":1797874662.225,"value":124574080.0},{"labels":{"pod":"trade-api-6694f586-vpnn7"},"at":1797874662.225,"value":106120936.0}],
+        "source": "instant"
+      },
+      {
+        "title": "CPU 限额",
+        "unit": "cores",
+        "expr": "nm_lab_cpu_limit_cores{job=\"infrastructure\"}",
+        "samples": [{"labels":{"__name__":"nm_lab_cpu_limit_cores","instance":"discovery:8000","job":"infrastructure","role":"server","service":"inventory"},"at":1797874662.228,"value":2.0},{"labels":{"__name__":"nm_lab_cpu_limit_cores","instance":"discovery:8000","job":"infrastructure","role":"server","service":"payment"},"at":1797874662.228,"value":2.0},{"labels":{"__name__":"nm_lab_cpu_limit_cores","instance":"discovery:8000","job":"infrastructure","role":"server","service":"channel"},"at":1797874662.228,"value":2.0},{"labels":{"__name__":"nm_lab_cpu_limit_cores","instance":"discovery:8000","job":"infrastructure","role":"api","service":"trade"},"at":1797874662.228,"value":1.0},{"labels":{"__name__":"nm_lab_cpu_limit_cores","instance":"discovery:8000","job":"infrastructure","role":"worker","service":"trade"},"at":1797874662.228,"value":1.0},{"labels":{"__name__":"nm_lab_cpu_limit_cores","instance":"discovery:8000","job":"infrastructure","role":"worker","service":"payment"},"at":1797874662.228,"value":1.0}],
+        "source": "instant"
+      },
+      {
+        "title": "内存限额",
+        "unit": "bytes",
+        "expr": "nm_lab_memory_limit_bytes{job=\"infrastructure\"}",
+        "samples": [{"labels":{"__name__":"nm_lab_memory_limit_bytes","instance":"discovery:8000","job":"infrastructure","role":"server","service":"inventory"},"at":1797874662.231,"value":671088640.0},{"labels":{"__name__":"nm_lab_memory_limit_bytes","instance":"discovery:8000","job":"infrastructure","role":"server","service":"payment"},"at":1797874662.231,"value":671088640.0},{"labels":{"__name__":"nm_lab_memory_limit_bytes","instance":"discovery:8000","job":"infrastructure","role":"server","service":"channel"},"at":1797874662.231,"value":671088640.0},{"labels":{"__name__":"nm_lab_memory_limit_bytes","instance":"discovery:8000","job":"infrastructure","role":"api","service":"trade"},"at":1797874662.231,"value":536870912.0},{"labels":{"__name__":"nm_lab_memory_limit_bytes","instance":"discovery:8000","job":"infrastructure","role":"worker","service":"trade"},"at":1797874662.231,"value":671088640.0},{"labels":{"__name__":"nm_lab_memory_limit_bytes","instance":"discovery:8000","job":"infrastructure","role":"worker","service":"payment"},"at":1797874662.231,"value":671088640.0}],
+        "source": "instant"
+      },
+      {
+        "title": "就绪副本分布",
+        "unit": "short",
+        "expr": "nm_lab_ready{job=\"infrastructure\"}",
+        "samples": [{"labels":{"__name__":"nm_lab_ready","instance":"discovery:8000","job":"infrastructure","role":"server","service":"inventory"},"at":1797874662.235,"value":1.0},{"labels":{"__name__":"nm_lab_ready","instance":"discovery:8000","job":"infrastructure","role":"server","service":"payment"},"at":1797874662.235,"value":1.0},{"labels":{"__name__":"nm_lab_ready","instance":"discovery:8000","job":"infrastructure","role":"server","service":"channel"},"at":1797874662.235,"value":1.0},{"labels":{"__name__":"nm_lab_ready","instance":"discovery:8000","job":"infrastructure","role":"api","service":"trade"},"at":1797874662.235,"value":1.0},{"labels":{"__name__":"nm_lab_ready","instance":"discovery:8000","job":"infrastructure","role":"worker","service":"trade"},"at":1797874662.235,"value":1.0},{"labels":{"__name__":"nm_lab_ready","instance":"discovery:8000","job":"infrastructure","role":"worker","service":"payment"},"at":1797874662.235,"value":1.0}],
+        "source": "instant"
+      },
+      {
+        "title": "副本数变化事件",
+        "unit": "short",
+        "expr": "nm_lab_scale_changes_total{job=\"infrastructure\"}",
+        "samples": [{"labels":{"__name__":"nm_lab_scale_changes_total","instance":"discovery:8000","job":"infrastructure","role":"server","service":"inventory"},"at":1797874662.238,"value":0.0},{"labels":{"__name__":"nm_lab_scale_changes_total","instance":"discovery:8000","job":"infrastructure","role":"server","service":"payment"},"at":1797874662.238,"value":0.0},{"labels":{"__name__":"nm_lab_scale_changes_total","instance":"discovery:8000","job":"infrastructure","role":"server","service":"channel"},"at":1797874662.238,"value":0.0},{"labels":{"__name__":"nm_lab_scale_changes_total","instance":"discovery:8000","job":"infrastructure","role":"api","service":"trade"},"at":1797874662.238,"value":0.0},{"labels":{"__name__":"nm_lab_scale_changes_total","instance":"discovery:8000","job":"infrastructure","role":"worker","service":"trade"},"at":1797874662.238,"value":0.0},{"labels":{"__name__":"nm_lab_scale_changes_total","instance":"discovery:8000","job":"infrastructure","role":"worker","service":"payment"},"at":1797874662.238,"value":0.0}],
+        "source": "instant"
+      }
+    ],
+    "nm-java": [
+      {
+        "title": "堆内存合计",
+        "unit": "bytes",
+        "expr": "sum(jvm_memory_used_bytes{job=\"apps\",area=\"heap\"})",
+        "samples": [{"labels":{},"at":1797874662.25,"value":201936520.0}],
+        "source": "instant"
+      },
+      {
+        "title": "等待数据库连接的线程",
+        "unit": "short",
+        "expr": "sum(hikaricp_connections_pending{job=\"apps\"})",
+        "samples": [{"labels":{},"at":1797874662.254,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "业务调用错误数",
+        "unit": "short",
+        "expr": "sum(nm_calls_seconds_count{job=\"apps\",method!~\"ready|live|probe\",status!~\"200|OK\"}) or (0 * sum(nm_calls_seconds_count{job=\"apps\",method!~\"ready|live|probe\"}))",
+        "samples": [{"labels":{},"at":1797874662.257,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "堆内存按 Pod 分布",
+        "unit": "bytes",
+        "expr": "sum by (pod) (jvm_memory_used_bytes{job=\"apps\",area=\"heap\"})",
+        "samples": [{"labels":{"pod":"inventory-7c6b7b75fc-x7xzp"},"at":1797874662.26,"value":36467080.0},{"labels":{"pod":"payment-8db468b5b-84vqf"},"at":1797874662.26,"value":29160872.0},{"labels":{"pod":"payment-worker-5d656fcfcf-wz56v"},"at":1797874662.26,"value":37343464.0},{"labels":{"pod":"channel-6b57d99f74-x9z9g"},"at":1797874662.26,"value":25141128.0},{"labels":{"pod":"trade-worker-6d4fbdccd5-snf2g"},"at":1797874662.26,"value":36629104.0},{"labels":{"pod":"trade-api-6694f586-vpnn7"},"at":1797874662.26,"value":37194872.0}],
+        "source": "instant"
+      },
+      {
+        "title": "GC 后存活对象占用",
+        "unit": "bytes",
+        "expr": "jvm_gc_live_data_size_bytes{job=\"apps\"}",
+        "samples": [{"labels":{"__name__":"jvm_gc_live_data_size_bytes","app":"inventory","instance":"10.244.127.148:9464","job":"apps","pod":"inventory-7c6b7b75fc-x7xzp","role":"server","service":"inventory"},"at":1797874662.264,"value":28941784.0},{"labels":{"__name__":"jvm_gc_live_data_size_bytes","app":"payment","instance":"10.244.127.153:9464","job":"apps","pod":"payment-8db468b5b-84vqf","role":"server","service":"payment"},"at":1797874662.264,"value":0.0},{"labels":{"__name__":"jvm_gc_live_data_size_bytes","app":"payment","instance":"10.244.127.152:9464","job":"apps","pod":"payment-worker-5d656fcfcf-wz56v","role":"worker","service":"payment"},"at":1797874662.264,"value":0.0},{"labels":{"__name__":"jvm_gc_live_data_size_bytes","app":"channel","instance":"10.244.127.150:9464","job":"apps","pod":"channel-6b57d99f74-x9z9g","role":"server","service":"channel"},"at":1797874662.264,"value":0.0},{"labels":{"__name__":"jvm_gc_live_data_size_bytes","app":"trade","instance":"10.244.127.156:9464","job":"apps","pod":"trade-worker-6d4fbdccd5-snf2g","role":"worker","service":"trade"},"at":1797874662.264,"value":26140984.0},{"labels":{"__name__":"jvm_gc_live_data_size_bytes","app":"trade","instance":"10.244.127.155:9464","job":"apps","pod":"trade-api-6694f586-vpnn7","role":"api","service":"trade"},"at":1797874662.264,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "HTTP 与 gRPC 调用速率",
+        "unit": "reqps",
+        "expr": "sum by (protocol,method) (rate(nm_calls_seconds_count{job=\"apps\",method!~\"ready|live|probe\"}[1m]))",
+        "samples": [{"labels":{"method":"pay","protocol":"http"},"at":1797874662.267,"value":0.0},{"labels":{"method":"query","protocol":"http"},"at":1797874662.267,"value":0.0},{"labels":{"method":"submit","protocol":"http"},"at":1797874662.267,"value":0.0},{"labels":{"method":"Reserve","protocol":"grpc"},"at":1797874662.267,"value":0.0},{"labels":{"method":"Start","protocol":"grpc"},"at":1797874662.267,"value":0.0},{"labels":{"method":"Open","protocol":"grpc"},"at":1797874662.267,"value":0.0},{"labels":{"method":"Confirm","protocol":"grpc"},"at":1797874662.267,"value":0.0},{"labels":{"method":"Find","protocol":"grpc"},"at":1797874662.267,"value":0.0},{"labels":{"method":"Observe","protocol":"grpc"},"at":1797874662.267,"value":0.0},{"labels":{"method":"Refund","protocol":"grpc"},"at":1797874662.267,"value":0.0},{"labels":{"method":"refund","protocol":"http"},"at":1797874662.267,"value":0.0},{"labels":{"method":"QueryRefund","protocol":"grpc"},"at":1797874662.267,"value":0.0},{"labels":{"method":"Restock","protocol":"grpc"},"at":1797874662.267,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "请求延迟 P95 估计",
+        "unit": "s",
+        "expr": "histogram_quantile(0.95, sum by (le,protocol,method) (nm_calls_seconds_bucket{job=\"apps\",method!~\"ready|live|probe\"}))",
+        "samples": [{"labels":{"method":"Confirm","protocol":"grpc"},"at":1797874662.271,"value":0.009249999999999998},{"labels":{"method":"Find","protocol":"grpc"},"at":1797874662.271,"value":0.022749999999999996},{"labels":{"method":"Refund","protocol":"grpc"},"at":1797874662.271,"value":0.0235},{"labels":{"method":"refund","protocol":"http"},"at":1797874662.271,"value":0.04875},{"labels":{"method":"pay","protocol":"http"},"at":1797874662.271,"value":0.4875},{"labels":{"method":"Open","protocol":"grpc"},"at":1797874662.271,"value":0.2425},{"labels":{"method":"Observe","protocol":"grpc"},"at":1797874662.271,"value":0.02425},{"labels":{"method":"QueryRefund","protocol":"grpc"},"at":1797874662.271,"value":0.0235},{"labels":{"method":"Restock","protocol":"grpc"},"at":1797874662.271,"value":0.02425},{"labels":{"method":"query","protocol":"http"},"at":1797874662.271,"value":0.00975},{"labels":{"method":"submit","protocol":"http"},"at":1797874662.271,"value":0.975},{"labels":{"method":"Reserve","protocol":"grpc"},"at":1797874662.271,"value":0.09249999999999999},{"labels":{"method":"Start","protocol":"grpc"},"at":1797874662.271,"value":0.4875}],
+        "source": "instant"
+      },
+      {
+        "title": "连接池等待线程",
+        "unit": "short",
+        "expr": "sum by (pod) (hikaricp_connections_pending{job=\"apps\"})",
+        "samples": [{"labels":{"pod":"inventory-7c6b7b75fc-x7xzp"},"at":1797874662.275,"value":0.0},{"labels":{"pod":"payment-8db468b5b-84vqf"},"at":1797874662.275,"value":0.0},{"labels":{"pod":"payment-worker-5d656fcfcf-wz56v"},"at":1797874662.275,"value":0.0},{"labels":{"pod":"trade-worker-6d4fbdccd5-snf2g"},"at":1797874662.275,"value":0.0},{"labels":{"pod":"trade-api-6694f586-vpnn7"},"at":1797874662.275,"value":0.0},{"labels":{"pod":"channel-6b57d99f74-x9z9g"},"at":1797874662.275,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "JVM 活跃线程",
+        "unit": "short",
+        "expr": "jvm_threads_live_threads{job=\"apps\"}",
+        "samples": [{"labels":{"__name__":"jvm_threads_live_threads","app":"inventory","instance":"10.244.127.148:9464","job":"apps","pod":"inventory-7c6b7b75fc-x7xzp","role":"server","service":"inventory"},"at":1797874662.278,"value":39.0},{"labels":{"__name__":"jvm_threads_live_threads","app":"payment","instance":"10.244.127.153:9464","job":"apps","pod":"payment-8db468b5b-84vqf","role":"server","service":"payment"},"at":1797874662.278,"value":25.0},{"labels":{"__name__":"jvm_threads_live_threads","app":"payment","instance":"10.244.127.152:9464","job":"apps","pod":"payment-worker-5d656fcfcf-wz56v","role":"worker","service":"payment"},"at":1797874662.278,"value":26.0},{"labels":{"__name__":"jvm_threads_live_threads","app":"channel","instance":"10.244.127.150:9464","job":"apps","pod":"channel-6b57d99f74-x9z9g","role":"server","service":"channel"},"at":1797874662.278,"value":21.0},{"labels":{"__name__":"jvm_threads_live_threads","app":"trade","instance":"10.244.127.156:9464","job":"apps","pod":"trade-worker-6d4fbdccd5-snf2g","role":"worker","service":"trade"},"at":1797874662.278,"value":35.0},{"labels":{"__name__":"jvm_threads_live_threads","app":"trade","instance":"10.244.127.155:9464","job":"apps","pod":"trade-api-6694f586-vpnn7","role":"api","service":"trade"},"at":1797874662.278,"value":33.0}],
+        "source": "instant"
+      }
+    ],
+    "nm-kafka": [
+      {
+        "title": "等待发送的事件",
+        "unit": "short",
+        "expr": "sum(max by (service) (nm_ledger_pending{job=\"apps\",queue=\"outbox\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1)))",
+        "samples": [{"labels":{},"at":1797874662.292,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "未解决隔离记录",
+        "unit": "short",
+        "expr": "max (nm_ledger_pending{job=\"apps\",queue=\"isolated\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.312,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "等待回补的行",
+        "unit": "short",
+        "expr": "max (nm_ledger_pending{job=\"apps\",queue=\"restock\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.316,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "消费组积压估计",
+        "unit": "short",
+        "expr": "sum by (group,topic) ((nm_kafka_lag_records{job=\"apps\"} >= 0) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"group":"payment-notice-v1","topic":"trade.awaiting-payment.v1"},"at":1797874662.32,"value":0.0},{"labels":{"group":"trade-payment-results-v1","topic":"payment.results.v1"},"at":1797874662.32,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "Outbox 最老等待时间",
+        "unit": "s",
+        "expr": "max by (service) (nm_ledger_oldest_seconds{job=\"apps\",queue=\"outbox\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"service":"payment"},"at":1797874662.323,"value":0.0},{"labels":{"service":"trade"},"at":1797874662.323,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "Outbox 重新领取次数",
+        "unit": "short",
+        "expr": "max by (service) (nm_ledger_outbox_retries{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"service":"payment"},"at":1797874662.327,"value":0.0},{"labels":{"service":"trade"},"at":1797874662.327,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "投递尝试与确认",
+        "unit": "short",
+        "expr": "sum by (topic,result) (nm_kafka_publish_total{job=\"apps\"})",
+        "samples": [{"labels":{"result":"ack","topic":"trade.awaiting-payment.v1"},"at":1797874662.331,"value":1.0},{"labels":{"result":"attempt","topic":"trade.awaiting-payment.v1"},"at":1797874662.331,"value":1.0},{"labels":{"result":"sent","topic":"trade.awaiting-payment.v1"},"at":1797874662.331,"value":1.0},{"labels":{"result":"ack","topic":"payment.results.v1"},"at":1797874662.331,"value":2.0},{"labels":{"result":"attempt","topic":"payment.results.v1"},"at":1797874662.331,"value":2.0},{"labels":{"result":"sent","topic":"payment.results.v1"},"at":1797874662.331,"value":2.0}],
+        "source": "instant"
+      },
+      {
+        "title": "Inbox 应用与重复投递",
+        "unit": "short",
+        "expr": "sum by (topic,result) (nm_kafka_inbox_total{job=\"apps\"})",
+        "samples": [{"labels":{"result":"applied","topic":"trade.awaiting-payment.v1"},"at":1797874662.335,"value":1.0},{"labels":{"result":"applied","topic":"payment.results.v1"},"at":1797874662.335,"value":2.0}],
+        "source": "instant"
+      },
+      {
+        "title": "位点提交结果",
+        "unit": "short",
+        "expr": "sum by (group,result) (nm_kafka_offset_commits_total{job=\"apps\"})",
+        "samples": [{"labels":{"group":"payment-notice-v1","result":"ok"},"at":1797874662.339,"value":1.0},{"labels":{"group":"trade-payment-results-v1","result":"ok"},"at":1797874662.339,"value":2.0}],
+        "source": "instant"
+      },
+      {
+        "title": "重平衡回调",
+        "unit": "short",
+        "expr": "sum by (group,result) (nm_kafka_rebalances_total{job=\"apps\"})",
+        "samples": [{"labels":{"group":"payment-notice-v1","result":"assigned"},"at":1797874662.343,"value":1.0},{"labels":{"group":"trade-payment-results-v1","result":"assigned"},"at":1797874662.343,"value":1.0}],
+        "source": "instant"
+      }
+    ],
+    "nm-money": [
+      {
+        "title": "已收款 · JPY",
+        "unit": "currencyJPY",
+        "expr": "max (nm_ledger_money_jpy{job=\"apps\",balance=\"paid\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.361,"value":19500.0}],
+        "source": "instant"
+      },
+      {
+        "title": "已退款 · JPY",
+        "unit": "currencyJPY",
+        "expr": "max (nm_ledger_money_jpy{job=\"apps\",balance=\"refunded\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.365,"value":7500.0}],
+        "source": "instant"
+      },
+      {
+        "title": "净收款 · JPY",
+        "unit": "currencyJPY",
+        "expr": "max (nm_ledger_money_jpy{job=\"apps\",balance=\"net\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.369,"value":12000.0}],
+        "source": "instant"
+      },
+      {
+        "title": "收款与退款变动",
+        "unit": "currencyJPY",
+        "expr": "max by (balance) (nm_ledger_money_jpy{job=\"apps\",balance=~\"paid|refunded|net\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"balance":"net"},"at":1797874662.373,"value":12000.0},{"labels":{"balance":"paid"},"at":1797874662.373,"value":19500.0},{"labels":{"balance":"refunded"},"at":1797874662.373,"value":7500.0}],
+        "source": "instant"
+      },
+      {
+        "title": "退款处理中占额",
+        "unit": "currencyJPY",
+        "expr": "max (nm_ledger_money_jpy{job=\"apps\",balance=\"held\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.377,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "未知支付与退款",
+        "unit": "short",
+        "expr": "max by (operation) (nm_ledger_unknown{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"operation":"charge"},"at":1797874662.381,"value":0.0},{"labels":{"operation":"refund"},"at":1797874662.381,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "待核查款项",
+        "unit": "short",
+        "expr": "max by (queue) (nm_ledger_pending{job=\"apps\",queue=~\"payment_check|refund_check\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"queue":"payment_check"},"at":1797874662.386,"value":0.0},{"labels":{"queue":"refund_check"},"at":1797874662.386,"value":0.0}],
+        "source": "instant"
+      }
+    ],
+    "nm-trade": [
+      {
+        "title": "已付款交易",
+        "unit": "short",
+        "expr": "max (nm_ledger_purchases{job=\"apps\",phase=\"PAID\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.411,"value":1.0}],
+        "source": "instant"
+      },
+      {
+        "title": "待回补明细",
+        "unit": "short",
+        "expr": "max (nm_ledger_pending{job=\"apps\",queue=\"restock\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.415,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "已回补明细",
+        "unit": "short",
+        "expr": "max (nm_ledger_restocked_lines{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.418,"value":1.0}],
+        "source": "instant"
+      },
+      {
+        "title": "交易阶段分布",
+        "unit": "short",
+        "expr": "max by (phase) (nm_ledger_purchases{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"phase":"ABANDONED"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"AWAITING_PAYMENT"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"CANCELLING"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"CLOSED"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"CLOSING"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"COMPENSATING"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"FAILED"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"FAILING"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"PAID"},"at":1797874662.421,"value":1.0},{"labels":{"phase":"PREPARING"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"REVIEW"},"at":1797874662.421,"value":0.0},{"labels":{"phase":"SHORTAGE"},"at":1797874662.421,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "库存余额与已提交回补",
+        "unit": "short",
+        "expr": "max by (effect) (nm_ledger_stock_units{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"effect":"available"},"at":1797874662.424,"value":23.0},{"labels":{"effect":"confirmed"},"at":1797874662.424,"value":4.0},{"labels":{"effect":"reserved"},"at":1797874662.424,"value":0.0},{"labels":{"effect":"restocked"},"at":1797874662.424,"value":1.0}],
+        "source": "instant"
+      },
+      {
+        "title": "待补偿与待恢复工作",
+        "unit": "short",
+        "expr": "max by (queue) (nm_ledger_pending{job=\"apps\",service=\"trade\",queue=~\"recovery|compensation|confirmation|restock|expired_lease\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"queue":"compensation"},"at":1797874662.428,"value":0.0},{"labels":{"queue":"confirmation"},"at":1797874662.428,"value":0.0},{"labels":{"queue":"expired_lease"},"at":1797874662.428,"value":0.0},{"labels":{"queue":"recovery"},"at":1797874662.428,"value":0.0},{"labels":{"queue":"restock"},"at":1797874662.428,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "最老待办等待时间",
+        "unit": "s",
+        "expr": "max by (queue) (nm_ledger_oldest_seconds{job=\"apps\",service=\"trade\",queue=~\"recovery|compensation|confirmation|restock|expired_lease\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{"queue":"compensation"},"at":1797874662.432,"value":0.0},{"labels":{"queue":"confirmation"},"at":1797874662.432,"value":0.0},{"labels":{"queue":"expired_lease"},"at":1797874662.432,"value":0.0},{"labels":{"queue":"recovery"},"at":1797874662.432,"value":0.0},{"labels":{"queue":"restock"},"at":1797874662.432,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "持有中的恢复租约",
+        "unit": "short",
+        "expr": "max (nm_ledger_recovery_leases{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.435,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "最长剩余租期",
+        "unit": "s",
+        "expr": "max (nm_ledger_recovery_remaining_seconds{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+        "samples": [{"labels":{},"at":1797874662.44,"value":0.0}],
+        "source": "instant"
+      },
+      {
+        "title": "租约领取与过期接管",
+        "unit": "short",
+        "expr": "sum by (operation) (nm_business_total{job=\"apps\",operation=~\"recovery[.](claim|takeover)\"})",
+        "samples": [{"labels":{"operation":"recovery.claim"},"at":1797874662.444,"value":2.0}],
+        "source": "instant"
+      }
+    ]
+  },
+  "events": [
+    {
+      "ns": "1797874614418132821",
+      "event": "submit.result",
+      "service_name": "trade",
+      "nm_role": "api",
+      "nm_instance": "trade-api-6694f586-vpnn7",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": null,
+      "trace_id": "6824d72894e0dd60d12399662a58b382",
+      "span_id": "e936133254d0506c"
+    },
+    {
+      "ns": "1797874615368320313",
+      "event": "outbox.ack",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a299ad-82ec-7f24-b345-6247bea938b5",
+      "trace_id": "a3686ee10420b9e9d89a733e65418383",
+      "span_id": "071e60cf56e3915a"
+    },
+    {
+      "ns": "1797874615399539826",
+      "event": "outbox.sent",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a299ad-82ec-7f24-b345-6247bea938b5",
+      "trace_id": "a3686ee10420b9e9d89a733e65418383",
+      "span_id": "071e60cf56e3915a"
+    },
+    {
+      "ns": "1797874615401807628",
+      "event": "inbox.applied",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": "01a299ad-82ec-7f24-b345-6247bea938b5",
+      "trace_id": "250621f91ebea39b787df4e4c8589d84",
+      "span_id": "52c5e3df44b77daa"
+    },
+    {
+      "ns": "1797874615770152494",
+      "event": "payment.PENDING",
+      "service_name": "trade",
+      "nm_role": "api",
+      "nm_instance": "trade-api-6694f586-vpnn7",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": null,
+      "trace_id": "72fe938d919652fb5872e0a01ff5da13",
+      "span_id": "5641623cf13c626b"
+    },
+    {
+      "ns": "1797874626407457764",
+      "event": "inbox.applied",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": "01a299ad-abfc-793d-aa3d-bc0f4e7e12d6",
+      "trace_id": "183621dbe2564fc437f227dc433df488",
+      "span_id": "a25f57bdb26a455f"
+    },
+    {
+      "ns": "1797874626428172067",
+      "event": "outbox.ack",
+      "service_name": "payment",
+      "nm_role": "worker",
+      "nm_instance": "payment-worker-5d656fcfcf-wz56v",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a299ad-abfc-793d-aa3d-bc0f4e7e12d6",
+      "trace_id": "ecd9d35d0af5b34b75454c3d9f6c776f",
+      "span_id": "f55e4e72a4f6952c"
+    },
+    {
+      "ns": "1797874626431052205",
+      "event": "outbox.sent",
+      "service_name": "payment",
+      "nm_role": "worker",
+      "nm_instance": "payment-worker-5d656fcfcf-wz56v",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a299ad-abfc-793d-aa3d-bc0f4e7e12d6",
+      "trace_id": "ecd9d35d0af5b34b75454c3d9f6c776f",
+      "span_id": "f55e4e72a4f6952c"
+    },
+    {
+      "ns": "1797874627165094695",
+      "event": "recovery.claim",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": null,
+      "trace_id": "e4cbc17f2ad4602188e400c3dbf62285",
+      "span_id": "80ec53d490afaf25"
+    },
+    {
+      "ns": "1797874627794781293",
+      "event": "recovery.finished",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": null,
+      "trace_id": "e4cbc17f2ad4602188e400c3dbf62285",
+      "span_id": "80ec53d490afaf25"
+    },
+    {
+      "ns": "1797874629146655916",
+      "event": "payment.PENDING",
+      "service_name": "trade",
+      "nm_role": "api",
+      "nm_instance": "trade-api-6694f586-vpnn7",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": null,
+      "trace_id": "4d8437c1784930f0643e3c62750a3d4e",
+      "span_id": "23cbef58fac7ad5a"
+    },
+    {
+      "ns": "1797874631171808449",
+      "event": "refund.check",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": null,
+      "trace_id": "0f13e08147eb97703a3f9d67a40aa7c1",
+      "span_id": "efec0340de31135c"
+    },
+    {
+      "ns": "1797874631232686517",
+      "event": "refund.check.PENDING",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": null,
+      "trace_id": "0f13e08147eb97703a3f9d67a40aa7c1",
+      "span_id": "efec0340de31135c"
+    },
+    {
+      "ns": "1797874633236461469",
+      "event": "refund.check",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": null,
+      "generation": "2",
+      "event_id": null,
+      "trace_id": "11fe743aa4dfb01d7e2fe0f38ddea241",
+      "span_id": "513a9c010dd20a7d"
+    },
+    {
+      "ns": "1797874633256628060",
+      "event": "refund.check.REFUNDED",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": null,
+      "generation": "2",
+      "event_id": null,
+      "trace_id": "11fe743aa4dfb01d7e2fe0f38ddea241",
+      "span_id": "513a9c010dd20a7d"
+    },
+    {
+      "ns": "1797874633449778279",
+      "event": "outbox.ack",
+      "service_name": "payment",
+      "nm_role": "worker",
+      "nm_instance": "payment-worker-5d656fcfcf-wz56v",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a299ad-ca25-71d6-a717-ef82e7ee558b",
+      "trace_id": "501264138438d5c451dc25466c57a57a",
+      "span_id": "32508e0da95a1849"
+    },
+    {
+      "ns": "1797874633450901803",
+      "event": "outbox.sent",
+      "service_name": "payment",
+      "nm_role": "worker",
+      "nm_instance": "payment-worker-5d656fcfcf-wz56v",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a299ad-ca25-71d6-a717-ef82e7ee558b",
+      "trace_id": "501264138438d5c451dc25466c57a57a",
+      "span_id": "32508e0da95a1849"
+    },
+    {
+      "ns": "1797874633454438741",
+      "event": "inbox.applied",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": "01a299ad-ca25-71d6-a717-ef82e7ee558b",
+      "trace_id": "894f679c818f33318aa92df4802c48e5",
+      "span_id": "8e06d6b1af27508b"
+    },
+    {
+      "ns": "1797874633805793224",
+      "event": "recovery.claim",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "2",
+      "event_id": null,
+      "trace_id": "48eb01acccd14c480cb03cfccc445bd8",
+      "span_id": "ae794d83d6bdf3dd"
+    },
+    {
+      "ns": "1797874633810590626",
+      "event": "restock.request",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": "01a299ad-b9fb-7dae-b470-a092f8a875a5",
+      "generation": "2",
+      "event_id": null,
+      "trace_id": "48eb01acccd14c480cb03cfccc445bd8",
+      "span_id": "273744089054c31a"
+    },
+    {
+      "ns": "1797874633832352615",
+      "event": "restock.ack",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": "01a299ad-b9fb-7dae-b470-a092f8a875a5",
+      "generation": "2",
+      "event_id": null,
+      "trace_id": "48eb01acccd14c480cb03cfccc445bd8",
+      "span_id": "273744089054c31a"
+    },
+    {
+      "ns": "1797874633834214876",
+      "event": "restock.finished",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": "01a299ad-b9f9-718e-b87c-75f1c63e804a",
+      "refund_line_id": "01a299ad-b9fb-7dae-b470-a092f8a875a5",
+      "generation": "2",
+      "event_id": null,
+      "trace_id": "48eb01acccd14c480cb03cfccc445bd8",
+      "span_id": "273744089054c31a"
+    },
+    {
+      "ns": "1797874633836294779",
+      "event": "recovery.finished",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-6d4fbdccd5-snf2g",
+      "purchase_id": "01a299ad-8083-795f-b30a-672772f95548",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "2",
+      "event_id": null,
+      "trace_id": "48eb01acccd14c480cb03cfccc445bd8",
+      "span_id": "ae794d83d6bdf3dd"
+    }
+  ],
+  "traces": {
+    "183621dbe2564fc437f227dc433df488": [
+      {
+        "name": "inbox.receive",
+        "kind": "SPAN_KIND_CONSUMER",
+        "spanId": "ol9XvbJqRV8=",
+        "parentSpanId": null,
+        "links": [{"traceId":"aCTXKJTg3WDRI5lmKlizgg==","spanId":"6TYTMlTQUGw="},{"traceId":"7NnTXQr1s0t1RUw9n2x3bw==","spanId":"9V5OcqT2lSw="}]
+      }
+    ],
+    "ecd9d35d0af5b34b75454c3d9f6c776f": [
+      {
+        "name": "outbox.publish",
+        "kind": "SPAN_KIND_PRODUCER",
+        "spanId": "9V5OcqT2lSw=",
+        "parentSpanId": null,
+        "links": [{"traceId":"cv6TjZGWUvtYcuCgH/XaEw==","spanId":"AJVGZi5hq30="}]
+      }
+    ],
+    "48eb01acccd14c480cb03cfccc445bd8": [
+      {"name":"nexamall.inventory.v1.InventoryReservations/Restock","kind":"SPAN_KIND_CLIENT","spanId":"8mpcIt/JQiY=","parentSpanId":"JzdECJBUwxo=","links":null},
+      {
+        "name": "trade.restock",
+        "kind": "SPAN_KIND_INTERNAL",
+        "spanId": "JzdECJBUwxo=",
+        "parentSpanId": "rnlNg9a9890=",
+        "links": [{"traceId":"aCTXKJTg3WDRI5lmKlizgg==","spanId":"6TYTMlTQUGw="}]
+      },
+      {
+        "name": "trade.recovery",
+        "kind": "SPAN_KIND_INTERNAL",
+        "spanId": "rnlNg9a9890=",
+        "parentSpanId": null,
+        "links": [{"traceId":"aCTXKJTg3WDRI5lmKlizgg==","spanId":"6TYTMlTQUGw="}]
+      },
+      {"name":"nexamall.inventory.v1.InventoryReservations/Restock","kind":"SPAN_KIND_SERVER","spanId":"JEKFWMT7K04=","parentSpanId":"8mpcIt/JQiY=","links":null}
+    ],
+    "6824d72894e0dd60d12399662a58b382": [
+      {"name":"nexamall.inventory.v1.InventoryReservations/Reserve","kind":"SPAN_KIND_SERVER","spanId":"nC5DUUsf+3A=","parentSpanId":"KHAF5n2ZhEA=","links":null},
+      {"name":"nexamall.inventory.v1.InventoryReservations/Reserve","kind":"SPAN_KIND_SERVER","spanId":"xZ6NdEILfPc=","parentSpanId":"+hun1Z7IbUY=","links":null},
+      {"name":"nexamall.inventory.v1.InventoryReservations/Reserve","kind":"SPAN_KIND_SERVER","spanId":"BPykaJdnE+E=","parentSpanId":"B8ilMbxpWe0=","links":null},
+      {"name":"nexamall.inventory.v1.InventoryReservations/Reserve","kind":"SPAN_KIND_CLIENT","spanId":"KHAF5n2ZhEA=","parentSpanId":"6TYTMlTQUGw=","links":null},
+      {"name":"nexamall.inventory.v1.InventoryReservations/Reserve","kind":"SPAN_KIND_CLIENT","spanId":"+hun1Z7IbUY=","parentSpanId":"6TYTMlTQUGw=","links":null},
+      {"name":"nexamall.inventory.v1.InventoryReservations/Reserve","kind":"SPAN_KIND_CLIENT","spanId":"B8ilMbxpWe0=","parentSpanId":"6TYTMlTQUGw=","links":null},
+      {"name":"http.submit","kind":"SPAN_KIND_SERVER","spanId":"6TYTMlTQUGw=","parentSpanId":null,"links":null}
+    ],
+    "a3686ee10420b9e9d89a733e65418383": [
+      {
+        "name": "outbox.publish",
+        "kind": "SPAN_KIND_PRODUCER",
+        "spanId": "Bx5gz1bjkVo=",
+        "parentSpanId": null,
+        "links": [{"traceId":"aCTXKJTg3WDRI5lmKlizgg==","spanId":"6TYTMlTQUGw="}]
+      }
+    ],
+    "894f679c818f33318aa92df4802c48e5": [
+      {
+        "name": "inbox.receive",
+        "kind": "SPAN_KIND_CONSUMER",
+        "spanId": "jgbWsa8nUIs=",
+        "parentSpanId": null,
+        "links": [{"traceId":"aCTXKJTg3WDRI5lmKlizgg==","spanId":"6TYTMlTQUGw="},{"traceId":"UBJkE4Q41cRR3CVGbFeleg==","spanId":"MlCODalaGEk="}]
+      }
+    ],
+    "250621f91ebea39b787df4e4c8589d84": [
+      {
+        "name": "inbox.receive",
+        "kind": "SPAN_KIND_CONSUMER",
+        "spanId": "UsXj30S3fao=",
+        "parentSpanId": null,
+        "links": [{"traceId":"aCTXKJTg3WDRI5lmKlizgg==","spanId":"6TYTMlTQUGw="},{"traceId":"o2hu4QQguenYmnM+ZUGDgw==","spanId":"Bx5gz1bjkVo="}]
+      }
+    ],
+    "501264138438d5c451dc25466c57a57a": [
+      {
+        "name": "outbox.publish",
+        "kind": "SPAN_KIND_PRODUCER",
+        "spanId": "MlCODalaGEk=",
+        "parentSpanId": null,
+        "links": [{"traceId":"cv6TjZGWUvtYcuCgH/XaEw==","spanId":"AJVGZi5hq30="}]
+      }
+    ]
+  }
+}

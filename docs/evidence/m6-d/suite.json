@@ -1,0 +1,80 @@
+{
+  "revision": "e43d081271b2c0ac8583208986f2873395f47796",
+  "images": {
+    "inventory": "sha256:136829accdcf8f55ba2caabdef0a4bde113b77116e64588a6742ff9ae894ff99",
+    "trade": "sha256:a32beb38d61865f57e5f2d5acc1903ec19df9ea4b5f2b4fb4cd9b084148dfa5d",
+    "payment": "sha256:b5c25e3ec519b6b5c2973684082b03aea07eb2007d84a1d60cb53df8a2fb6b1a",
+    "channel": "sha256:4c7cabb50391cc67f51ece5e72e935f12eddd856a352149625a7372b13f51413"
+  },
+  "node": "kindest/node:v1.32.2@sha256:f226345927d7e348497136874b6d207e0b32cc52154ad8323129352923a3142f",
+  "calico_sha256": "9a575859428b822a224dedafc4238555b6b0f910f2abf12983f20f871860914e",
+  "cpus": 4,
+  "runs": {
+    "keda": {
+      "removed": true,
+      "passed": true,
+      "start_ms": 1797871864181,
+      "available_gib": 14.07,
+      "disk_gib": 84.86,
+      "seconds": 662.01
+    },
+    "hpa": {
+      "removed": true,
+      "passed": true,
+      "start_ms": 1797872526300,
+      "available_gib": 14.24,
+      "disk_gib": 82.9,
+      "seconds": 1043.22
+    },
+    "fault": {
+      "removed": true,
+      "passed": true,
+      "start_ms": 1797873569619,
+      "available_gib": 13.08,
+      "disk_gib": 82.78,
+      "seconds": 579.3
+    },
+    "observe": {
+      "removed": true,
+      "passed": true,
+      "start_ms": 1797874149024,
+      "available_gib": 14.23,
+      "disk_gib": 81.13,
+      "seconds": 515.1
+    },
+    "baseline": {
+      "removed": true,
+      "passed": true,
+      "start_ms": 1797874664230,
+      "available_gib": 14.21,
+      "disk_gib": 81.12,
+      "seconds": 544.3
+    },
+    "recovery": {
+      "removed": true,
+      "passed": true,
+      "start_ms": 1797875208637,
+      "available_gib": 14.21,
+      "disk_gib": 81.12,
+      "seconds": 559.4
+    }
+  },
+  "processes": {
+    "workers": {
+      "seconds": 95.98,
+      "passed": true
+    },
+    "due": {
+      "seconds": 118.35,
+      "passed": true
+    },
+    "takeover": {
+      "seconds": 77.69,
+      "passed": true
+    },
+    "early": {
+      "seconds": 92.16,
+      "passed": true
+    }
+  }
+}
