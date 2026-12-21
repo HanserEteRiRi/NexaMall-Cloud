@@ -25,11 +25,13 @@ final class IdentityHttp implements ApplicationRunner, AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(IdentityHttp.class);
     private final IdentityStore store;
     private final Accounts accounts;
+    private final LocalMail mail;
     private final int port;
     private final java.util.concurrent.ExecutorService workers = Executors.newFixedThreadPool(4);
     private HttpServer server;
 
-    IdentityHttp(IdentityStore store, Accounts accounts, @Value("${identity.port:9081}") int port) {
+    IdentityHttp(IdentityStore store, Accounts accounts, LocalMail mail, @Value("${identity.port:9081}") int port) {
+        this.mail = mail;
         this.store = store;
         this.accounts = accounts;
         this.port = port;
@@ -99,7 +101,7 @@ final class IdentityHttp implements ApplicationRunner, AutoCloseable {
         if (domain == null) return new Reply(404, "NOT_FOUND");
         if (!"POST".equals(exchange.getRequestMethod())) return new Reply(405, "METHOD_NOT_ALLOWED");
         Email email = Email.parse(form(exchange, Set.of("email")).get("email"));
-        accounts.register(domain, email, request);
+        mail.enqueue(accounts.register(domain, email, request));
         return new Reply(202, "ACCEPTED");
     }
 
