@@ -1,0 +1,10 @@
+{{- if ne .Release.Name "inventory" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-command
+  namespace: {{ .Release.Namespace }}
+data:
+  job.json: |-
+    {{- include "common.job" (dict "root" . "role" "command") | fromYaml | mustToPrettyJson | nindent 4 }}
+{{- end }}

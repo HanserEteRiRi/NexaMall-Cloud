@@ -1,0 +1,4 @@
+{{- if not (has .Release.Name (list "inventory" "trade" "payment" "channel")) }}
+{{- fail "Use inventory, trade, payment or channel as the release name" }}
+{{- end }}
+{{ include "common.job" (dict "root" . "role" "migrate") }}

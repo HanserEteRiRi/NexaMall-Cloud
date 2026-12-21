@@ -43,3 +43,11 @@ Pop-Location
 任一步非零退出都应停止后续安装。镜像按批导出到临时文件，再逐节点导入。业务镜像只传给 worker。Windows 可用内存低于 8 GiB 阻止新传输，传输中低于 5 GiB 或超时终止客户端，恢复后重跑会跳过已验证的节点。不会自动更改用户 WSL 配置。
 
 PostgreSQL 与 Kafka 使用 standard 本地 RWO 卷，只能在原节点恢复。重建 Pod 保留卷，删集群会删除数据。Kafka 的 KRaft 元数据与日志同卷，控制器 9093 仅绑定回环。初始化按服务分库，Job 结束清理临时凭据。独立迁移 Job 使用部署时编译的小型入口和对应镜像内原版 Flyway、驱动及 SQL，成功后对运行角色授予业务表 DML，排除历史表。check 特意运行一次失败的 V999，要求错误是除零且重试后历史一致。权限测试在回滚事务中插入并读取数据。
+
+## 服务安装和生命周期检查
+
+执行 `python deploy/kind/releases.py install`，再执行 `python deploy/kind/releases.py check`。入口固定本次集群和 mall 命名空间，使用 Helm 3.17.3。deploy/chart 为每个服务创建独立 Release，复用 charts/common。pre-install、pre-upgrade 的独立 Job 必须迁移成功才继续。普通配置、身份、Secret 在安装前准备，Release 只保存引用。业务进程关闭自动迁移，使用非 root 只读根文件系统和独立 /tmp。
+
+库存 9090、支付 9091、渠道 9092 只使用集群内短域名和 ClusterIP。三种 TCP 探针仅测本地监听，业务正确性由跨服务场景验证。check 重复升级四个 Release，单独滚动更新支付，再临时将渠道就绪端口改为 1，确认移出端点且未引起其他服务重启，最后恢复。故障用例包含非法动作和 1 秒超时，预期各留一个 Failed Job。若手动中断故障验证，先检查 Deployment 的就绪端口并恢复为 9092。
+
+交易、支付发布、渠道回调通过各自 Release 的 ConfigMap 提供 Job 模板。由 releases.command 显式传入 action 与业务键，创建唯一 Job 并核对终态、退出码和日志。默认 150 秒期限，零重试，禁止在参数中放凭据。交易没有常驻进程。

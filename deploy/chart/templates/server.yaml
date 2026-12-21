@@ -1,0 +1,31 @@
+{{- $ports := dict "inventory" 9090 "payment" 9091 "channel" 9092 }}
+{{- with get $ports .Release.Name }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $.Release.Name }}
+    role: server
+  ports:
+    - name: grpc
+      port: {{ . }}
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $.Release.Name }}
+      role: server
+  template:
+    {{- include "common.pod" (dict "root" $ "role" "server" "port" .) | nindent 4 }}
+{{- end }}

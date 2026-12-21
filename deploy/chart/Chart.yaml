@@ -1,0 +1,8 @@
+apiVersion: v2
+name: nexamall
+description: One local NexaMall service per release (inventory, trade, payment or channel)
+type: application
+version: 0.1.0
+dependencies:
+  - name: common
+    version: 0.1.0

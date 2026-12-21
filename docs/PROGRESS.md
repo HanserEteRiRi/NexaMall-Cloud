@@ -285,3 +285,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - 本地 PostgreSQL 17.12 标识 7721739091648393245，PVC 5d23c79b-bdcd-4d39-a0fb-a326c29f4bd3 在 worker3。Kafka 4.2.2 KRaft 标识 zOf3PxJWRjWri_s-0Dt67A，PVC 1e99a839-8302-4a51-9d25-3f6fa803f7af 在 worker2。standard RWO，均只能在原节点恢复。两个主题均实测 3 分区、单副本。
 - 按 deploy/kind/README.md 执行 database、broker、migrate。Flyway 12.4.0 新库 inventory/trade/payment/channel 分别 4/10/5/2 条成功历史，第二次新增均为 0，校验和及顺序一致。初版故障挂载冲突已改为独立目录，确认 V999 除零失败、历史未变、修复重试成功。四个真实运行身份均可插入和读取，建表、改表、读取迁移历史、跨库连接被拒。
 - 已确认 A.6 revision、非 root 与节点 ID。库存、交易、支付、渠道本地 ID 前缀分别 f6b40613f417、5d9395d834f3、f83d362547b4、5ab50e2a6d42。此前并行加载造成内存压力，改为逐节点加载并设 Windows 内存门槛。本机 WSL2 现限 10 GiB/8 核/4 GiB swap，业务镜像导入前最低采样 11.1 GiB 可用。重启后 11309 落在 Windows 保留区，使用临时回环 TLS 转发恢复专用 API，保留原卷。
+
+## M6-B.4 Helm Release 与进程生命周期
+
+- Helm 3.17.3 lint --strict、四次模板渲染、安装及重复升级均通过。单独升级支付时支付 Pod UID 从 d64fb28f 变为 5d884725，库存、渠道、交易模板、PostgreSQL 和 Kafka 的 UID 均不变。业务只挂载运行凭据，检查 Helm 内容与服务日志未出现生成的密码。
+- releases.py check 核实三服务 TCP 启动、就绪和存活探针与运行状态。故意配置错误渠道就绪端口，实例已启动、未就绪、无服务端点，支付与库存未重启，修复后端点恢复。仅测本地监听，不代表依赖健康。
+- 交易按需 Job 记录键 probe-only。正常查询退出 0，非法命令退出 1 且原因匹配，1 秒期限触发 DeadlineExceeded。默认 150 秒，backoffLimit=0。无空转交易容器或调度器。

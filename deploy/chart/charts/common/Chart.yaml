@@ -1,0 +1,5 @@
+apiVersion: v2
+name: common
+description: Shared pod and job templates for the local NexaMall cluster
+type: library
+version: 0.1.0
