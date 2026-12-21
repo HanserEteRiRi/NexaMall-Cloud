@@ -420,3 +420,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 代码远端 e43d081271b2c0ac8583208986f2873395f47796。[Verify](https://github.com/HanserEteRiRi/NexaMall-Cloud/actions/runs/50845464671) 的 69 项 Java 测试、静态与覆盖率检查、四组 Compose、SBOM 和扫描门禁通过。仍有非阻断 HIGH 发现，详见[实测报告](M6-D-RESULTS.md)。
 - [同镜像回归](https://github.com/HanserEteRiRi/NexaMall-Cloud/actions/runs/50845489763/attempts/2)首次受 Central 429 限流，原提交重跑 73 分 06 秒通过。六次专属集群创建及清理、四组常驻进程验证全部成功，正常与故障组 45 个面板均有样本。强杀后 27,623 + 517 + 17 ms 自动接管并完成，告警一次、恢复一次。两组 Kafka 位点已追平时交易仍有一行待回补，最终 B 店只补 1 件，净收 12,000 JPY。
 - HPA 和 KEDA 均实际从 1 扩至 3 再回 1。API 稳定期均达到每秒 150 次成功查询。两轮各重放 60,000 条，KEDA 新实例处理 30,235 条。单轮不足以预测生产容量。原始证据已核对，统计脚本本机复算一致。未动本机 Docker、WSL 及用户配置。等待独立验收。
+
+## M6-E.1 同一构建的交付清单
+
+- 从干净的当前提交或指定 D 基线 a66f98c 各串行构建四个服务一次。收集 Java、Python、质量、子进程覆盖率、SBOM、Trivy、非 root 和四组 Compose 证据，逐文件 SHA-256 复核。可修复 HIGH 按运行镜像 P1、仅 Java 清单 P2 列出版本和修复目标，沿用原阻断规则。
+- 只推送临时 runner 回环仓库。区分测试过的配置 ID、OCI manifest 摘要及部署引用。GHCR 只校验固定目标和最小权限样例。
+- python -B -m unittest discover -s deploy/kind 运行 74 项通过（含并行准备的后续 9 项，本步新增 10 项）。覆盖混入提交、换镜像、报告缺失、扫描失败、标签或配置变化及异常清理。实际两版构建、扫描明细与仓库联调留到 E.6–7 串行运行，本机未启动 Docker/WSL。
