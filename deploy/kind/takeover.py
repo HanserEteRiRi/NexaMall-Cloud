@@ -120,7 +120,8 @@ def observe(purchase, crash, original):
             require(f'recovery-finish owner={successor} lease=Lease[id={purchase}, generation={current}] '
                     'done=true applied=1' in output, 'Missing lease completion')
             proof.append((name, successor, int(start)))
-    name, successor, claimed = proof
+    require(len(proof) == 1, f'Expected exactly one successful claimant, observed {len(proof)}')
+    name, successor, claimed = proof[0]
     require(owner != successor and expires <= claimed <= finished, 'Stale owner or premature claim')
     print('C.7 successor', name, successor, 'generation', current, 'claimed_ms', claimed,
           'wait_after_kill_ms', claimed - killed_at, 'finished_ms', finished, 'total_ms', finished - killed_at,
