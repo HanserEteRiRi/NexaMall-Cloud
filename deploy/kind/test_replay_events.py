@@ -50,7 +50,7 @@ class ReplayTests(unittest.TestCase):
                 patch.object(replay, '_produce') as produce, patch.object(replay, '_seeds') as seeds:
             for number, end, lag in [(0, [0, 0, 2], 0), (3, [0, 0, 2], 0), (1, [0, 0, 2], 1),
                                      (1, [1, 1, 0], 0), (1, [0, 0, 3], 0), (2, [0, 0, 2], 0),
-                                     (2, [12000, 12002, 11999], 0)]:
+                                     (2, [20000, 20002, 19999], 0)]:
                 offsets.return_value = dict(end=end, total_lag=lag)
                 with self.assertRaises(RuntimeError):
                     replay.publish(number)
@@ -63,13 +63,13 @@ class ReplayTests(unittest.TestCase):
             before = [0, 2, 0]
             for number in (1, 2):
                 offsets.return_value = dict(end=before, total_lag=0)
-                after = [n + 12000 for n in before]
-                report = dict(round=number, end=after, before=before, per_partition=[12000] * 3,
-                              sent=36000, started_ms=1000, finished_ms=1100, elapsed_ms=100)
+                after = [n + 20000 for n in before]
+                report = dict(round=number, end=after, before=before, per_partition=[20000] * 3,
+                              sent=60000, started_ms=1000, finished_ms=1100, elapsed_ms=100)
                 produce.return_value = report
                 self.assertEqual(replay.publish(number), report)
                 produce.assert_called_with(number, [PAID, REFUND])
-                produce.return_value = dict(report, sent=35999)
+                produce.return_value = dict(report, sent=59999)
                 with self.assertRaises(RuntimeError):
                     replay.publish(number)
                 before = after

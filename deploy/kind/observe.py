@@ -1,5 +1,6 @@
 """Helm-only isolated observability stack. Never mounts a Kubernetes API token."""
 from contextlib import contextmanager, ExitStack
+import base64
 import json
 import math
 import re
@@ -175,9 +176,22 @@ def dashboards(grafana, report):
             for target in panel['targets']:
                 expr = target['expr']
                 samples = prom(grafana, expr)
+                source = 'instant'
+                if not samples and target.get('range'):
+                    # After SIGKILL the live set can legitimately lose the sole counter.
+                    # Query the original expression over the incident window, preserving gaps.
+                    end = int(time.time())
+                    result = grafana('/api/datasources/proxy/uid/prometheus/api/v1/query_range',
+                                     query=expr, start=end - 300, end=end, step=5)
+                    source = 'last finite samples within 5m'
+                    for series in result['data']['result']:
+                        for stamp, value in reversed(series['values']):
+                            if math.isfinite(float(value)):
+                                samples.append(dict(labels=series['metric'], at=stamp, value=float(value)))
+                                break
                 print(file.stem, panel['title'], unit, 'samples', len(samples), flush=True)
-                panels.append(dict(title=panel['title'], unit=unit, expr=expr, samples=samples))
-        require(any(p['samples'] for p in panels), 'Empty dashboard ' + file.stem)
+                panels.append(dict(title=panel['title'], unit=unit, expr=expr, samples=samples, source=source))
+        require(panels and all(p['samples'] for p in panels), 'Empty dashboard ' + file.stem)
     require(len(queries) == 5, 'Missing dashboards')
     require(not prom(grafana, 'nm_ledger_pending{queue="missing"}'), 'No-data semantics')
     for balance, expected in dict(paid=19500, held=0, refunded=7500, net=12000).items():
@@ -210,10 +224,22 @@ def audit_trace(grafana, report, purchase):
                 for span in group['spans']:
                     spans.append({k: span.get(k) for k in ('name', 'kind', 'spanId', 'parentSpanId', 'links')})
         print('Trace', trace, [s['name'] for s in spans], flush=True)
-    require(any(s['name'] == 'http.submit' for s in traces[origin]) and
-            any('Reserve' in s['name'] and s['parentSpanId'] for s in traces[origin]), 'RPC missing')
-    require(any(s['name'] == 'inbox.receive' and s['links'] for group in traces.values() for s in group),
-            'No inbox link')
+    verify_links(traces, origin)
+
+
+def verify_links(traces, origin):
+    spans = traces[origin]
+    roots = {s['spanId'] for s in spans if s['name'] == 'http.submit'}
+    clients = {s['spanId'] for s in spans if s['name'].endswith('/Reserve')
+               and s['kind'] == 'SPAN_KIND_CLIENT' and s['parentSpanId'] in roots}
+    require(clients and any(s['kind'] == 'SPAN_KIND_SERVER' and s['name'].endswith('/Reserve')
+                            and s['parentSpanId'] in clients for s in spans), 'HTTP → client → server missing')
+    # Tempo 2.8 JSON represents span and trace ID bytes in base64.
+    publishers = {(base64.b64encode(bytes.fromhex(trace)).decode(), s['spanId'])
+                  for trace, group in traces.items() for s in group if s['name'] == 'outbox.publish'}
+    require(any((link['traceId'], link['spanId']) in publishers
+                for group in traces.values() for s in group if s['name'] == 'inbox.receive'
+                for link in s['links'] or []), 'No matching Kafka producer and consumer')
 
 
 def seed():

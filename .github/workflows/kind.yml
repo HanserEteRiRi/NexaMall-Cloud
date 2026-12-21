@@ -5,7 +5,7 @@ on:
       experiment:
         description: Run one isolated experiment
         type: choice
-        options: [recovery, baseline, observe, fault, hpa, keda]
+        options: [recovery, baseline, observe, fault, hpa, keda, suite]
         default: recovery
 concurrency:
   group: nexamall-experiment
@@ -15,7 +15,7 @@ permissions:
 jobs:
   isolated:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.experiment == 'suite' && 160 || 45 }}
     env:
       NM_TOPOLOGY: single
       NM_REVISION: ${{ github.sha }}
@@ -59,7 +59,11 @@ jobs:
           python3 scripts/inspect_images.py
           docker pull postgres:17.12
           docker pull apache/kafka:4.2.2
+      - name: Run all six clean installs and process recovery serially on one image set
+        if: inputs.experiment == 'suite'
+        run: python3 deploy/kind/suite.py
       - name: Cold install and upgrade under policy
+        if: inputs.experiment != 'suite'
         run: python3 deploy/kind/accept.py --install
       - name: Verify fixed-client distribution and resident roles
         if: inputs.experiment == 'recovery'

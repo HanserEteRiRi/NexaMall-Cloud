@@ -1,0 +1,463 @@
+{
+  "revision": "a0a00a488741ce4fe4d01737c6acc21d95992a63",
+  "timeline": {
+    "collector_down_ms": 1797870023513,
+    "paid_confirmed_by_ms": 1797870041499,
+    "collector_back_ms": 1797870043425,
+    "stock_visible_by_ms": 1797870055273,
+    "stock_line": "01a29967-c1b0-7ae2-8873-aec433365efc|01a29967-5234-7526-8840-dfd210576f1c|1",
+    "owner": "trade-worker-56f7696677-ggnfn-b95f68e5-75c1-4020-9f8c-db1fd7349bd3",
+    "victim": "trade-worker-56f7696677-ggnfn",
+    "generation": 3,
+    "kill_start_ms": 1797870056225,
+    "killed_by_ms": 1797870056561,
+    "expires_ms": 1797870083800,
+    "remaining_at_observation_ms": 27239,
+    "lag_zero_ms": 1797870063494,
+    "paid_outbox_ms": 1797870036827,
+    "refund_outbox_ms": 1797870053223,
+    "successor": "trade-worker-56f7696677-52mbz-8b52e083-4af9-48f5-b8b3-1338a6ea84ce",
+    "successor_pod": "trade-worker-56f7696677-52mbz",
+    "new_generation": 4,
+    "claimed_ms": 1797870084111,
+    "finished_ms": 1797870084858,
+    "expired_to_claim_ms": 311,
+    "claim_to_finish_ms": 747,
+    "observed_kill_to_finish_ms": 28297
+  },
+  "alerts": [
+    {
+      "received_ms": 1797870064197,
+      "name": "RestockStalled",
+      "status": "firing",
+      "fingerprint": "17cff92aa6817bb4",
+      "start": "2026-12-21T16:21:03.185Z",
+      "end": "0001-01-01T00:00:00Z"
+    },
+    {
+      "received_ms": 1797870094201,
+      "name": "RestockStalled",
+      "status": "resolved",
+      "fingerprint": "17cff92aa6817bb4",
+      "start": "2026-12-21T16:21:03.185Z",
+      "end": "2026-12-21T16:21:31.185Z"
+    }
+  ],
+  "offsets_while_pending": [
+    [
+      "trade-payment-results-v1",
+      [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ]
+      ],
+      [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    ],
+    [
+      "payment-notice-v1",
+      [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ]
+      ],
+      [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    ]
+  ],
+  "events": [
+    {
+      "ns": "1797870015093657989",
+      "event": "submit.result",
+      "service_name": "trade",
+      "nm_role": "api",
+      "nm_instance": "trade-api-5745757c6-5kfx5",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": null,
+      "trace_id": "a31ee8ecbe0d051c5f9258a402ae0d16",
+      "span_id": "5917a46f73c8cb48"
+    },
+    {
+      "ns": "1797870016008899053",
+      "event": "recovery.claim",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": null,
+      "trace_id": "a55d3cd4dcf413fcc7236c6cd80ad09c",
+      "span_id": "d88d14a8b55e40a2"
+    },
+    {
+      "ns": "1797870017523235048",
+      "event": "outbox.ack",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a29967-5720-7ec7-a579-f2b59d436442",
+      "trace_id": "9ee27d4bae64fb64d55697a8f0fd13f3",
+      "span_id": "97b413d16df73985"
+    },
+    {
+      "ns": "1797870017537690996",
+      "event": "outbox.sent",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a29967-5720-7ec7-a579-f2b59d436442",
+      "trace_id": "9ee27d4bae64fb64d55697a8f0fd13f3",
+      "span_id": "97b413d16df73985"
+    },
+    {
+      "ns": "1797870017580830266",
+      "event": "inbox.applied",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": "01a29967-5720-7ec7-a579-f2b59d436442",
+      "trace_id": "b8495b2213464c00822c4b983658c53c",
+      "span_id": "05a155d03ac54a5a"
+    },
+    {
+      "ns": "1797870017663382939",
+      "event": "recovery.finished",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": null,
+      "trace_id": "a55d3cd4dcf413fcc7236c6cd80ad09c",
+      "span_id": "d88d14a8b55e40a2"
+    },
+    {
+      "ns": "1797870017776466595",
+      "event": "payment.PENDING",
+      "service_name": "trade",
+      "nm_role": "api",
+      "nm_instance": "trade-api-5745757c6-5kfx5",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": null,
+      "trace_id": "6be13fb03c1ad8446eaf785ef743f9a0",
+      "span_id": "49530e3e35d63e78"
+    },
+    {
+      "ns": "1797870043610564227",
+      "event": "payment.PENDING",
+      "service_name": "trade",
+      "nm_role": "api",
+      "nm_instance": "trade-api-5745757c6-5kfx5",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": null,
+      "trace_id": "ec06abc7528056caa37d96f5c46b7dd8",
+      "span_id": "3c0541665d46c4b6"
+    },
+    {
+      "ns": "1797870046019235365",
+      "event": "refund.check",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": null,
+      "trace_id": "e878941b26b318ad115912989c63e639",
+      "span_id": "bf2bf957712f752c"
+    },
+    {
+      "ns": "1797870046156838435",
+      "event": "refund.check.PENDING",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": null,
+      "trace_id": "e878941b26b318ad115912989c63e639",
+      "span_id": "bf2bf957712f752c"
+    },
+    {
+      "ns": "1797870048161530826",
+      "event": "refund.check",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": "2",
+      "event_id": null,
+      "trace_id": "3a5d376439e55d6bb7dc1d0405d62b6b",
+      "span_id": "2badfe75cfa1cd94"
+    },
+    {
+      "ns": "1797870048191656764",
+      "event": "refund.check.PENDING",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": "2",
+      "event_id": null,
+      "trace_id": "3a5d376439e55d6bb7dc1d0405d62b6b",
+      "span_id": "2badfe75cfa1cd94"
+    },
+    {
+      "ns": "1797870053199748845",
+      "event": "refund.check",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": "3",
+      "event_id": null,
+      "trace_id": "1bcbebdbc5147b9d872e197ea8362612",
+      "span_id": "2fed751afe9474bf"
+    },
+    {
+      "ns": "1797870053229286708",
+      "event": "refund.check.REFUNDED",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": "3",
+      "event_id": null,
+      "trace_id": "1bcbebdbc5147b9d872e197ea8362612",
+      "span_id": "2fed751afe9474bf"
+    },
+    {
+      "ns": "1797870053562112013",
+      "event": "outbox.ack",
+      "service_name": "payment",
+      "nm_role": "worker",
+      "nm_instance": "payment-worker-55f86cb885-2px6b",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a29967-e767-7d0d-8b91-9c665b5b362f",
+      "trace_id": "6815044359ba926f1e8fdfa856c1b4b0",
+      "span_id": "4cd03d2a5920cbf3"
+    },
+    {
+      "ns": "1797870053563662756",
+      "event": "outbox.sent",
+      "service_name": "payment",
+      "nm_role": "worker",
+      "nm_instance": "payment-worker-55f86cb885-2px6b",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": "1",
+      "event_id": "01a29967-e767-7d0d-8b91-9c665b5b362f",
+      "trace_id": "6815044359ba926f1e8fdfa856c1b4b0",
+      "span_id": "4cd03d2a5920cbf3"
+    },
+    {
+      "ns": "1797870053567869318",
+      "event": "inbox.applied",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-52mbz",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": null,
+      "generation": null,
+      "event_id": "01a29967-e767-7d0d-8b91-9c665b5b362f",
+      "trace_id": "5d590190fc8406b1f2375a5c98ac5480",
+      "span_id": "61e6f12c66ee8ea2"
+    },
+    {
+      "ns": "1797870053802621931",
+      "event": "recovery.claim",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "3",
+      "event_id": null,
+      "trace_id": "eb07d470ba00105cf60fd1d7f6071dc7",
+      "span_id": "000f9c3ae1d95f7f"
+    },
+    {
+      "ns": "1797870053806419864",
+      "event": "restock.request",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": "01a29967-c1b0-7ae2-8873-aec433365efc",
+      "generation": "3",
+      "event_id": null,
+      "trace_id": "eb07d470ba00105cf60fd1d7f6071dc7",
+      "span_id": "07d1c373df143740"
+    },
+    {
+      "ns": "1797870053829646503",
+      "event": "restock.ack",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-ggnfn",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": "01a29967-c1b0-7ae2-8873-aec433365efc",
+      "generation": "3",
+      "event_id": null,
+      "trace_id": "eb07d470ba00105cf60fd1d7f6071dc7",
+      "span_id": "07d1c373df143740"
+    },
+    {
+      "ns": "1797870084117943095",
+      "event": "recovery.takeover",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-52mbz",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "4",
+      "event_id": null,
+      "trace_id": "1f1a77ed057fe63beeb21aa2078aabc3",
+      "span_id": "b510dfe371601e00"
+    },
+    {
+      "ns": "1797870084133880974",
+      "event": "restock.request",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-52mbz",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": "01a29967-c1b0-7ae2-8873-aec433365efc",
+      "generation": "4",
+      "event_id": null,
+      "trace_id": "1f1a77ed057fe63beeb21aa2078aabc3",
+      "span_id": "b73552b92686ab76"
+    },
+    {
+      "ns": "1797870084854441060",
+      "event": "restock.ack",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-52mbz",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": "01a29967-c1b0-7ae2-8873-aec433365efc",
+      "generation": "4",
+      "event_id": null,
+      "trace_id": "1f1a77ed057fe63beeb21aa2078aabc3",
+      "span_id": "b73552b92686ab76"
+    },
+    {
+      "ns": "1797870084857148286",
+      "event": "restock.finished",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-52mbz",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": "01a29967-c1ad-73fb-ba36-00866a21b9bd",
+      "refund_line_id": "01a29967-c1b0-7ae2-8873-aec433365efc",
+      "generation": "4",
+      "event_id": null,
+      "trace_id": "1f1a77ed057fe63beeb21aa2078aabc3",
+      "span_id": "b73552b92686ab76"
+    },
+    {
+      "ns": "1797870084859677636",
+      "event": "recovery.finished",
+      "service_name": "trade",
+      "nm_role": "worker",
+      "nm_instance": "trade-worker-56f7696677-52mbz",
+      "purchase_id": "01a29967-5224-7029-802c-a535320edfc0",
+      "refund_id": null,
+      "refund_line_id": null,
+      "generation": "4",
+      "event_id": null,
+      "trace_id": "1f1a77ed057fe63beeb21aa2078aabc3",
+      "span_id": "b510dfe371601e00"
+    }
+  ],
+  "min_available_gib": 11.45
+}

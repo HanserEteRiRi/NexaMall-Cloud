@@ -15,7 +15,7 @@ from scenario import consumer
 TOPIC = 'payment.results.v1'
 GROUP = 'trade-payment-results-v1'
 PARTITIONS = range(3)
-EACH = 12000
+EACH = 20000
 
 
 def _points(report, ends=None):

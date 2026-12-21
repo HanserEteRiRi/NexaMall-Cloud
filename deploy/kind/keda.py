@@ -83,6 +83,16 @@ def point(scrape):
     return row
 
 
+def duplicate_delta(peaks, original, controlled):
+    counts = {name: peak.get('duplicate', 0) - (original.get(name, {}).get('counters') or {}).get('duplicate', 0)
+              for name, peak in peaks.items()}
+    require(any(n > 0 for n in counts.values()), 'No duplicate observed')
+    if controlled:
+        require(any(n > 0 and name not in original for name, n in counts.items()),
+                'New consumers did not process any backlog')
+    return counts
+
+
 def audit(report, controlled):
     points = report['timeline']
     scaling.check(points, controlled, 11 if controlled else 7)
@@ -98,7 +108,7 @@ def audit(report, controlled):
             for key, value in (pod.get('counters') or {}).items():
                 totals[key] = max(value, totals.get(key, 0))
     report['per_pod_peak'] = peaks
-    require(sum(c.get('duplicate', 0) for c in peaks.values()) > report['prior_duplicates'], 'No duplicate observed')
+    report['duplicates_seen'] = duplicate_delta(peaks, report['baseline']['pods'], controlled)
     if controlled:
         require(any(e['reason'] == 'SuccessfulRescale' for e in report['events']), 'Missing KEDA events')
         require(sum(1 for c in peaks.values() if c.get('assigned')) >= 2, 'No new partition assignment')
@@ -125,6 +135,8 @@ def trial(scrape, number, report):
                 if not controlled or row['measured_ms'] - report['caught_up_by_ms'] >= 70000:
                     break
         time.sleep(max(0, start + 5 - time.monotonic()))
+    else:
+        raise RuntimeError('Consumer trial did not stabilize within 540 seconds')
     report['events'] = scaling.events('results-by-lag')
     audit(report, controlled)
     scenario.verify(check_offsets=lambda: verified_offsets(report['producer']['end']))

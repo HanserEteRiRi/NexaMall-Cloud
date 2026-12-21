@@ -272,6 +272,14 @@ gRPC 入口校验标准 UUIDv7 文本、正整数店铺和 SKU 标识及正数�
 
 测试用锁存器控制顺序，超时只用于防止无限等待。每个场景还核对预留记录只有一条、C 店不变、A 店可用量加预留量加已确认数量等于 10。故障注入只存在于测试代码中。
 
+## 观测和弹性实验
+
+`gh workflow run kind.yml --ref main -f experiment=suite` 在同一个 Linux runner 上构建一次镜像，串行冷建、回收六个隔离环境，再跑常驻进程故障回归。该命令只适合专属测试环境。采集、伸缩控制器和模拟故障默认关闭。
+
+- [观测手册](docs/LAB-OBSERVE.md)包含基线、五类仪表盘、日志和追踪、告警与强杀接管的复现路径。
+- [弹性实验](docs/ELASTICITY.md)说明 API 固定副本与 CPU HPA、支付结果固定消费者与 KEDA 两组对照。单次实验不能用于预测生产容量。
+- [开发记录](docs/PROGRESS.md)保留实际运行结果及限制。独立实验可将 suite 替换为 baseline、observe、fault、hpa、keda 或 recovery。检查运行结束后再发起下一项，防止覆盖同一并发组中的排队任务。
+
 ## 回归验证
 
 `InventoryApplicationTest` 覆盖空库、V1 升级和重启。重启用例复用同一个临时数据库，关闭第一个 Spring 应用上下文，再启动第二个，核对四种状态和重放后的余额。可以单独复现这项测试。

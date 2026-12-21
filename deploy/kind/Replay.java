@@ -22,7 +22,7 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
 public final class Replay {
     private static final String BROKER = "kafka.infra.svc.cluster.local:9092";
     private static final String TOPIC = "payment.results.v1";
-    private static final int EACH = 12000;
+    private static final int EACH = 20000;
     private static final List<TopicPartition> PARTITIONS = List.of(
             new TopicPartition(TOPIC, 0), new TopicPartition(TOPIC, 1), new TopicPartition(TOPIC, 2));
 
@@ -117,7 +117,7 @@ public final class Replay {
             long[] after = ends(reader);
             for (int p = 0; p < 3; p++) check(after[p] == before[p] + EACH);
             System.out.printf("""
-                    REPLAY {"round":%d,"before":%s,"end":%s,"sent":36000,"per_partition":[12000,12000,12000],"started_ms":%d,"finished_ms":%d,"elapsed_ms":%d}
+                    REPLAY {"round":%d,"before":%s,"end":%s,"sent":60000,"per_partition":[20000,20000,20000],"started_ms":%d,"finished_ms":%d,"elapsed_ms":%d}
                     """, round, Arrays.toString(before), Arrays.toString(after), startMs, finished, elapsed);
         }
     }
