@@ -46,6 +46,7 @@ jobs:
         run: |
           ./mvnw -B -ntp -pl inventory-service -am -DskipTests package
           python3 scripts/build_images.py
+          python3 scripts/inspect_images.py
           docker pull postgres:17.12
           docker pull apache/kafka:4.2.2
       - name: Cold install and upgrade under policy

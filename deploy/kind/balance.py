@@ -13,6 +13,10 @@ def upgrade(service, *values):
     preflight()
     helm('upgrade', service, CHART, '--wait', '--timeout', '3m', '--set-string', 'revision=' + REV,
          *[arg for value in values for arg in ('--set', value)])
+    for value in values:
+        key, number = value.split('=', 1)
+        if key in ('api.replicas', 'worker.replicas') and int(number) > 0:
+            k('-n', APPS, 'rollout', 'status', 'deploy/' + service + '-' + key.split('.')[0], '--timeout=120s')
     print('Installed', service, values, flush=True)
 
 

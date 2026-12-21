@@ -26,6 +26,10 @@ for service in SERVICES:
                         raise RuntimeError(item.name)
                     if item.name == "app.jar" or (item.name.startswith("app/lib/") and "-contract-" in item.name):
                         with zipfile.ZipFile(io.BytesIO(archive.extractfile(item).read())) as jar:
+                            if service == "trade" and item.name == "app.jar":
+                                provider = jar.read("META-INF/services/io.grpc.NameResolverProvider")
+                                if provider.strip() != b"com.nexamall.trade.InventoryDns":
+                                    raise RuntimeError("Inventory DNS provider missing from trade runtime")
                             for member in jar.namelist():
                                 if member.endswith((".proto", ".java", "Test.class", ".key", ".pem", ".exec")) or "application-test" in member:
                                     raise RuntimeError(member)
