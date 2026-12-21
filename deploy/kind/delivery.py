@@ -56,7 +56,7 @@ def isolated(row):
     require(row['removed'], 'Missing cluster cleanup')
 
 
-def exercise(cid, bundles, evidence):
+def exercise(bundles, evidence):
     old, candidate = bundles
     single = lab.single_node()
     node = None if single else lab.NAME + '-worker'
@@ -66,7 +66,7 @@ def exercise(cid, bundles, evidence):
         identity.setup()
         identity.permissions()
         lab.load_images(identity.PG, broker.IMAGE)
-        verified.preload(cid, bundles if single else [candidate])
+        verified.preload(bundles if single else [candidate])
         database.postgres(node)
         database.initialize()
         broker.broker(node)
@@ -128,7 +128,7 @@ def main():
             for topology in ('single', 'multi'):
                 os.environ['NM_TOPOLOGY'] = topology
                 print('::group::Exercise', topology)
-                exercise(cid, bundles, evidence.setdefault(topology, {}))
+                exercise(bundles, evidence.setdefault(topology, {}))
                 save()
                 print('::endgroup::')
         evidence['cleanup'] = dict(keys=not keys.exists(), registry=not run(

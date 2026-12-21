@@ -30,7 +30,10 @@ def traffic(stop, rows, order):
             row['result'] = 'ok'
         except RuntimeError as exc:
             row['result'] = 'failed'
-            if not str(exc).startswith('kubectl failed'):
+            unknown = f'Payment mismatch payment-result purchase={order.purchase} attempt={order.attempt} status=UNKNOWN'
+            if str(exc) == unknown:
+                row['result'] = 'unknown'
+            elif not str(exc).startswith('kubectl failed'):
                 raise
         finally:
             row.update(elapsed_ns=time.monotonic_ns()-start, end_ms=now())
@@ -82,6 +85,9 @@ def change(candidate, old, order, result, bad):
         old.ref('payment')
         old.audit('payment', hook=candidate)
     else:
+        result['overlap'] = [r['at_ms'] for r in rows if {previous, proposed} <= {
+            p['ref'] for p in r['pods'] if p['ready'] and p['uid'] in r['ready']}]
+        require(result['overlap'], 'Did not observe both healthy payment versions')
         require(result['after'] == dict(result['before'], payment=result['before']['payment'] + 1),
                 'Unexpected release changes')
     order.pay()

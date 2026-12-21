@@ -40,6 +40,9 @@ metadata:
   namespace: {{ $.Release.Namespace }}
 spec:
   replicas: {{ $.Values.server.replicas }}
+  {{- if and $.Values.deliveryRef (eq $.Release.Name "payment") }}
+  minReadySeconds: 8
+  {{- end }}
   strategy:
     {{- if gt (int $.Values.server.replicas) 1 }}
     rollingUpdate: {maxSurge: 0, maxUnavailable: 1}

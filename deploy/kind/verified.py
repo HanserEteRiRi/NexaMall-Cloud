@@ -1,5 +1,6 @@
 """One in-memory approval and independent trust root per release experiment."""
-import ipaddress
+from pathlib import Path
+import tempfile
 import json
 import re
 
@@ -31,26 +32,26 @@ def inspect(node, ref, config):
     return dict(node=node, ref=ref, config=config)
 
 
-def preload(cid, bundles):
-    """Map only the lab registry name, in an owned node, while fetching the approved bytes."""
+def preload(bundles):
+    """The registry stays on loopback. Import verified OCI layouts without exposing a network port."""
     targets = nodes()
-    run('docker', 'network', 'connect', lab.NAME, cid)
-    try:
-        networks = json.loads(run('docker', 'inspect', '--format', '{{json .NetworkSettings.Networks}}', cid))
-        addr = ipaddress.IPv4Address(networks[lab.NAME]['IPAddress'])
-        require(addr.is_private, 'Expected an isolated registry bridge')
-        for node in targets:
-            for bundle in bundles:
-                for service in SERVICES:
-                    ref = bundle.ref(service, cached=False)
-                    directory = '/etc/containerd/certs.d/' + ref.split('/')[0]
-                    run('docker', 'exec', '-i', node, 'sh', '-ec',
-                        'mkdir -p "$1"; cat > "$1/hosts.toml"', 'nm', directory,
-                        data=f'server = "http://{addr}:5000"\n')
-                    lab.guarded(['docker', 'exec', node, 'crictl', 'pull', ref])
+    for bundle in bundles:
+        for service in SERVICES:
+            lab.preflight()
+            ref = bundle.ref(service, cached=False)
+            item = bundle.report['origins'][service]
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / 'oci.tar'
+                require(bundle.registry.archive(path, service, bundle.revision, item) == ref, 'Archive mismatch')
+                for node in targets:
+                    ctr = ['docker', 'exec', '-i', node, 'ctr', '-n', 'k8s.io', 'images']
+                    with path.open('rb') as stream:
+                        lab.guarded([*ctr, 'import', '--snapshotter=overlayfs', '-'], stdin=stream)
+                    names = run(*ctr, 'list', '-q').splitlines()
+                    require(item['tag'] in names, 'Missing transport name')
+                    if ref not in names:
+                        run(*ctr, 'tag', item['tag'], ref)
                     bundle.evidence['nodes'].append(inspect(node, ref, bundle.config(service)))
-    finally:
-        run('docker', 'network', 'disconnect', lab.NAME, cid)
 
 
 class Bundle:

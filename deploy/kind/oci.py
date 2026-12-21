@@ -2,6 +2,8 @@
 from contextlib import contextmanager
 from hashlib import sha256
 import http.client
+import io
+import tarfile
 import json
 import os
 import re
@@ -63,6 +65,48 @@ class Registry:
             return actual, json.loads(data)
         finally:
             conn.close()
+
+    def blob(self, service, desc):
+        require(service in SERVICES and re.fullmatch('sha256:[0-9a-f]{64}', desc['digest'])
+                and 0 <= desc['size'] <= 256*1024*1024, 'Invalid layer descriptor')
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=60)
+        try:
+            conn.request('GET', f"/v2/nm/{service}/blobs/{desc['digest']}")
+            response = conn.getresponse()
+            require(response.status == 200, 'Registry blob unavailable')
+            return response.read(desc['size']+1)
+        finally:
+            conn.close()
+
+    def archive(self, path, service, revision, item):
+        ref = self.check(service, revision, item)
+        manifest, doc = self.request(service, item['manifest'])
+        data = encode(doc)
+        require(digest(data) == manifest == item['manifest'], 'Noncanonical manifest')
+        # A local transport tag lets containerd index the descriptor. Workloads only use @sha256.
+        tag = item['tag']
+        descriptor = dict(mediaType=OCI, size=len(data), digest=manifest,
+                          annotations={'io.containerd.image.name': tag,
+                                       'org.opencontainers.image.ref.name': revision})
+        written = set()
+        with tarfile.open(path, 'x') as tar:
+            def put(name, payload):
+                entry = tarfile.TarInfo(name)
+                entry.size = len(payload)
+                tar.addfile(entry, io.BytesIO(payload))
+                written.add(name)
+
+            put('oci-layout', encode(dict(imageLayoutVersion='1.0.0')))
+            put('index.json', encode(dict(schemaVersion=2, manifests=[descriptor])))
+            put('blobs/sha256/' + manifest[7:], data)
+            for desc in [doc['config'], *doc['layers']]:
+                name = 'blobs/sha256/' + desc['digest'][7:]
+                if name in written:
+                    continue
+                raw = self.blob(service, desc)
+                require(len(raw) == desc['size'] and digest(raw) == desc['digest'], 'Changed OCI blob')
+                put(name, raw)
+        return ref
 
     def stage(self, service, image, revision):
         tag = self.tag(service, revision)

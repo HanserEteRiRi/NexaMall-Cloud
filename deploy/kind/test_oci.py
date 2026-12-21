@@ -1,4 +1,7 @@
 import os
+from pathlib import Path
+import tempfile
+import tarfile
 import unittest
 from unittest.mock import patch
 
@@ -64,3 +67,22 @@ class RegistryTest(unittest.TestCase):
                 with oci.temporary():
                     self.fail()
         self.assertIn(('docker', 'rm', '-fv', 'owner'), calls)
+
+    def test_archive_rechecks_all_blobs(self):
+        registry = oci.Registry(5100)
+        tag = registry.tag('trade', oci.BASE)
+        config, layer = b'config', b'compressed layer'
+        desc = lambda b: dict(digest=oci.digest(b), size=len(b))
+        doc = dict(schemaVersion=2, mediaType=oci.OCI, config=desc(config), layers=[desc(layer)])
+        manifest = oci.digest(oci.encode(doc))
+        ref = tag.rsplit(':', 1)[0] + '@' + manifest
+        item = dict(tag=tag, config=oci.digest(config), manifest=manifest, ref=ref)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(registry, 'request', return_value=(manifest, doc)):
+            path = Path(tmp) / 'oci.tar'
+            with patch.object(registry, 'blob', side_effect=[config, layer]):
+                self.assertEqual(registry.archive(path, 'trade', oci.BASE, item), ref)
+            with tarfile.open(path) as tar:
+                self.assertEqual(len(tar.getmembers()), 5)
+                self.assertIn(tag.encode(), tar.extractfile('index.json').read())
+            with patch.object(registry, 'blob', side_effect=[config, layer[::-1]]), self.assertRaises(RuntimeError):
+                registry.archive(Path(tmp) / 'bad.tar', 'trade', oci.BASE, item)
