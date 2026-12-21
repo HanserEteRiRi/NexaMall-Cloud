@@ -76,7 +76,7 @@ def runner():
     apply(obj('ConfigMap', 'flyway-runner', APPS, binaryData={'Migrate.class': code}))
 
 
-def job(name, account, container, volumes, uid=10001, fail=False):
+def job(name, account, container, volumes, uid=10001, fail=False, observer=None):
     labels = dict(app=account)
     pod = dict(serviceAccountName=account, automountServiceAccountToken=False,
                securityContext=dict(runAsUser=uid, runAsGroup=uid, fsGroup=uid),
@@ -93,6 +93,8 @@ def job(name, account, container, volumes, uid=10001, fail=False):
     wait_for(finished, ref + ' timed out', 180)
     status = get(ref)['status']
     require(bool(status.get('succeeded')) != fail, ref + ' unexpected exit, inspect pod events')
+    if observer:
+        observer(get('pods', APPS, '-l', 'job-name=' + ref.split('/')[1])['items'][0])
     return k('-n', APPS, 'logs', ref, private=True)
 
 
@@ -102,18 +104,20 @@ def db_env(service, role):
         for field in ('user', 'password')]
 
 
-def migrate(service, fail=False):
+def migrate(service, fail=False, *, verified=None):
+    ref = verified.ref(service) if verified else image(service)
     volumes = [dict(name='runner', configMap=dict(name='flyway-runner')), dict(name='tmp', emptyDir={})]
     mounts = [dict(name='runner', mountPath='/runner', readOnly=True), dict(name='tmp', mountPath='/tmp')]
     if fail:
         apply(obj('ConfigMap', 'broken', APPS, data={'V999__broken.sql': 'SELECT 1 / 0;'}))
         volumes.append(dict(name='broken', configMap=dict(name='broken')))
         mounts.append(dict(name='broken', mountPath='/broken', readOnly=True))
-    container = dict(name='flyway', image=image(service), imagePullPolicy='Never',
+    container = dict(name='flyway', image=ref, imagePullPolicy='Never',
                      command=['java', '-cp', '/runner:/app.jar:/app/lib/*', 'Migrate', service] + (['test'] if fail else []),
                      securityContext=LOCKED, volumeMounts=mounts, env=db_env(service, 'migrate'),
                      envFrom=[dict(configMapRef=dict(name=service))])
-    out = job('flyway-' + service, service + '-migrate', container, volumes, fail=fail)
+    out = job('flyway-' + service, service + '-migrate', container, volumes, fail=fail,
+              observer=(lambda pod: verified.observe(service, pod)) if verified else None)
     if fail:
         require('division by zero' in out, 'Expected injected SQL error')
         k('-n', APPS, 'delete', 'configmap/broken')
