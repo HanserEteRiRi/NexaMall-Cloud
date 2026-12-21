@@ -274,3 +274,8 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 - 本地及 GitHub main 起点 ec07a141fab9768119586901809029402bd7f6d8。Docker Desktop 20.10.24 Linux/amd64、kind 0.27.0、Kubernetes/kubectl 1.32.2、Calico 3.29.3、Python 3.12.10。使用 deploy/kind/README.md 的 create、check。专用配置与随机密钥保存在受限临时目录。
 - 1 控制平面和 3 工作节点全部 Ready，DNS 解析成功。临时 Secret API 回读相符，直接读取 etcd 确认 AES-CBC 密文前缀且不含样本。8080 同一目标 HTTP 成功、默认拒绝超时、按来源放行后成功，临时命名空间已删除。
 - docker stats 瞬时内存控制平面 1.194 GiB、工作节点 671.2/774.3/673.7 MiB，CPU 合计 62.4%（单核为 100%）。首次并行导入镜像时控制器与调度器各重启两次，随后就绪。保留本次专用集群供后续验证，清理和空集群复装在 B.6 验证。
+
+## M6-B.2 身份和配置
+
+- 本机 identity.py setup / check / rotate 通过。mall 和 infra 共 16 个账号禁用令牌自动挂载。验证账号读取指定配置成功，逐账号对 Secret get/list、跨命名空间 Pod 查询、创建 Job（服务端 dry-run）共 64 次实际请求均 Forbidden。
+- 临时 PostgreSQL 17.12 非 root、只读根、禁提权、移除能力、RuntimeDefault，使用独立可写目录。首次发现回环默认信任无法证明改密，改用 TCP SCRAM 后库存账号原凭据先成功，轮换后旧凭据认证失败，新凭据新建连接成功，检查日志无凭据。临时实例已删除。持久库上线前执行，连接池更新步骤见部署说明。正式业务 Pod 和 Helm 渲染在 B.4 核验。

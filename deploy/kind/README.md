@@ -18,3 +18,9 @@ python deploy/kind/cluster.py delete
 检查会读取一次随机 Secret 并直接核验 etcd 密文前缀与明文缺失，随后删除临时命名空间。API Server 通过只读挂载使用每次新生成的 AES-CBC 密钥。不要上传临时目录、导出 Secret 或记录 kubeconfig 内容。本机管理员和 Docker 管理者仍能接触实验数据。
 
 创建后若只中断在安装网络插件，可执行 `python deploy/kind/cluster.py cni` 重试。若在记录四节点归属前失败，保留现场，核对临时目录、Docker 节点标签、容器 ID 与网络归属，禁止套用其他集群配置或全局 prune。正常删除会校验专用配置指纹、节点及网络 ID，复查节点卷，保留宿主镜像缓存。
+
+## 配置和权限
+
+先准备 postgres:17.12 本机镜像。运行 `python deploy/kind/identity.py setup` 后依次执行同一脚本的 `check`、`rotate`。setup 重跑保留凭据，check 以各 ServiceAccount 的身份和组实际访问 API，rotate 仅限持久化数据库初始化前。它使用独立临时 PostgreSQL、库存运行账号及其真实 Secret，强制 TCP 使用 SCRAM，验证轮换后重新登录，最后删除临时实例。
+
+Secret 由部署端写入，业务配置来自 mall 的各服务 ConfigMap。运行账号无需直接读取 API。修改 Secret 不会更新已启动进程的环境变量或已有数据库连接。持久库轮换需协调数据库改密与 Secret 更新，滚动重建相关 Pod，让连接池使用新凭据重新连接，核对就绪后再结束旧连接。一次性命令使用新 Job。不要对已部署的持久库执行临时轮换实验。
