@@ -1,0 +1,86 @@
+name: Signed delivery
+on:
+  workflow_dispatch:
+concurrency:
+  group: nexamall-experiment
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  isolated:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 160
+    env:
+      NM_TOPOLOGY: single
+      NM_REVISION: ${{ github.sha }}
+      PYTHONUNBUFFERED: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Check available resources and installation order
+        run: |
+          echo "NM_LAB=nm6b-$(openssl rand -hex 4)" >> "$GITHUB_ENV"
+          python3 -m unittest discover -s deploy/kind
+          cd deploy/kind
+          NM_LAB=nm6b-00000000 python3 -c 'import lab; lab.preflight(cold=True)'
+      - name: Prepare local tools
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
+          curl -fsSL --retry 3 https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64.sha256sum | sha256sum --check
+          install -m 755 kind-linux-amd64 kind
+          curl -fsSLO --retry 3 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+          curl -fsSL --retry 3 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum | sha256sum --check
+          tar xzf helm-v3.17.3-linux-amd64.tar.gz linux-amd64/helm
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/linux-amd64" >> "$GITHUB_PATH"
+          url=https://dl.k8s.io/release/v1.32.2/bin/linux/amd64/kubectl
+          curl -fsSL --retry 3 "$url" -o kubectl
+          echo "$(curl -fsSL --retry 3 "$url.sha256")  kubectl" | sha256sum --check
+          chmod +x kubectl
+          ./kubectl version --client
+      - name: Bootstrap the checksum-verified Maven distribution
+        run: ./mvnw -v || (sleep 10 && ./mvnw -v) || (sleep 30 && ./mvnw -v)
+      - name: Verify Trivy distribution and download both databases
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy"
+          cd "$RUNNER_TEMP/trivy"
+          curl --retry 4 -fsSL https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o trivy.tgz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tgz" | sha256sum -c -
+          tar xzf trivy.tgz trivy
+          echo "$PWD" >> "$GITHUB_PATH"
+          for db in --download-db-only --download-java-db-only; do
+            ./trivy image --disable-telemetry --no-progress "$db" || ./trivy image --disable-telemetry --no-progress "$db"
+          done
+      - name: Build, gate, sign and exercise two versions serially
+        run: python3 deploy/kind/delivery.py
+      - name: Remove remaining owned kind resources after interruption
+        if: always()
+        working-directory: deploy/kind
+        run: |
+          python3 - <<'PY'
+          import json, os
+          import cluster, lab
+          path = lab.HOME / 'nodes.json'
+          if path.is_file():
+              os.environ['NM_TOPOLOGY'] = 'single' if len(json.loads(path.read_text())) == 1 else 'multi'
+              cluster.delete()
+          lab.require(not lab.nodes() and not lab.HOME.exists(), 'Unconfirmed lab cleanup')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: delivery-${{ github.sha }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/delivery/**/*.json
+            ${{ runner.temp }}/delivery/**/*.txt
