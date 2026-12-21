@@ -2,7 +2,8 @@ import os
 import unittest
 
 os.environ.setdefault('NM_LAB', 'nm6b-00000000')
-from rollout import assert_rollback
+from unittest.mock import patch
+from rollout import assert_rollback, wait_restored
 
 
 class RolloutTest(unittest.TestCase):
@@ -17,3 +18,17 @@ class RolloutTest(unittest.TestCase):
                                        (after, statuses, 'new')):
             with self.assertRaisesRegex(RuntimeError, 'rollback failed'):
                 assert_rollback(before, versions, history, 'old', ref)
+
+    def test_worker_is_a_separate_rollback_barrier(self):
+        spec = dict(replicas=1, template=dict(spec=dict(containers=[dict(image='old')])))
+        status = dict(availableReplicas=1, updatedReplicas=1, observedGeneration=3)
+        ready = dict(spec=spec, status=status, metadata=dict(generation=3))
+        pending = dict(ready, status=dict(status, availableReplicas=0))
+        result = {}
+        with patch('rollout.k') as wait, patch('rollout.get', side_effect=[ready, pending, ready, ready]):
+            with self.assertRaisesRegex(RuntimeError, 'payment-worker'):
+                wait_restored('old', result)
+            self.assertNotIn('payment-worker_restored_ms', result)
+            wait_restored('old', result)
+            self.assertIn('payment-worker_restored_ms', result)
+            self.assertEqual(wait.call_count, 4)

@@ -7,7 +7,7 @@ import time
 import expand
 import releases
 import sampling
-from lab import APPS, get, require
+from lab import APPS, get, k, require
 from settlement import Order, now
 
 
@@ -48,6 +48,21 @@ def assert_rollback(before, after, statuses, old, deployed):
             'Automatic rollback failed or another release changed')
 
 
+def wait_restored(previous, result):
+    # Atomic Helm can return while a single worker with maxUnavailable=1 is still starting.
+    for name in ('payment', 'payment-worker'):
+        ref = 'deployment/' + name
+        k('-n', APPS, 'rollout', 'status', ref, '--timeout=150s', timeout=160)
+        deployment = get(ref)
+        spec = deployment['spec']
+        status = deployment['status']
+        require(spec['template']['spec']['containers'][0]['image'] == previous and
+                status.get('observedGeneration') == deployment['metadata']['generation'] and
+                status.get('updatedReplicas') == status.get('availableReplicas') == spec['replicas'] == 1,
+                'Rollback incomplete for ' + name)
+        result[name + '_restored_ms'] = now()
+
+
 def change(candidate, old, order, result, bad):
     previous = old.ref('payment')
     proposed = candidate.ref('payment')
@@ -63,6 +78,7 @@ def change(candidate, old, order, result, bad):
                         x in str(exc) for x in ('deadline exceeded', 'timed out')):
                     raise
                 result['rollback_detected_ms'] = now()
+                wait_restored(previous, result)
         finally:
             stop.set()
             watcher.result()
