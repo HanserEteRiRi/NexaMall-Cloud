@@ -74,17 +74,24 @@ def fingerprint():
     return hashlib.sha256(Path(CONFIG).read_bytes()).hexdigest()
 
 
+def single_node():
+    return os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('NM_TOPOLOGY') == 'single'
+
+
 def owned():
     local_docker()
     require(fingerprint() == (HOME / 'config.sha256').read_text(), 'Kubeconfig changed')
     ids = json.loads((HOME / 'nodes.json').read_text())
-    require(len(ids) == 4 and ids == nodes(), 'Cluster ownership mismatch')
+    require(len(ids) == (1 if single_node() else 4) and ids == nodes(), 'Cluster ownership mismatch')
     return ids
 
 
 def headroom():
     if os.name != 'nt':
-        return 100
+        for row in Path('/proc/meminfo').read_text().splitlines():
+            if row.startswith('MemAvailable:'):
+                return int(row.split()[1]) / (1 << 20)
+        raise RuntimeError('Cannot check Linux memory')
     # MEMORYSTATUSEX has two DWORD fields followed by eight-byte counters.
     status = ctypes.create_string_buffer(64)
     ctypes.c_uint32.from_buffer(status).value = len(status)
@@ -92,7 +99,30 @@ def headroom():
     return ctypes.c_uint64.from_buffer(status, 16).value / (1 << 30)
 
 
+def docker_disk():
+    if os.name == 'nt':
+        data = Path(os.environ['LOCALAPPDATA']) / 'Docker/wsl'
+        paths = [data / 'data/ext4.vhdx', data / 'disk/docker_data.vhdx']
+        disk = next((p for p in paths if p.is_file()), None)
+        require(disk, 'Cannot identify Docker data volume')
+        return disk.parent
+    local_docker()
+    return Path(run('docker', 'info', '--format', '{{.DockerRootDir}}'))
+
+
+def preflight(cold=False):
+    def check(path, minimum):
+        free = shutil.disk_usage(path).free / (1 << 30)
+        require(free >= minimum, f'Insufficient disk on {path}: {free:.1f} GiB, need {minimum}')
+
+    require(headroom() >= 8, 'Low memory: need 8 GiB available')
+    check(ROOT, 5)
+    check(tempfile.gettempdir(), 5)
+    check(docker_disk(), (14 if single_node() else 30) if cold else 5)
+
+
 def guarded(args, stdin=None):
+    preflight()
     free = headroom()
     print(args[:2], f'available {free:.1f} GiB', flush=True)
     require(free >= 8, 'Pause image transfer: less than 8 GiB available')
@@ -108,7 +138,7 @@ def guarded(args, stdin=None):
 
 def load_images(*images, control=False):
     # Export shared layers once. Stream from disk to one node at a time.
-    targets = [n for n in owned() if control or not n.endswith('-control-plane')]
+    targets = [n for n in owned() if control or single_node() or not n.endswith('-control-plane')]
     ids = dict(zip(images, run('docker', 'image', 'inspect', '--format', '{{.Id}}',
                                *images).splitlines(), strict=True))
 

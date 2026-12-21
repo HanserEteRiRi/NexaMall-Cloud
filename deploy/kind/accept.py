@@ -10,28 +10,29 @@ import network
 import recover
 import releases
 import scenario
-from lab import NAME, apply, headroom, load_images, owned, require
+from lab import NAME, load_images, owned, preflight
 
 
-def acceptance():
+def acceptance(install_only=False):
     steps = [
         cluster.create, cluster.check, identity.setup, identity.permissions,
         lambda: load_images(identity.PG, broker.IMAGE), identity.rotation,
         database.postgres, database.initialize, broker.broker, broker.topics,
         migrate.load, migrate.check, releases.install,
-        lambda: apply(*network.policies()), network.verify, releases.audit,
-        scenario.begin, lambda: recover.recover(True), scenario.finish, scenario.replay,
+        releases.lifecycle, network.verify, releases.audit,
     ]
+    if not install_only:
+        steps.extend([scenario.begin, lambda: recover.recover(True), scenario.finish, scenario.replay])
     for number, step in enumerate(steps, 1):
         print(f'{NAME} [{number}/{len(steps)}] {step.__module__}.{step.__name__}', flush=True)
         if number > 1:
             owned()
-        require(headroom() >= 8, 'Low memory, stop before next step')
+        preflight()
         step()
     print('Passed. Inspect evidence before running cluster.py delete.')
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 1:
-        raise SystemExit('No options. Use a fresh NM_LAB.')
-    acceptance()
+    if sys.argv[1:] not in ([], ['--install']):
+        raise SystemExit('Use a fresh NM_LAB and optional --install')
+    acceptance('--install' in sys.argv)

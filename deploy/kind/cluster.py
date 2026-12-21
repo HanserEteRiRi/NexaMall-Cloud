@@ -6,7 +6,7 @@ import os
 import secrets
 import sys
 
-from lab import fingerprint, local_docker, NAME, CONFIG, HOME, apply, get, k, load_images, nodes, owned, require, run
+from lab import preflight, single_node, fingerprint, local_docker, NAME, CONFIG, HOME, apply, get, k, load_images, nodes, owned, require, run
 
 NODE = 'kindest/node:v1.32.2@sha256:f226345927d7e348497136874b6d207e0b32cc52154ad8323129352923a3142f'
 CNI = 'https://raw.githubusercontent.com/projectcalico/calico/v3.29.3/manifests/calico.yaml'
@@ -17,6 +17,7 @@ CP = NAME + '-control-plane'
 
 
 def create():
+    preflight(cold=True)
     local_docker()
     expected = {CP, NAME + '-worker', NAME + '-worker2', NAME + '-worker3'}
     require(expected.isdisjoint(run('docker', 'ps', '-a', '--format', '{{.Names}}').splitlines()),
@@ -54,7 +55,7 @@ apiServer:
                                      containerPath='/etc/kubernetes/lab/encryption.json')])
     config = dict(kind='Cluster', apiVersion='kind.x-k8s.io/v1alpha4',
                   networking=dict(disableDefaultCNI=True, podSubnet='10.244.0.0/16'),
-                  nodes=[control] + [dict(role='worker')] * 3)
+                  nodes=[control] + [dict(role='worker')] * (0 if single_node() else 3))
     print('Creating', NAME)
     run('kind', 'create', 'cluster', '--name', NAME, '--kubeconfig', CONFIG, '--image', NODE,
         '--config', '-', data=json.dumps(config), timeout=600)
@@ -64,7 +65,7 @@ apiServer:
 
 def record():
     ids = nodes()
-    require(len(ids) == 4, 'Incomplete node set')
+    require(len(ids) == (1 if single_node() else 4), 'Incomplete node set')
     network = run('docker', 'network', 'inspect', NAME, '--format', '{{.Id}}')
     volumes = run('docker', 'inspect', '--format',
                   '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{end}}{{end}}', *ids).split()
@@ -101,8 +102,8 @@ def encryption(ns):
 def check():
     ids = owned()
     labels = [node['metadata']['labels'] for node in get('nodes')['items']]
-    require(len(labels) == 4 and sum('node-role.kubernetes.io/control-plane' in x for x in labels) == 1,
-            'Expected one control plane and three workers')
+    require(len(labels) == (1 if single_node() else 4) and sum('node-role.kubernetes.io/control-plane' in x for x in labels) == 1,
+            'Unexpected node topology')
     print(k('wait', 'node', '--all', '--for=condition=Ready', '--timeout=120s'))
     ns = 'check-' + secrets.token_hex(4)
     k('create', 'ns', ns)

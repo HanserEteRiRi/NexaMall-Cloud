@@ -3,7 +3,7 @@ import json
 import shutil
 import sys
 
-from lab import ROOT, SERVICES, headroom, owned, require, run
+from lab import ROOT, SERVICES, headroom, owned, single_node, require, run
 from migrate import REV, image
 
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -11,7 +11,7 @@ import scan
 
 
 def recheck():
-    workers = [node for node in owned() if not node.endswith('-control-plane')]
+    workers = [node for node in owned() if single_node() or not node.endswith('-control-plane')]
     loaded = {}
     for node in workers:
         result = json.loads(run('docker', 'exec', node, 'crictl', 'images', '-o', 'json'))

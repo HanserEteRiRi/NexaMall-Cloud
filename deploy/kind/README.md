@@ -36,7 +36,7 @@ python deploy/kind/accept.py
 python deploy/kind/cluster.py delete
 ```
 
-accept.py 按序执行创建、加密和网络检查、身份隔离、改密、分库、持久化、迁移、安装、网络验证、交易、退款中断恢复与重放。单独的 Release 重复升级和故障用例见下文 check。中断时保留现场，先从输出定位步骤。按需使用下列只读命令。不要在日志里打印完整 Pod 环境、Secret 或 kubeconfig。
+accept.py 按序执行创建、加密和网络检查、命名空间与网络隔离、身份检查、改密、分库、持久化、迁移、安装、重复升级、网络验证、交易、退款中断恢复与重放。使用 --install 时在安装、升级和网络复验完成后退出。中断时保留现场，先从输出定位步骤。按需使用下列只读命令。不要在日志里打印完整 Pod 环境、Secret 或 kubeconfig。
 
 ```powershell
 $config = Join-Path $env:TEMP "$env:NM_LAB\config"
@@ -56,7 +56,7 @@ swap=4GB
 
 ## 配置和权限
 
-先准备 postgres:17.12 本机镜像。运行 `python deploy/kind/identity.py setup` 后依次执行同一脚本的 `check`、`rotate`。setup 重跑保留凭据，check 以各 ServiceAccount 的身份和组实际访问 API，rotate 仅限持久化数据库初始化前。它使用独立临时 PostgreSQL、库存运行账号及其真实 Secret，强制 TCP 使用 SCRAM，验证轮换后重新登录，最后删除临时实例。
+集群检查通过后首先执行下面的 setup。它先创建 mall、infra，随即安装两个命名空间的双向默认拒绝和必要白名单，成功后才配置身份和凭据。失败立即停止，不可跳过或推迟到安装后。保持策略开启并准备 postgres:17.12 本机镜像。运行 `python deploy/kind/identity.py setup` 后依次执行同一脚本的 `check`、`rotate`。setup 重跑保留凭据，check 以各 ServiceAccount 的身份和组实际访问 API，rotate 仅限持久化数据库初始化前。它使用独立临时 PostgreSQL、库存运行账号及其真实 Secret，强制 TCP 使用 SCRAM，验证轮换后重新登录，最后删除临时实例。
 
 Secret 由部署端写入，业务配置来自 mall 的各服务 ConfigMap。运行账号无需直接读取 API。修改 Secret 不会更新已启动进程的环境变量或已有数据库连接。持久库轮换需协调数据库改密与 Secret 更新，滚动重建相关 Pod，让连接池使用新凭据重新连接，核对就绪后再结束旧连接。一次性命令使用新 Job。不要对已部署的持久库执行临时轮换实验。
 
@@ -89,7 +89,7 @@ PostgreSQL 与 Kafka 使用 standard 本地 RWO 卷，只能在原节点恢复�
 
 ## 网络与跨店场景
 
-`python deploy/kind/network.py` 先安装双向白名单和两个命名空间的默认拒绝，再以临时客户端复验。验证账号模拟相应标签，未就绪的测试 Pod 不参与服务转发。NetworkPolicy 根据 Pod 标签和命名空间匹配，须配合禁止业务账号创建或修改 Pod 的 RBAC。每条输出包含来源、目的 DNS、端口、预期和实际结果。探针来自节点，未为其开放跨工作负载入口。
+`python deploy/kind/network.py` 仅以临时客户端复验 setup 已安装的策略。验证账号模拟相应标签，未就绪的测试 Pod 不参与服务转发。NetworkPolicy 根据 Pod 标签和命名空间匹配，须配合禁止业务账号创建或修改 Pod 的 RBAC。每条输出包含来源、目的 DNS、端口、预期和实际结果。探针来自节点，未为其开放跨工作负载入口。
 
 | 来源 | 允许的 TCP 目标（另按需允许到 CoreDNS 的 TCP/UDP 53） |
 | --- | --- |
@@ -106,4 +106,8 @@ PostgreSQL 与 Kafka 使用 standard 本地 RWO 卷，只能在原节点恢复�
 
 `python deploy/kind/recover.py pending` 用于 begin 后、finish 前的暂停点。对于已经完成的同一笔交易，使用 `python deploy/kind/recover.py complete`。二者都先记录交易、库存、渠道、支付事件、PostgreSQL 系统标识、Kafka 集群标识、三个分区末端和消费组位点。每次只删除一个有状态 Pod，分别对比新旧 Pod UID、PVC UID、PV 和节点，再逐个替换无状态服务。恢复后 pending 需显式执行 finish 和 replay，脚本不部署后台恢复程序。单机节点丢失、跨机恢复和多副本故障未测。
 
-本机使用 Trivy 0.77.0。在四个业务镜像已加载、集群尚未删除时，先执行 Maven SBOM 构建，再分别运行 `trivy image --download-db-only`、`trivy image --download-java-db-only`、`python deploy/kind/recheck.py`。复用现有 scripts/scan.py 阻断规则，四个应用镜像按实际 revision 和 ID 与三个工作节点逐一核对，结果写入忽略的 target/kind-scan，与原有 target/images 隔离。扫描范围不包含 kind 节点或外部基础设施镜像。GitHub Verify 仍按每次提交独立构建并扫描，运行 Maven 和四组 Compose，不执行本地 kind 脚本。
+本机使用 Trivy 0.77.0。在四个业务镜像已加载、集群尚未删除时，先执行 Maven SBOM 构建，再分别运行 `trivy image --download-db-only`、`trivy image --download-java-db-only`、`python deploy/kind/recheck.py`。复用现有 scripts/scan.py 阻断规则，四个应用镜像按实际 revision 和 ID 与三个工作节点逐一核对，结果写入忽略的 target/kind-scan，与原有 target/images 隔离。扫描范围不包含 kind 节点或外部基础设施镜像。GitHub Verify 运行离线单测、Maven、镜像扫描和四组 Compose。单独的 Kind acceptance 手动工作流仅在 GitHub 托管标准 Linux runner 上用一个控制平面兼工作节点执行精简冷安装、升级和网络检查。该拓扑不能证明跨节点行为。
+
+## 资源预检与离线检查
+
+在仓库根目录先执行 `python -m unittest discover -s deploy/kind`。设置 NM_LAB 后，进入 deploy/kind 执行 `python -c "import lab; lab.preflight(cold=True)"`。Windows 直接检查 Docker Desktop 的 VHDX 所在磁盘，不启动引擎。使用前确认临时目录及项目盘分别至少 5 GiB、四节点 Docker 数据盘至少 30 GiB、可用内存至少 8 GiB。单节点托管 runner 在准备镜像后至少需要 14 GiB 数据盘余量。检查不足时停止，保留用户文件和个人 Docker 资源。

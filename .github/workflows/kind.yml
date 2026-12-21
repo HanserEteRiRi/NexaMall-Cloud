@@ -1,0 +1,58 @@
+name: Kind acceptance
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NM_TOPOLOGY: single
+      NM_REVISION: ${{ github.sha }}
+      PYTHONUNBUFFERED: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Check available resources and installation order
+        run: |
+          echo "NM_LAB=nm6b-$(openssl rand -hex 4)" >> "$GITHUB_ENV"
+          python3 -m unittest discover -s deploy/kind
+          cd deploy/kind
+          NM_LAB=nm6b-00000000 python3 -c 'import lab; lab.preflight(cold=True)'
+      - name: Prepare local tools
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
+          curl -fsSL --retry 3 https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64.sha256sum | sha256sum --check
+          install -m 755 kind-linux-amd64 kind
+          curl -fsSLO --retry 3 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+          curl -fsSL --retry 3 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum | sha256sum --check
+          tar xzf helm-v3.17.3-linux-amd64.tar.gz linux-amd64/helm
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/linux-amd64" >> "$GITHUB_PATH"
+          url=https://dl.k8s.io/release/v1.32.2/bin/linux/amd64/kubectl
+          curl -fsSL --retry 3 "$url" -o kubectl
+          echo "$(curl -fsSL --retry 3 "$url.sha256")  kubectl" | sha256sum --check
+          chmod +x kubectl
+          ./kubectl version --client
+      - name: Prepare images locally without publishing
+        run: |
+          ./mvnw -B -ntp -pl inventory-service -am -DskipTests package
+          python3 scripts/build_images.py
+          docker pull postgres:17.12
+          docker pull apache/kafka:4.2.2
+      - name: Cold install and upgrade under policy
+        run: python3 deploy/kind/accept.py --install
+      - name: Remove the owned cluster
+        if: always()
+        run: |
+          if test -n "$NM_LAB" && test -f "/tmp/$NM_LAB/nodes.json"; then
+            python3 deploy/kind/cluster.py delete
+          fi

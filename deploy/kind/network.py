@@ -3,7 +3,7 @@ import json
 from contextlib import ExitStack
 
 from identity import LOCKED, obj
-from lab import APPS, INFRA, SERVICES, apply, get, k, owned, require, wait_for
+from lab import APPS, INFRA, SERVICES, get, k, owned, require, wait_for
 
 # Source and destination identities are (namespace, app, optional role).
 INVENTORY = (APPS, 'inventory', 'server')
@@ -43,6 +43,8 @@ def policies():
     def policy(name, ns, **spec):
         return obj('NetworkPolicy', name, ns, 'networking.k8s.io/v1', spec=spec)
 
+    for ns in (APPS, INFRA):
+        yield policy('default-deny', ns, podSelector={}, policyTypes=['Ingress', 'Egress'])
     dns = dict(to=[peer('kube-system', {'k8s-app': 'kube-dns'})],
                ports=[dict(protocol=p, port=53) for p in ('UDP', 'TCP')])
     for src, targets in ROUTES.items():
@@ -56,8 +58,6 @@ def policies():
         yield policy('in-' + dst[1], dst[0], podSelector=dict(matchLabels=labels(dst)),
                      policyTypes=['Ingress'],
                      ingress=[{'from': sources, 'ports': [dict(protocol='TCP', port=port)]}])
-    for ns in (APPS, INFRA):
-        yield policy('default-deny', ns, podSelector={}, policyTypes=['Ingress', 'Egress'])
 
 
 CHECK = r"""
@@ -140,5 +140,4 @@ def verify():
 
 if __name__ == '__main__':
     owned()
-    apply(*policies())
     verify()

@@ -41,8 +41,10 @@ def password(name, ns=APPS):
 
 
 def setup():
+    from network import policies
+    apply(*(dict(apiVersion='v1', kind='Namespace', metadata=dict(name=ns)) for ns in (APPS, INFRA)))
+    apply(*policies())
     for ns in (APPS, INFRA):
-        apply(dict(apiVersion='v1', kind='Namespace', metadata=dict(name=ns)))
         apply(account('default', ns), account('verify', ns))
     apply(*(account(n, INFRA) for n in ('db-init', 'postgres', 'kafka', 'topics')))
     if not k('-n', INFRA, 'get', 'secret/pg-admin', '--ignore-not-found', '-o', 'name'):
