@@ -98,7 +98,11 @@ class Bundle:
         ref = self.source(service)
         self.signer.verify(ref, service, self.revision, self.approved)
         if cached:
-            for node in nodes():
+            targets = nodes()
+            if not lab.single_node() and service != 'inventory':
+                require(lab.NAME + '-worker' in targets, 'Missing fixed deployment target')
+                targets = [lab.NAME + '-worker']
+            for node in targets:
                 inspect(node, ref, self.config(service))
         return ref
 
@@ -141,6 +145,10 @@ class Bundle:
         options = ['--set-string', 'revision=' + self.revision, '--set-string', 'deliveryRef=' + ref]
         settings = dict(inventory='server.replicas=2', trade='api.replicas=1,worker.replicas=2',
                         payment='worker.replicas=1,worker.leaseSeconds=45', channel='')
+        if not lab.single_node():
+            options.extend(['--set-string', 'deliveryNode=' + lab.NAME + '-worker'])
+        if service == 'trade' and self.revision == migrate.REV:
+            options.extend(['--set', 'worker.pause=armed-delivery'])
         if settings[service]:
             options.extend(['--set', settings[service]])
         if pause:

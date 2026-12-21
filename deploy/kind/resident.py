@@ -48,7 +48,7 @@ def verify():
 
 
 @contextmanager
-def client():
+def client(node=None):
     """Reuse one tokenless Pod. The readiness probe checks the actual API path."""
     url = 'http://trade-api:9080'
     container = dict(name='client', image='busybox:1.37.0', imagePullPolicy='IfNotPresent',
@@ -61,6 +61,8 @@ def client():
                spec=dict(serviceAccountName='verify', automountServiceAccountToken=False,
                          enableServiceLinks=False, restartPolicy='Never', terminationGracePeriodSeconds=1,
                          securityContext=dict(runAsUser=10001, runAsGroup=10001), containers=[container]))
+    if node:
+        pod['spec']['nodeSelector'] = {'kubernetes.io/hostname': node}
     ref = k('-n', APPS, 'create', '-f', '-', '-o', 'name', data=json.dumps(pod))
     try:
         k('-n', APPS, 'wait', ref, '--for=condition=Ready', '--timeout=90s')

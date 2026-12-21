@@ -17,6 +17,13 @@ record LocalCheckpoint(@Value("${trade.pause:}") String pause) {
     void reach(String point) {
         boolean armed = point.equals("restocked") && pause.equals("armed-restocked")
                 && Files.isRegularFile(Path.of("/tmp/nm-restock-pause"));
+        if (pause.equals("armed-delivery")) {
+            armed = switch (point) {
+                case "confirmed", "recovery-claimed", "restocked" ->
+                        Files.isRegularFile(Path.of("/tmp/nm-pause-" + point));
+                default -> false;
+            };
+        }
         if (!armed && !point.equals(pause)) {
             return;
         }

@@ -39,7 +39,7 @@ class VerifiedTest(unittest.TestCase):
             helm.assert_not_called()
 
     def test_rendered_command_substitution(self):
-        with patch('verified.nodes', return_value=[]), patch('lab.headroom', return_value=10), patch(
+        with patch('lab.single_node', return_value=True), patch('verified.nodes', return_value=[]), patch('lab.headroom', return_value=10), patch(
                 'releases.helm', return_value='image: ref\n' * 3 + '"image": "other"') as helm:
             with self.assertRaisesRegex(RuntimeError, 'Unsafe Helm'):
                 self.bundle.deploy('payment')

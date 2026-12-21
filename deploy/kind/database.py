@@ -18,7 +18,7 @@ def admin_env(name):
     return dict(name=name, valueFrom=dict(secretKeyRef=dict(name='pg-admin', key='password')))
 
 
-def postgres():
+def postgres(node=None):
     labels = dict(app='postgres')
     service = obj('Service', 'postgres', INFRA, spec=dict(
         clusterIP='None', selector=labels, ports=[dict(name='postgres', port=5432)]))
@@ -38,6 +38,8 @@ def postgres():
         storageClassName='standard', accessModes=['ReadWriteOnce'],
         resources=dict(requests=dict(storage='1Gi'))))
     template = pod('postgres', container, [dict(name=n, emptyDir={}) for n in ('run', 'tmp')])
+    if node:
+        template['spec']['nodeSelector'] = {'kubernetes.io/hostname': node}
     apply(service, obj('StatefulSet', 'postgres', INFRA, 'apps/v1', spec=dict(
         serviceName='postgres', replicas=1, selector=dict(matchLabels=labels),
         template=template, volumeClaimTemplates=[claim])))

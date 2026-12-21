@@ -49,9 +49,11 @@ def template(name, script, heap, memory):
     return dict(metadata=dict(labels=dict(app=name)), spec=spec)
 
 
-def broker():
+def broker(node=None):
     pod = template('kafka', START, 512, 1024)
     spec = pod['spec']
+    if node:
+        pod['spec']['nodeSelector'] = {'kubernetes.io/hostname': node}
     spec['volumes'].append(dict(name='settings', configMap=dict(name='kafka')))
     container = spec['containers'][0]
     container['volumeMounts'].extend([dict(name='data', mountPath='/data'),

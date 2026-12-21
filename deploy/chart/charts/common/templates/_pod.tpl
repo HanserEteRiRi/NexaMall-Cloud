@@ -20,6 +20,31 @@ metadata:
   annotations:
     nexamall.local/rollout: {{ .root.Values.rollout | quote }}
 spec:
+  {{- if and $ref .root.Values.deliveryNode }}
+  {{- if and $server (eq $service "inventory") }}
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values: ["{{ .root.Values.deliveryNode }}2", "{{ .root.Values.deliveryNode }}3"]
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels: {app: inventory, role: server}
+  tolerations:
+    - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 20}
+    - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 20}
+  {{- else }}
+  nodeSelector:
+    kubernetes.io/hostname: {{ .root.Values.deliveryNode | quote }}
+  {{- end }}
+  {{- end }}
   serviceAccountName: {{ $account }}
   automountServiceAccountToken: false
   enableServiceLinks: false
