@@ -19,6 +19,41 @@ python deploy/kind/cluster.py delete
 
 创建后若只中断在安装网络插件，可执行 `python deploy/kind/cluster.py cni` 重试。若在记录四节点归属前失败，保留现场，核对临时目录、Docker 节点标签、容器 ID 与网络归属，禁止套用其他集群配置或全局 prune。正常删除会校验专用配置指纹、节点及网络 ID，复查节点卷，保留宿主镜像缓存。
 
+## 从空集群完成整轮复验
+
+完整入口与分步命令二选一。先按上文准备工具，确认 Docker 为本机 Linux 容器，预先拉取 postgres:17.12、apache/kafka:4.2.2。确认未使用真实业务数据。下面的镜像构建在干净的 main 上运行，与 kind 创建分开，避免叠加资源峰值。如果已有下文 A.6 的四个镜像，可省略构建并保持 NM_REVISION 未设置。不要用其他提交的镜像冒充当前版本。
+
+```powershell
+# 从仓库根目录，使用 PowerShell 7.4+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+.\mvnw.cmd -B -ntp -Psbom -DskipTests package
+python scripts/build_images.py
+$env:NM_REVISION = git rev-parse HEAD
+$env:NM_LAB = "nm6b-" + [guid]::NewGuid().ToString("N").Substring(0,8)
+python deploy/kind/accept.py
+# 核对卷、命令、重放和账款证据后，仅删除本次集群
+python deploy/kind/cluster.py delete
+```
+
+accept.py 按序执行创建、加密和网络检查、身份隔离、改密、分库、持久化、迁移、安装、网络验证、交易、退款中断恢复与重放。单独的 Release 重复升级和故障用例见下文 check。中断时保留现场，先从输出定位步骤。按需使用下列只读命令。不要在日志里打印完整 Pod 环境、Secret 或 kubeconfig。
+
+```powershell
+$config = Join-Path $env:TEMP "$env:NM_LAB\config"
+kubectl --kubeconfig $config --context "kind-$env:NM_LAB" -n mall get pods,jobs
+kubectl --kubeconfig $config --context "kind-$env:NM_LAB" -n infra get pods,pvc
+helm --kubeconfig $config --kube-context "kind-$env:NM_LAB" -n mall list
+```
+
+选用本机 WSL2 时可参考本轮配置。此设置会影响当前用户的所有 WSL2 发行版。如需手动调整应先保留原有设置，并在合适的重启窗口生效。脚本不会修改它。
+
+```ini
+[wsl2]
+memory=10GB
+processors=8
+swap=4GB
+```
+
 ## 配置和权限
 
 先准备 postgres:17.12 本机镜像。运行 `python deploy/kind/identity.py setup` 后依次执行同一脚本的 `check`、`rotate`。setup 重跑保留凭据，check 以各 ServiceAccount 的身份和组实际访问 API，rotate 仅限持久化数据库初始化前。它使用独立临时 PostgreSQL、库存运行账号及其真实 Secret，强制 TCP 使用 SCRAM，验证轮换后重新登录，最后删除临时实例。
@@ -66,3 +101,9 @@ PostgreSQL 与 Kafka 使用 standard 本地 RWO 卷，只能在原节点恢复�
 | 两命名空间普通验证来源 | 仅 DNS |
 
 在全新隔离库运行 `python deploy/kind/scenario.py begin finish replay`。只由测试端在数据库 Pod 内初始化四行库存和只读核对，业务操作通过 Release 的命令模板完成。begin 在渠道完成退款而通知尚未发送时停止，验证未回补且退款额度保留。finish 通知、发布、消费和逐行回补。replay 重放退款键并将本实验的两个专用消费者组回退到最早位点，逐条核对 DUPLICATE，再核对账款、库存、消息数与位点。仅需读取结果时使用 verify。已存在交易时禁止再执行 begin。
+
+## 原卷恢复与扫描
+
+`python deploy/kind/recover.py pending` 用于 begin 后、finish 前的暂停点。对于已经完成的同一笔交易，使用 `python deploy/kind/recover.py complete`。二者都先记录交易、库存、渠道、支付事件、PostgreSQL 系统标识、Kafka 集群标识、三个分区末端和消费组位点。每次只删除一个有状态 Pod，分别对比新旧 Pod UID、PVC UID、PV 和节点，再逐个替换无状态服务。恢复后 pending 需显式执行 finish 和 replay，脚本不部署后台恢复程序。单机节点丢失、跨机恢复和多副本故障未测。
+
+本机使用 Trivy 0.77.0。在四个业务镜像已加载、集群尚未删除时，先执行 Maven SBOM 构建，再分别运行 `trivy image --download-db-only`、`trivy image --download-java-db-only`、`python deploy/kind/recheck.py`。复用现有 scripts/scan.py 阻断规则，四个应用镜像按实际 revision 和 ID 与三个工作节点逐一核对，结果写入忽略的 target/kind-scan，与原有 target/images 隔离。扫描范围不包含 kind 节点或外部基础设施镜像。GitHub Verify 仍按每次提交独立构建并扫描，运行 Maven 和四组 Compose，不执行本地 kind 脚本。

@@ -60,6 +60,12 @@
 <details>
 <summary><strong>开发者指南 · 构建环境、服务启动与故障复现</strong></summary>
 
+## 本地 Kubernetes 验证
+
+[四节点操作指南](deploy/kind/README.md)涵盖独立 kind 集群、Secret 静态加密、网络隔离、分库迁移与四个 Helm Release。交易和回调由显式 Job 推进。完整入口为 `python deploy/kind/accept.py`，请先按指南设置专用名称并准备本地镜像。检查完毕后执行 `python deploy/kind/cluster.py delete`。
+
+kind 场景在开发机运行。GitHub Verify 独立执行 Maven 质量与覆盖率、镜像构建、SBOM、扫描和四组 Compose 回归，未在托管 CI 创建 kind 集群。单机本地卷恢复未覆盖跨主机容灾、生产负载、集群扩缩容或真实支付。
+
 ## 构建与验证
 
 将 `JAVA_HOME` 和 `PATH` 指向 JDK 25。在仓库根目录执行以下命令。首次构建需要访问 Maven Central。

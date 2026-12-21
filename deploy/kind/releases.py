@@ -29,7 +29,7 @@ def install():
     runner()
     helm('lint', CHART, '--strict')
     for service in (*SERVERS, 'trade'):
-        rendered = helm('template', service, CHART)
+        rendered = helm('template', service, CHART, '--set-string', 'revision=' + REV)
         require('kind: Secret' not in rendered and 'pg-admin' not in rendered and
                 service + '-migrate' in rendered, 'Unsafe or missing migration template')
         deploy(service)

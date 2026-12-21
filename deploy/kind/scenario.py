@@ -30,12 +30,14 @@ def consumer(*args):
              '--bootstrap-server', BROKER, *args, timeout=80)
 
 
-def offsets():
+def offsets(pending=False):
     rows = []
     report = consumer('--describe', '--all-groups')
     ends = k('-n', INFRA, 'exec', 'kafka-0', '--', '/opt/kafka/bin/kafka-get-offsets.sh',
              '--bootstrap-server', BROKER, '--topic', 'payment.results.v1|trade.awaiting-payment.v1')
     for group, (topic, count) in GROUPS.items():
+        if pending and topic == 'payment.results.v1':
+            count = 1
         points = {}
         for line in ends.splitlines():
             name, partition, end = line.split(':')

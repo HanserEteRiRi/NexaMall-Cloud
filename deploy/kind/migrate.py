@@ -1,6 +1,8 @@
 """Run original Flyway resources in an isolated Job per application."""
 import base64
 import json
+import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -8,7 +10,8 @@ import tempfile
 from identity import LOCKED, PG, PG_HOST, obj
 from lab import APPS, INFRA, SERVICES, ROOT, apply, get, k, load_images, owned, require, run, wait_for
 
-REV = 'ec07a141fab9768119586901809029402bd7f6d8'
+REV = os.environ.get('NM_REVISION', 'ec07a141fab9768119586901809029402bd7f6d8')
+require(re.fullmatch('[0-9a-f]{40}', REV), 'Expected a full local image revision')
 CORE = 'org/flywaydb/flyway-core/12.4.0/flyway-core-12.4.0.jar'
 
 
