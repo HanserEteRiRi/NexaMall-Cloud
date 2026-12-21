@@ -1,9 +1,11 @@
 """Offline allow-list checks for both halves of generated NetworkPolicies."""
 import os
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault('NM_LAB', 'nm6b-00000000')
-from network import APPS, INFRA, PORT, ROUTES, policies
+import resident
+from network import APPS, INFRA, PORT, ROUTES, hostname, policies
 
 
 def endpoint(identity):
@@ -53,6 +55,45 @@ class RouteTests(unittest.TestCase):
 
     def test_default_deny_both_namespaces(self):
         self.assertEqual(self.denied, {'mall', 'infra'})
+
+    def test_unique_policy_names(self):
+        keys = [(p['metadata']['namespace'], p['metadata']['name']) for p in policies()]
+        self.assertEqual(len(keys), len(set(keys)))
+
+    def test_resident_roles_and_database_probes(self):
+        api = (APPS, 'trade', 'api')
+        client = (APPS, 'client', 'test')
+        self.assertEqual(hostname(api), 'trade-api.mall.svc.cluster.local')
+        db = (endpoint((INFRA, 'postgres', '')), 5432)
+        inventory = (endpoint((APPS, 'inventory', 'server')), 9090)
+        payment = (endpoint((APPS, 'payment', 'server')), 9091)
+        kafka = (endpoint((INFRA, 'kafka', '')), 9092)
+        expected = {
+            api: {db, inventory, payment},
+            (APPS, 'trade', 'worker'): {db, inventory, payment, kafka},
+            (APPS, 'payment', 'worker'): {db, kafka},
+            client: {(endpoint(api), 9080)},
+            **{(APPS, name, ''): {db} for name in ('trade-api', 'trade-worker', 'payment-worker')},
+        }
+        for direction, routes in self.allowed.items():
+            for identity, targets in expected.items():
+                with self.subTest(direction=direction, source=identity):
+                    self.assertEqual({(dst, protocol, port) for src, dst, protocol, port in routes
+                                      if src == endpoint(identity) and dst != DNS},
+                                     {(dst, 'TCP', port) for dst, port in targets})
+            self.assertEqual({(src, protocol, port) for src, dst, protocol, port in routes
+                              if dst == endpoint(api)}, {(endpoint(client), 'TCP', 9080)})
+
+    def test_client_reuses_ready_pod_and_cleans_up_after_failure(self):
+        with patch('resident.k', side_effect=['pod/client', '', 'ok', RuntimeError('failed'), '']) as k:
+            with self.assertRaisesRegex(RuntimeError, 'failed'), resident.client() as post:
+                self.assertEqual(post('/query', {'key': 'a+b'}), 'ok')
+                post('/pay', 'buyer=7')
+        self.assertEqual([call.args[2] for call in k.call_args_list], ['create', 'wait', 'exec', 'exec', 'delete'])
+        for call in k.call_args_list[1:]:
+            self.assertIn('pod/client', call.args)
+        self.assertEqual(k.call_args_list[2].args[-2:], ('key=a%2Bb', 'http://trade-api:9080/query'))
+        self.assertEqual(k.call_args_list[3].args[-2:], ('buyer=7', 'http://trade-api:9080/pay'))
 
     def test_exact_routes_in_both_directions(self):
         expected = {(endpoint(src), endpoint(dst), 'TCP', PORT[dst])

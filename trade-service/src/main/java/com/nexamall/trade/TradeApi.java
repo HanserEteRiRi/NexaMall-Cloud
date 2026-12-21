@@ -33,6 +33,7 @@ import org.springframework.stereotype.Component;
 final class TradeApi {
     private static final Logger LOG = LoggerFactory.getLogger(TradeApi.class);
     private static final Map<String, Set<String>> FIELDS = Map.of(
+            "/probe", Set.of("target"),
             "/submit", Set.of("buyer", "key", "items"),
             "/query", Set.of("buyer", "key"),
             "/pay", Set.of("buyer", "key", "payment-key"),
@@ -43,13 +44,16 @@ final class TradeApi {
     private final TradeMapper trades;
     private final TradeSaga saga;
     private final PaymentCommands payments;
+    private final InventoryClient inventory;
+    private final InventoryClient control;
     private final Semaphore permits;
     private final InetSocketAddress address;
     private HttpServer server;
     private ExecutorService executor;
     private volatile boolean accepting;
 
-    TradeApi(LocalCheckout checkout, TradeMapper trades, TradeSaga saga, PaymentCommands payments, Environment env) {
+    TradeApi(LocalCheckout checkout, TradeMapper trades, TradeSaga saga, PaymentCommands payments,
+             InventoryClient inventory, Environment env) {
         this.checkout = checkout;
         this.trades = trades;
         this.saga = saga;
@@ -63,6 +67,10 @@ final class TradeApi {
             default -> throw new IllegalArgumentException("Invalid API mode");
         };
         address = new InetSocketAddress(host, env.getProperty("trade.api.port", Integer.class, 9080));
+        this.inventory = inventory;
+        control = env.getProperty("trade.probe", Boolean.class, false)
+                && "headless".equals(env.getProperty("trade.inventory.mode"))
+                ? new InventoryClient("container", 9090) : null;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -83,6 +91,7 @@ final class TradeApi {
             LOG.info("trade-api-draining");
             server.stop(10);
             executor.shutdownNow();
+            if (control != null) control.close();
             LOG.info("trade-api-stopped");
         }
     }
@@ -158,6 +167,24 @@ final class TradeApi {
     }
 
     private Response execute(String path, Map<String, String> fields) {
+        if (path.equals("/probe")) {
+            if (control == null) return new Response(404, "NOT_FOUND");
+            var client = switch (fields.get("target")) {
+                case "cluster" -> control;
+                case "headless" -> inventory;
+                default -> throw new IllegalArgumentException("Unknown probe");
+            };
+            UUID trace = Ids.v7();
+            int errors = 0;
+            for (int i = 0; i < 12; i++) {
+                try {
+                    if (client.find(trace, trace).getResult() != com.nexamall.inventory.v1.Result.NOT_FOUND) errors++;
+                } catch (StatusRuntimeException unavailable) {
+                    errors++;
+                }
+            }
+            return new Response(200, "trace=" + trace + " errors=" + errors);
+        }
         long buyer = positive(fields.get("buyer"));
         String key = fields.get("key");
         long shop = path.equals("/refund") ? positive(fields.get("shop")) : 0L;

@@ -3,7 +3,7 @@ import base64
 import re
 import secrets
 
-from identity import LOCKED, PG, PG_HOST, obj
+from identity import LOCKED, PG, PG_HOST, obj, roles
 from lab import APPS, INFRA, SERVICES, apply, get, k, owned, require, wait_for
 
 
@@ -57,13 +57,14 @@ SELECT 'CREATE DATABASE $db' WHERE NOT EXISTS
     (SELECT FROM pg_database WHERE datname = '$db') \gexec
 REVOKE ALL ON DATABASE $db FROM PUBLIC;
 SQL
-    for role in "${db}_app" "${db}_migrate"; do
+    for file in /credentials/"${db}_"*; do
+        role=${file##*/}
         sql -d postgres <<SQL
 SELECT 'CREATE ROLE $role LOGIN' WHERE NOT EXISTS
     (SELECT FROM pg_roles WHERE rolname = '$role') \gexec
 GRANT CONNECT ON DATABASE $db TO $role;
 SQL
-        pw=$(cat "/credentials/$role")
+        pw=$(cat "$file")
         printf '%s\n%s\n' "$pw" "$pw" | sql -d postgres -c "\password $role" 2>/dev/null ||
             { echo "Password setup failed for $role" >&2; exit 1; }
         unset pw
@@ -82,12 +83,13 @@ done
 def initialize():
     data = {}
     for db in SERVICES:
-        for kind in ('app', 'migrate'):
+        for kind in roles(db):
             fields = get(f'secret/{db}-{kind}', APPS)['data']
             role = base64.b64decode(fields['username']).decode()
             require(role == f'{db}_{kind}', f'Unexpected username for {db}-{kind}')
             require(re.fullmatch(rb'[0-9a-f]{64}', base64.b64decode(fields['password'])),
                     f'Unexpected credential format for {db}-{kind}')
+            require(fields['password'] not in data.values(), 'Database credential reuse')
             data[role] = fields['password']
     name = 'db-init-' + secrets.token_hex(6)
     container = dict(

@@ -14,6 +14,16 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RuntimeModeIT {
+    @Test
+    void headlessResolverAndRoundRobinAreOnTheRuntimeClasspath() {
+        assertThat(io.grpc.LoadBalancerRegistry.getDefaultRegistry().getProvider("round_robin")).isNotNull();
+        assertThat(io.grpc.NameResolverRegistry.getDefaultRegistry().getProviderForScheme("nm-inventory"))
+                .isInstanceOf(InventoryDns.class);
+        try (var client = new InventoryClient("headless", 9090)) {
+            assertThat(client).isNotNull();
+        }
+    }
+
     private static String request(HttpClient client, int port, String path, String data, int status) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(20));

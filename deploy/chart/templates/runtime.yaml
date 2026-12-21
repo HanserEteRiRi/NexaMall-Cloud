@@ -1,0 +1,39 @@
+{{- $service := .Release.Name }}
+{{- if eq $service "trade" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: trade-api
+  namespace: {{ .Release.Namespace }}
+spec:
+  type: ClusterIP
+  selector:
+    app: trade
+    role: api
+  ports:
+    - name: http
+      port: 9080
+      targetPort: http
+{{- end }}
+{{- range $role := list "api" "worker" }}
+{{- if or (eq $service "trade") (and (eq $service "payment") (eq $role "worker")) }}
+{{- $config := index $.Values $role }}
+{{- $port := ternary 9080 9081 (eq $role "api") }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $service }}-{{ $role }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  replicas: {{ $config.replicas }}
+  strategy:
+    rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+  selector:
+    matchLabels:
+      app: {{ $service }}
+      role: {{ $role }}
+  template:
+    {{- include "common.pod" (dict "root" $ "role" $role "port" $port "config" $config) | nindent 4 }}
+{{- end }}
+{{- end }}

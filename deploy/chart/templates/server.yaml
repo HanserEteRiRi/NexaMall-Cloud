@@ -1,4 +1,22 @@
 {{- $ports := dict "inventory" 9090 "payment" 9091 "channel" 9092 }}
+{{- if eq .Release.Name "inventory" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory-headless
+  namespace: {{ .Release.Namespace }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: false
+  selector:
+    app: inventory
+    role: server
+  ports:
+    - name: grpc
+      port: 9090
+      targetPort: grpc
+---
+{{ end }}
 {{- with get $ports .Release.Name }}
 apiVersion: v1
 kind: Service
@@ -21,7 +39,13 @@ metadata:
   name: {{ $.Release.Name }}
   namespace: {{ $.Release.Namespace }}
 spec:
-  replicas: 1
+  replicas: {{ $.Values.server.replicas }}
+  strategy:
+    {{- if gt (int $.Values.server.replicas) 1 }}
+    rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+    {{- else }}
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+    {{- end }}
   selector:
     matchLabels:
       app: {{ $.Release.Name }}

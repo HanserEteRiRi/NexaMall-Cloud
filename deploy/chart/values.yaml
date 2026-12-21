@@ -1,2 +1,24 @@
 revision: "ec07a141fab9768119586901809029402bd7f6d8"
 rollout: ""
+server:
+  replicas: 1
+inventoryMode: headless
+api:
+  replicas: 0
+  parallelism: 4
+  poolSize: 4
+  graceSeconds: 20
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {cpu: "1", memory: 512Mi}
+worker:
+  replicas: 0
+  tasks: "due,publish,notice,results,check,refund,resume"
+  pause: ""
+  leaseSeconds: 60
+  parallelism: 2
+  poolSize: 5
+  graceSeconds: 30
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 640Mi}

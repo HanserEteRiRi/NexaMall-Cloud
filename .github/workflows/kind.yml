@@ -50,6 +50,8 @@ jobs:
           docker pull apache/kafka:4.2.2
       - name: Cold install and upgrade under policy
         run: python3 deploy/kind/accept.py --install
+      - name: Verify fixed-client distribution and resident roles
+        run: python3 deploy/kind/balance.py
       - name: Remove the owned cluster
         if: always()
         run: |

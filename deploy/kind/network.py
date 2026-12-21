@@ -11,8 +11,19 @@ PAYMENT = (APPS, 'payment', 'server')
 CHANNEL = (APPS, 'channel', 'server')
 POSTGRES = (INFRA, 'postgres', '')
 KAFKA = (INFRA, 'kafka', '')
-PORT = {INVENTORY: 9090, PAYMENT: 9091, CHANNEL: 9092, POSTGRES: 5432, KAFKA: 9092}
+TRADE_API = (APPS, 'trade', 'api')
+TRADE_WORKER = (APPS, 'trade', 'worker')
+PAYMENT_WORKER = (APPS, 'payment', 'worker')
+CLIENT = (APPS, 'client', 'test')
+RESIDENTS = (TRADE_API, TRADE_WORKER, PAYMENT_WORKER)
+DB_PROBES = tuple((APPS, f'{app}-{role}', '') for _, app, role in RESIDENTS)
+PORT = {INVENTORY: 9090, PAYMENT: 9091, CHANNEL: 9092, POSTGRES: 5432, KAFKA: 9092, TRADE_API: 9080}
 ROUTES = {
+    TRADE_API: (POSTGRES, INVENTORY, PAYMENT),
+    TRADE_WORKER: (POSTGRES, INVENTORY, PAYMENT, KAFKA),
+    PAYMENT_WORKER: (POSTGRES, KAFKA),
+    CLIENT: (TRADE_API,),
+    **{src: (POSTGRES,) for src in DB_PROBES},
     (APPS, 'trade', 'command'): (POSTGRES, INVENTORY, PAYMENT, KAFKA),
     (APPS, 'payment', 'command'): (POSTGRES, KAFKA),
     (APPS, 'channel', 'command'): (POSTGRES, PAYMENT),
@@ -50,7 +61,8 @@ def policies():
     for src, targets in ROUTES.items():
         outbound = [dict(to=[peer(dst[0], labels(dst))],
                          ports=[dict(protocol='TCP', port=PORT[dst])]) for dst in targets]
-        yield policy('out-' + '-'.join(labels(src).values()), src[0],
+        suffix = '-db-check' if src in DB_PROBES else ''
+        yield policy('out-' + '-'.join(labels(src).values()) + suffix, src[0],
                      podSelector=dict(matchLabels=labels(src)), policyTypes=['Egress'],
                      egress=[dns, *outbound])
     for dst, port in PORT.items():
@@ -81,7 +93,8 @@ done
 
 
 def hostname(dst):
-    return f'{dst[1]}.{dst[0]}.svc.cluster.local'
+    service = 'trade-api' if dst == TRADE_API else dst[1]
+    return f'{service}.{dst[0]}.svc.cluster.local'
 
 
 def probe(src, denied):
@@ -104,24 +117,12 @@ def probe(src, denied):
                           containers=[container]))
 
 
-def verify():
-    denied = {
-        (APPS, 'verify', ''): tuple(PORT),
-        (INFRA, 'verify', ''): tuple(PORT),
-        (APPS, 'trade', 'command'): (CHANNEL,),
-        (APPS, 'payment', 'command'): (CHANNEL, INVENTORY),
-        (APPS, 'channel', 'command'): (INVENTORY, KAFKA),
-        CHANNEL: (PAYMENT,),
-        PAYMENT: (INVENTORY,),
-        INVENTORY: (KAFKA,),
-    }
+def check_routes(denied):
     with ExitStack() as cleanup:
         clients = {}
-        for src in ROUTES:
-            if src == KAFKA:
-                continue
+        for src, forbidden in denied.items():
             ref = k('-n', src[0], 'create', '-f', '-', '-o', 'name',
-                    data=json.dumps(probe(src, denied.get(src, ()))))
+                    data=json.dumps(probe(src, forbidden)))
             cleanup.callback(k, '-n', src[0], 'delete', ref, '--ignore-not-found', '--wait=false')
             clients[src] = ref
         for src, ref in clients.items():
@@ -131,6 +132,23 @@ def verify():
             for line in k('-n', src[0], 'logs', ref).splitlines():
                 print('/'.join(filter(None, src)), '->', line, flush=True)
             require(get(ref, src[0])['status']['phase'] == 'Succeeded', ref + ' failed')
+
+
+def verify():
+    # Explicit-only releases have no trade-api Service to resolve.
+    targets = tuple(dst for dst in PORT if dst != TRADE_API)
+    denied = {
+        (APPS, 'verify', ''): targets,
+        (INFRA, 'verify', ''): targets,
+        (APPS, 'trade', 'command'): (CHANNEL,),
+        (APPS, 'payment', 'command'): (CHANNEL, INVENTORY),
+        (APPS, 'channel', 'command'): (INVENTORY, KAFKA),
+        CHANNEL: (PAYMENT,),
+        PAYMENT: (INVENTORY,),
+        INVENTORY: (KAFKA,),
+    }
+    check_routes({src: denied.get(src, ()) for src in ROUTES
+                  if src not in (*RESIDENTS, CLIENT, KAFKA)})
     # Do not create a lookalike Pod under the StatefulSet's selector.
     address = hostname(KAFKA)
     k('-n', INFRA, 'exec', 'kafka-0', '--', 'bash', '-ec',

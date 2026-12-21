@@ -5,6 +5,8 @@ import secrets
 import sys
 import time
 
+from identity import roles
+
 from lab import (APPS, CONFIG, INFRA, NAME, ROOT, SERVICES, get, headroom, k,
                  owned, require, run, wait_for)
 from migrate import REV, runner
@@ -56,7 +58,7 @@ def snapshot():
 def audit():
     sensitive = set()
     for service in SERVICES:
-        for role in ('app', 'migrate'):
+        for role in roles(service):
             encoded = get('secret/' + service + '-' + role)['data']['password']
             sensitive.update((encoded, base64.b64decode(encoded).decode()))
     for service in SERVICES:

@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-from identity import LOCKED, PG, PG_HOST, obj
+from identity import LOCKED, PG, PG_HOST, RUNTIME_ROLES, obj
 from lab import APPS, INFRA, SERVICES, ROOT, apply, get, k, load_images, owned, require, run, wait_for
 
 REV = os.environ.get('NM_REVISION', 'ec07a141fab9768119586901809029402bd7f6d8')
@@ -95,7 +95,31 @@ def history(service):
                             order by installed_rank;""")
 
 
-def rights(service):
+def runtime_probes(account):
+    if account == 'trade-api':
+        return ("""SELECT id FROM trade.purchase WHERE false FOR UPDATE;
+                   UPDATE trade.line SET state=state WHERE false;
+                   INSERT INTO trade.work (purchase_id,kind,due_at)
+                       SELECT purchase_id,'DUE',expires_at FROM trade.outbox WHERE false;""",
+                ['SELECT * FROM trade.' + name for name in
+                 ('inbox', 'payment_inbox', 'notice', 'isolated', 'work', 'payment_review')] +
+                ['UPDATE trade.work SET generation=1 WHERE false',
+                 'UPDATE trade.purchase SET recovery_generation=1 WHERE false'])
+    if account == 'trade-worker':
+        return ("""SELECT * FROM trade.work WHERE false FOR UPDATE SKIP LOCKED;
+                   UPDATE trade.purchase SET recovery_generation=recovery_generation+1 WHERE false;
+                   INSERT INTO trade.payment_inbox SELECT * FROM trade.payment_inbox WHERE false;""",
+                ['INSERT INTO trade.purchase SELECT * FROM trade.purchase WHERE false',
+                 'UPDATE trade.payment_inbox SET payload=NULL WHERE false'])
+    require(account == 'payment-worker', 'Unexpected runtime role')
+    return ("""SELECT * FROM payment.outbox WHERE false FOR UPDATE SKIP LOCKED;
+               UPDATE payment.outbox SET generation=generation+1,lease_until=NULL,sent_at=NULL WHERE false;""",
+            ['SELECT * FROM payment.orders', 'SELECT * FROM payment.refunds',
+             'INSERT INTO payment.outbox SELECT * FROM payment.outbox WHERE false',
+             'UPDATE payment.outbox SET amount=0 WHERE false'])
+
+
+def rights(service, role='app'):
     table = {'trade': 'trade.purchase', 'inventory': 'public.inventory',
              'payment': 'payment.orders', 'channel': 'channel.payment_attempt'}[service]
     insert = {
@@ -106,14 +130,22 @@ def rights(service):
                    "('lab-probe',1,1,'JPY',1,'probe')",
         'channel': "VALUES ('lab-probe','lab-probe',1,'JPY','PENDING')"
     }[service]
+    account = f'{service}-{role}'
+    allowed = f'insert into {table} {insert}; select count(*) from {table};'
+    denied = ['create table public.forbidden(i int)', f'alter table {table} add column forbidden int',
+              'select * from public.flyway_schema_history']
+    if role != 'app':
+        allowed, extra = runtime_probes(account)
+        denied.extend([f'create table {service}.forbidden(i int)',
+                       f'delete from {service}.outbox where false', *extra])
+    checks = ' '.join("'" + stmt + "'" for stmt in denied)
     other = next(x for x in SERVICES if x != service)
     script = f"""
 export PGUSER="$DB_USER" PGPASSWORD="$DB_PASSWORD" PGHOST={PG_HOST} PGDATABASE={service}
 query() {{ psql -XqwAt -v ON_ERROR_STOP=1 -c "$1"; }}
-test "$(query 'select current_user')" = {service}_app
-query "begin; insert into {table} {insert}; select count(*) from {table}; rollback;"
-for stmt in 'create table public.forbidden(i int)' 'alter table {table} add column forbidden int' \
-            'select * from public.flyway_schema_history'; do
+test "$(query 'select current_user')" = {service}_{role}
+query "begin; {allowed} rollback;"
+for stmt in {checks}; do
     if msg=$(query "BEGIN; $stmt; ROLLBACK" 2>&1); then exit 1; fi
     echo "$msg" | grep -Eq 'permission denied|must be owner'
 done
@@ -122,10 +154,10 @@ echo "$msg" | grep -q 'permission denied for database'
 echo permissions-ok
 """
     container = dict(name='rights', image=PG, imagePullPolicy='Never', securityContext=LOCKED,
-                     command=['sh', '-ec', script], env=db_env(service, 'app'))
-    result = job('rights-' + service, service + '-app', container, [], uid=999)
+                     command=['sh', '-ec', script], env=db_env(service, role))
+    result = job('rights-' + account, account, container, [], uid=999)
     require('permissions-ok' in result, 'Role check failed')
-    print(service, 'DML allowed, CREATE/ALTER/history and cross-database denied')
+    print(account, 'DML verified, CREATE/ALTER/history and cross-database denied', len(denied), 'negative probes')
 
 
 def check():
@@ -143,6 +175,8 @@ def check():
         require(history(service) == before, 'Retry changed history')
         print(service, count, 'unchanged checksums and ranks')
         rights(service)
+        for role in RUNTIME_ROLES.get(service, ()):
+            rights(service, role)
 
 
 if __name__ == '__main__':

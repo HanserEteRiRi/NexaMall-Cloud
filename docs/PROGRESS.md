@@ -344,3 +344,11 @@ C.2 Verify 50820206868 成功。C.3 Worker acceptance 50821530001 的两次 ACK 
 resume 通过 PostgreSQL SKIP LOCKED 领取中断的预留、补偿、关单、确认和回补。业务写入与代次、实例、有效期校验同事务，RPC 在锁外，失败等待 1 至 64 秒，终态和人工 REVIEW 不再领取。各行沿用原预留与退款明细 ID。
 
 本机离线 verify 指定 RecoveryIT 成功。真实 API 库存 RPC 超时，原主 PID 13484 暂停，3 秒租约结束后 81 ms 由 PID 10196 接管，generation=2，旧主放行 applied=0，三行原 ID 不变，四件仅预留一次，单事件、两任务。脚本语法检查通过，Worker acceptance 新增确认和回补强杀、两店提前全退与库存不可达退避，真实容器结果待推送后补记。
+
+## M6-C.6 常驻角色与库存请求分配
+
+C.4 Worker acceptance 50822650524 通过，两笔查款超时保留 8 件，恢复后分别付款、关闭，迟付被拒，退款漏通知自动补查。C.3 Verify 50821502483 成功。
+
+新增 trade-api、trade-worker、payment-worker 独立身份、数据库列权限、连接池、探针、网络和资源配置，默认副本为零。库存 Headless 就绪地址定期刷新，单通道 round_robin 与独立 ClusterIP 通道作对照。固定客户端每组 12 次只读 Find，按 trace 和 EndpointSlice 对照，记录扩缩、退出和滚动时的错误与接流时间。
+
+本机 helm lint --strict、四个 Release 渲染、13 项 Python 离线检查、RuntimeModeIT 三项和静态门禁通过。集群验证入口 gh workflow run kind.yml --ref main，待推送后运行。

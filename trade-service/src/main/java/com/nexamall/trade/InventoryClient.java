@@ -27,6 +27,11 @@ final class InventoryClient implements AutoCloseable {
 
     InventoryClient(@Value("${trade.inventory.mode:local}") String mode,
                     @Value("${trade.inventory.port:9090}") int port) {
+        if ("headless".equals(mode)) {
+            channel = NettyChannelBuilder.forTarget("nm-inventory:///" + port)
+                    .defaultLoadBalancingPolicy("round_robin").usePlaintext().disableRetry().build();
+            return;
+        }
         String host = switch (mode) {
             case "local" -> "127.0.0.1";
             case "container" -> "inventory";

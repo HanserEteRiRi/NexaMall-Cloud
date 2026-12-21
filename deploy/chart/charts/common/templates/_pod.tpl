@@ -2,7 +2,12 @@
 {{- $service := .root.Release.Name -}}
 {{- $migration := eq .role "migrate" -}}
 {{- $server := eq .role "server" -}}
+{{- $api := eq .role "api" -}}
+{{- $runtime := or $api (eq .role "worker") -}}
 {{- $account := printf "%s-%s" $service (ternary "migrate" "app" $migration) -}}
+{{- if $runtime -}}
+{{- $account = printf "%s-%s" $service .role -}}
+{{- end -}}
 metadata:
   labels:
     app: {{ ternary $account $service $migration }}
@@ -13,7 +18,10 @@ spec:
   serviceAccountName: {{ $account }}
   automountServiceAccountToken: false
   enableServiceLinks: false
-  restartPolicy: {{ ternary "Always" "Never" $server }}
+  restartPolicy: {{ ternary "Always" "Never" (or $server $runtime) }}
+  {{- if $runtime }}
+  terminationGracePeriodSeconds: {{ .config.graceSeconds }}
+  {{- end }}
   securityContext:
     runAsUser: 10001
     runAsGroup: 10001
@@ -31,14 +39,18 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       resources:
+        {{- if $runtime }}
+        {{- toYaml .config.resources | nindent 8 }}
+        {{- else }}
         requests: {cpu: 100m, memory: 192Mi}
         limits: {cpu: "2", memory: 640Mi}
+        {{- end }}
       envFrom:
         - configMapRef:
             name: {{ $service }}
       env:
         - name: JAVA_TOOL_OPTIONS
-          value: "-XX:ActiveProcessorCount=2"
+          value: "-XX:ActiveProcessorCount=2{{ if and $runtime (eq $service "trade") }} -Dsun.net.inetaddr.ttl=3{{ end }}"
         - name: {{ ternary "DB_USER" "SPRING_DATASOURCE_USERNAME" $migration }}
           valueFrom:
             secretKeyRef: {name: {{ $account }}, key: username}
@@ -53,6 +65,43 @@ spec:
           mountPath: /runner
           readOnly: true
       command: ["java", "-cp", "/runner:/app.jar:/app/lib/*", "Migrate", "{{ $service }}"]
+      {{- else if $runtime }}
+      args:
+        - "--{{ $service }}.role={{ .role }}"
+        - "--{{ $service }}.{{ .role }}.mode=container"
+        - "--{{ $service }}.{{ .role }}.port={{ .port }}"
+        - "--spring.datasource.hikari.maximum-pool-size={{ .config.poolSize }}"
+        - "--spring.datasource.hikari.minimum-idle=1"
+        {{- if eq $service "trade" }}
+        - "--trade.inventory.mode={{ .root.Values.inventoryMode }}"
+        - "--trade.{{ .role }}.parallelism={{ .config.parallelism }}"
+        {{- if $api }}
+        - "--trade.probe=true"
+        {{- else }}
+        - {{ printf "--trade.worker.tasks=%s" .config.tasks | quote }}
+        {{- end }}
+        {{- end }}
+        {{- if not $api }}
+        - "--{{ $service }}.worker.lease-seconds={{ .config.leaseSeconds }}"
+        {{- if .config.pause }}
+        - {{ printf "--%s.pause=%s" $service .config.pause | quote }}
+        {{- end }}
+        {{- end }}
+      ports:
+        - name: http
+          containerPort: {{ .port }}
+      startupProbe:
+        httpGet: {path: {{ ternary "/ready" "/health" $api }}, port: http}
+        periodSeconds: 2
+        failureThreshold: 75
+      readinessProbe:
+        httpGet: {path: {{ ternary "/ready" "/health" $api }}, port: http}
+        periodSeconds: 3
+        failureThreshold: 2
+      livenessProbe:
+        httpGet: {path: {{ ternary "/live" "/health" $api }}, port: http}
+        periodSeconds: 10
+        failureThreshold: 3
       {{- else if $server }}
       {{- if ne $service "inventory" }}
       args: ["--{{ $service }}.mode=container"]

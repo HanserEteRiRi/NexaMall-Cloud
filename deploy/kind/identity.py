@@ -10,6 +10,13 @@ from lab import (APPS, CONFIG, INFRA, NAME, SERVICES, apply, get, k, owned, requ
 PG = 'postgres:17.12'
 PG_HOST = 'postgres.infra.svc.cluster.local'
 BROKER = 'kafka.infra.svc.cluster.local:9092'
+RUNTIME_ROLES = {'trade': ('api', 'worker'), 'payment': ('worker',)}
+
+
+def roles(service):
+    return ('app', 'migrate', *RUNTIME_ROLES.get(service, ()))
+
+
 APP_CONFIG = {
     'inventory': {'INVENTORY_GRPC_MODE': 'container'},
     'trade': {'TRADE_INVENTORY_MODE': 'container', 'TRADE_PAYMENT_MODE': 'container',
@@ -55,7 +62,7 @@ def setup():
         if service != 'inventory':
             data['SPRING_PROFILES_ACTIVE'] = 'local'
         apply(obj('ConfigMap', service, APPS, data=data))
-        for role in ('app', 'migrate'):
+        for role in roles(service):
             name = f'{service}-{role}'
             apply(account(name, APPS))
             if not k('-n', APPS, 'get', 'secret/' + name, '--ignore-not-found', '-o', 'name'):
@@ -77,9 +84,11 @@ def permissions():
             name = sa['metadata']['name']
             require(sa.get('automountServiceAccountToken') is False, 'Unexpected automount')
             subject = f'system:serviceaccount:{ns}:{name}'
+            target_secret = 'pg-admin' if ns == INFRA else (name if name in {
+                f'{service}-{role}' for service in SERVICES for role in roles(service)
+            } else 'inventory-app')
             for target, args in [(ns, ['get', 'secrets', '-o', 'name']),
-                                 (ns, ['get', 'secret/' + ('inventory-app' if ns == APPS else 'pg-admin'),
-                                       '-o', 'name']),
+                                 (ns, ['get', 'secret/' + target_secret, '-o', 'name']),
                                  (INFRA if ns == APPS else APPS, ['get', 'pods']),
                                  (ns, ['create', 'job', 'denied', '--image=busybox:1.37.0',
                                        '--dry-run=server'])]:
