@@ -25,4 +25,24 @@ class Accounts {
         return "PENDING".equals(account.status())
                 ? verification.issue(domain, "ACTIVATE", account, request.toString()) : null;
     }
+
+    @Transactional
+    public Verification.Letter forgot(String domain, Email email, UUID request) {
+        var account = store.lock(domain, email.key());
+        store.audit(request.toString(), domain, account == null ? null : account.id(), "RESET_REQUESTED");
+        if (account == null || !"ACTIVE".equals(account.status())) return null;
+        return verification.issue(domain, "RESET", account, request.toString());
+    }
+
+    @Transactional
+    public boolean change(String domain, boolean activate, String token, String password, UUID request) {
+        String account = verification.consume(domain, activate ? "ACTIVATE" : "RESET", token, request.toString());
+        if (account == null) return false;
+        String encoded = PasswordPolicy.encode(password);
+        if (store.change(account, domain, activate ? "PENDING" : "ACTIVE", encoded) != 1) {
+            throw new IllegalStateException("Account state changed");
+        }
+        store.audit(request.toString(), domain, account, activate ? "ACTIVATED" : "RESET");
+        return true;
+    }
 }

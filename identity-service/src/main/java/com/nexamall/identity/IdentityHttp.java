@@ -26,12 +26,15 @@ final class IdentityHttp implements ApplicationRunner, AutoCloseable {
     private final IdentityStore store;
     private final Accounts accounts;
     private final LocalMail mail;
+    private final ResetRequests resets;
     private final int port;
     private final java.util.concurrent.ExecutorService workers = Executors.newFixedThreadPool(4);
     private HttpServer server;
 
-    IdentityHttp(IdentityStore store, Accounts accounts, LocalMail mail, @Value("${identity.port:9081}") int port) {
+    IdentityHttp(IdentityStore store, Accounts accounts, LocalMail mail, ResetRequests resets,
+                 @Value("${identity.port:9081}") int port) {
         this.mail = mail;
+        this.resets = resets;
         this.store = store;
         this.accounts = accounts;
         this.port = port;
@@ -93,15 +96,24 @@ final class IdentityHttp implements ApplicationRunner, AutoCloseable {
         if ("GET".equals(exchange.getRequestMethod()) && "/health".equals(exchange.getRequestURI().toString())) {
             return store.ready() ? new Reply(200, "OK") : new Reply(503, "UNAVAILABLE");
         }
-        String domain = switch (exchange.getRequestURI().toString()) {
-            case "/buyer/register" -> "BUYER";
-            case "/merchant/register" -> "MERCHANT";
+        String path = exchange.getRequestURI().toString();
+        String domain = switch (path) {
+            case "/buyer/register", "/buyer/activate", "/buyer/forgot", "/buyer/reset" -> "BUYER";
+            case "/merchant/register", "/merchant/activate", "/merchant/forgot", "/merchant/reset" -> "MERCHANT";
             default -> null;
         };
         if (domain == null) return new Reply(404, "NOT_FOUND");
         if (!"POST".equals(exchange.getRequestMethod())) return new Reply(405, "METHOD_NOT_ALLOWED");
+        if (path.endsWith("/activate") || path.endsWith("/reset")) {
+            var fields = form(exchange, Set.of("token", "password"));
+            String password = fields.get("password");
+            if (!PasswordPolicy.accepts(password)) return new Reply(400, "INVALID_PASSWORD");
+            boolean changed = accounts.change(domain, path.endsWith("/activate"), fields.get("token"), password, request);
+            return changed ? new Reply(200, "OK") : new Reply(400, "INVALID_CREDENTIAL");
+        }
         Email email = Email.parse(form(exchange, Set.of("email")).get("email"));
-        mail.enqueue(accounts.register(domain, email, request));
+        if (path.endsWith("/forgot")) resets.accept(domain, email, request);
+        else mail.enqueue(accounts.register(domain, email, request));
         return new Reply(202, "ACCEPTED");
     }
 
