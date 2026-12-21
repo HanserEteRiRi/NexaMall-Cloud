@@ -55,13 +55,13 @@ class SecurityConfig {
         http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(c -> c.disable()).logout(c -> c.disable())
                 .csrf(c -> c.csrfTokenRepository(new CookieCsrfTokenRepository())
-                        .ignoringRequestMatchers(r -> r.getHeader("Cookie") == null && r.getHeader("Origin") == null
+                        .ignoringRequestMatchers(r -> !r.getRequestURI().startsWith("/auth/") && r.getHeader("Cookie") == null && r.getHeader("Origin") == null
                                 && r.getHeader("Sec-Fetch-Site") == null))
-                .authorizeHttpRequests(a -> a.requestMatchers("/health",
+                .authorizeHttpRequests(a -> a.requestMatchers("/health", "/csrf", "/auth/**",
                         "/buyer/register", "/buyer/activate", "/buyer/forgot", "/buyer/reset",
                         "/merchant/register", "/merchant/activate", "/merchant/forgot", "/merchant/reset")
                         .permitAll().anyRequest().denyAll())
-                .exceptionHandling(e -> e.authenticationEntryPoint((r, s, x) -> {
+                .exceptionHandling(e -> e.accessDeniedHandler((r,s,x) -> s.setStatus(403)).authenticationEntryPoint((r, s, x) -> {
                     s.setStatus(404);
                     s.getWriter().write("NOT_FOUND");
                 }));

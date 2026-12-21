@@ -51,7 +51,8 @@ final class LocalMail implements AutoCloseable {
     private boolean send(Verification.Letter letter) {
         if (port <= 0) return false;
         try {
-            String payload = String.join("\n", letter.domain(), letter.purpose(), letter.address(), letter.token());
+            String payload = String.join("\n", letter.domain(), letter.purpose(), letter.address(),
+                    "LOGIN".equals(letter.purpose()) ? letter.token().substring(37) : letter.token());
             var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/deliver"))
                     .timeout(Duration.ofSeconds(3)).POST(HttpRequest.BodyPublishers.ofString(payload, US_ASCII))
                     .build();
@@ -67,7 +68,10 @@ final class LocalMail implements AutoCloseable {
     private void record(Verification.Letter letter, boolean delivered) {
         try {
             transactions.executeWithoutResult(status -> {
-                if (!delivered) challenges.fail(letter.token().substring(0, 36));
+                if (!delivered) {
+                    if ("LOGIN".equals(letter.purpose())) challenges.failLogin(letter.token().substring(0,36));
+                    else challenges.fail(letter.token().substring(0, 36));
+                }
                 store.audit(letter.request(), letter.domain(), letter.account(),
                         delivered ? "MAIL_DELIVERED" : "MAIL_FAILED");
             });

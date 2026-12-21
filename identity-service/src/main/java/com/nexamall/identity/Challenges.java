@@ -29,6 +29,9 @@ interface Challenges {
     @Update("UPDATE identity.challenge SET state='FAILED' WHERE id=#{id}::uuid AND state='ISSUED'")
     int fail(String id);
 
+    @Update("UPDATE identity.login_code SET consumed=true WHERE id=#{id}::uuid")
+    int failLogin(String id);
+
     // Serialize register, resend and consume on the account row, then recheck the challenge.
     @Select("""
             SELECT a.id::text FROM identity.account a JOIN identity.challenge c ON a.id=c.account_id
