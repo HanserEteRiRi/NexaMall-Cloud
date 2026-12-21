@@ -352,3 +352,9 @@ C.4 Worker acceptance 50822650524 通过，两笔查款超时保留 8 件，恢�
 新增 trade-api、trade-worker、payment-worker 独立身份、数据库列权限、连接池、探针、网络和资源配置，默认副本为零。库存 Headless 就绪地址定期刷新，单通道 round_robin 与独立 ClusterIP 通道作对照。固定客户端每组 12 次只读 Find，按 trace 和 EndpointSlice 对照，记录扩缩、退出和滚动时的错误与接流时间。
 
 本机 helm lint --strict、四个 Release 渲染、13 项 Python 离线检查、RuntimeModeIT 三项和静态门禁通过。集群验证入口 gh workflow run kind.yml --ref main，待推送后运行。
+
+## M6-C.7 自动恢复验收入口
+
+C.4、C.5 Verify 50822613481、50823295970 均成功。Worker acceptance 50823325614 的真实独立容器验证全部通过。首行确认后强杀，7.611 秒后收敛。B 店回补已提交而明细仍 PENDING，3355557fc5e0 退出 137，备用 cc3a7c17bab2 已在线。强杀后租约剩 10.591 秒，到期后 568 ms 第四代领取，强杀后 11.451 秒完成。实付 19,500，已退 7,500，净额 12,000 日元。A READY，B REFUNDED，SKU 87 仅回补一件，余额 9/0、3/0、2/0、9/0。另测两店提前全退，领取后退出，库存暂停时连续三次退避，解除故障后恢复三行四件，净额为零。
+
+本机重跑 RecoveryIT、13 项离线检查、双 Worker Helm 渲染及脚本导入通过。gh workflow run kind.yml --ref main 按当前 SHA 重建、复测分流和常驻角色，通过独立 API 发起交易，强杀已核对身份的 Worker 并只读验证接管，始终清理所属集群。集群结果随提交后 CI 单独报验。Windows C 盘约余 7.4 GiB，未启动本机 Docker/WSL，未复测四节点。详见 deploy/kind/README.md。

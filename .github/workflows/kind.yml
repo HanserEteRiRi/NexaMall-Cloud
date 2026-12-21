@@ -52,6 +52,15 @@ jobs:
         run: python3 deploy/kind/accept.py --install
       - name: Verify fixed-client distribution and resident roles
         run: python3 deploy/kind/balance.py
+      - name: Kill the active worker after the inventory commit and audit takeover
+        run: python3 deploy/kind/takeover.py
+      - name: Diagnose owned workload status without credentials
+        if: failure()
+        run: |
+          if test -n "$NM_LAB" && test -f "/tmp/$NM_LAB/nodes.json"; then
+            cd deploy/kind
+            python3 -c 'import lab; lab.owned(); print(lab.k("-n",lab.APPS,"get","pods,jobs"))'
+          fi
       - name: Remove the owned cluster
         if: always()
         run: |

@@ -64,7 +64,11 @@
 
 [四节点操作指南](deploy/kind/README.md)涵盖独立 kind 集群、Secret 静态加密、网络隔离、分库迁移与四个 Helm Release。交易和回调由显式 Job 推进。完整入口为 `python deploy/kind/accept.py`，请先按指南设置专用名称并准备本地镜像。检查完毕后执行 `python deploy/kind/cluster.py delete`。
 
-kind 场景在开发机运行。GitHub Verify 独立执行 Maven 质量与覆盖率、镜像构建、SBOM、扫描和四组 Compose 回归，未在托管 CI 创建 kind 集群。单机本地卷恢复未覆盖跨主机容灾、生产负载、集群扩缩容或真实支付。
+常驻模式下，交易 API 受理提交、查询、付款与按店退款。Worker 自动投递、消费、查款及恢复库存任务。仅用于隔离实验，未接入用户身份认证。默认 Helm 不启动这些新增副本。
+
+- `gh workflow run workers.yml --ref main` 依次复验消息重发、到期核查、持租约实例退出和两店提前退款。
+- `gh workflow run kind.yml --ref main` 在单节点临时集群中复验隔离、gRPC 分流及 B 店回补提交后强杀接管。详见[常驻实验手册](deploy/kind/README.md#常驻实验)。
+- 每次推送的 Verify 继续运行 Maven 质量与覆盖率、镜像检查、SBOM、扫描及原四组 Compose。单机实验未覆盖跨主机容灾、生产负载或真实支付。
 
 ## 构建与验证
 

@@ -49,6 +49,11 @@ spec:
         - configMapRef:
             name: {{ $service }}
       env:
+        {{- if $runtime }}
+        - name: HOSTNAME
+          valueFrom:
+            fieldRef: {fieldPath: metadata.name}
+        {{- end }}
         - name: JAVA_TOOL_OPTIONS
           value: "-XX:ActiveProcessorCount=2{{ if and $runtime (eq $service "trade") }} -Dsun.net.inetaddr.ttl=3{{ end }}"
         - name: {{ ternary "DB_USER" "SPRING_DATASOURCE_USERNAME" $migration }}
