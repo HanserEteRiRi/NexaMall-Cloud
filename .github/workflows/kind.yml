@@ -5,7 +5,7 @@ on:
       experiment:
         description: Run one isolated experiment
         type: choice
-        options: [recovery, baseline]
+        options: [recovery, baseline, observe]
         default: recovery
 concurrency:
   group: nexamall-experiment
@@ -70,8 +70,26 @@ jobs:
       - name: Compare management listeners and resource usage
         if: inputs.experiment == 'baseline'
         run: python3 deploy/kind/baseline.py
+      - name: Check provisioned dashboards, OTLP and the normal refund
+        if: inputs.experiment == 'observe'
+        run: python3 deploy/kind/observe.py
+      - name: Inspect lab signals on failure
+        if: failure() && inputs.experiment == 'observe'
+        working-directory: deploy/kind
+        run: |
+          python3 - <<'PY'
+          import lab
+          lab.owned()
+          print(lab.k('-n','observe','get','pods'))
+          for pod in lab.get('pods','observe')['items']:
+              print(pod['metadata']['name'])
+              try:
+                  print(lab.k('-n','observe','logs',pod['metadata']['name'],'--tail=8'))
+              except RuntimeError:
+                  print('No logs')
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: inputs.experiment != 'recovery' && success()
+        if: always() && inputs.experiment != 'recovery' && hashFiles('target/lab/*.json') != ''
         with:
           name: lab-${{ inputs.experiment }}-${{ github.sha }}
           path: target/lab/

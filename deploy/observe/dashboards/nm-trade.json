@@ -1,0 +1,589 @@
+{
+  "uid": "nm-trade",
+  "title": "03 · 交易恢复与库存回补",
+  "description": "隔离集群 · 每 5 秒抓取。空白表示缺少有效样本。单笔退款样例只用于核账和验证，不能推算生产容量。",
+  "tags": [
+    "NexaMall"
+  ],
+  "editable": false,
+  "timezone": "browser",
+  "schemaVersion": 40,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "NexaMall"
+      ],
+      "title": "切换视图",
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true
+    },
+    {
+      "title": "查看交易 Worker 日志 → 展开日志行并点击 TraceID 进入 Tempo",
+      "type": "link",
+      "targetBlank": true,
+      "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22trace%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22trade%5C%22%2Cnm_role%3D%5C%22worker%5C%22%7D%22%2C%22queryType%22%3A%22range%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "已付款交易",
+      "type": "stat",
+      "description": "按主交易计数。子单退款后主交易仍可处于 PAID。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max (nm_ledger_purchases{job=\"apps\",phase=\"PAID\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "已付款",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 2,
+      "title": "待回补明细",
+      "type": "stat",
+      "description": "已退款且交易库尚未写回回补结果的行。点击标题查看同一时段的 Worker 日志。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max (nm_ledger_pending{job=\"apps\",queue=\"restock\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "待回补",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal"
+      },
+      "links": [
+        {
+          "title": "查看交易 Worker 日志 → 展开日志行并点击 TraceID 进入 Tempo",
+          "type": "link",
+          "targetBlank": true,
+          "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22trace%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22trade%5C%22%2Cnm_role%3D%5C%22worker%5C%22%7D%22%2C%22queryType%22%3A%22range%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "已回补明细",
+      "type": "stat",
+      "description": "交易库已写回 RESTOCKED 的明细行数。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max (nm_ledger_restocked_lines{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "已回补",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal"
+      },
+      "links": [
+        {
+          "title": "查看交易 Worker 日志 → 展开日志行并点击 TraceID 进入 Tempo",
+          "type": "link",
+          "targetBlank": true,
+          "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22trace%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22trade%5C%22%2Cnm_role%3D%5C%22worker%5C%22%7D%22%2C%22queryType%22%3A%22range%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "交易阶段分布",
+      "type": "timeseries",
+      "description": "各阶段订单数，同库快照排除离线、采集失败或超过 15 秒的样本后取最大值。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (phase) (nm_ledger_purchases{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "{{phase}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "库存余额与已提交回补",
+      "type": "timeseries",
+      "description": "库存库按件统计。已确认件数保留原始值，回补件数单列。库存先提交时，待回补行可能仍大于零。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (effect) (nm_ledger_stock_units{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "{{effect}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "links": [
+        {
+          "title": "查看交易 Worker 日志 → 展开日志行并点击 TraceID 进入 Tempo",
+          "type": "link",
+          "targetBlank": true,
+          "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22trace%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22trade%5C%22%2Cnm_role%3D%5C%22worker%5C%22%7D%22%2C%22queryType%22%3A%22range%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "待补偿与待恢复工作",
+      "type": "timeseries",
+      "description": "恢复与补偿按交易计，确认和回补按明细计。各队列可重叠。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (queue) (nm_ledger_pending{job=\"apps\",service=\"trade\",queue=~\"recovery|compensation|confirmation|restock|expired_lease\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "{{queue}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "最老待办等待时间",
+      "type": "timeseries",
+      "description": "以交易库时间计算。过期租约从到期时刻起计，回补从退款成功时起计。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (queue) (nm_ledger_oldest_seconds{job=\"apps\",service=\"trade\",queue=~\"recovery|compensation|confirmation|restock|expired_lease\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "{{queue}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "持有中的恢复租约",
+      "type": "timeseries",
+      "description": "查看持有任务数量并结合过期租约判断接管窗口。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max (nm_ledger_recovery_leases{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "未到期租约",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "最长剩余租期",
+      "type": "timeseries",
+      "description": "全部有效租约中最长的剩余秒数。接管时间还取决于调度和下游响应。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max (nm_ledger_recovery_remaining_seconds{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "剩余租期",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

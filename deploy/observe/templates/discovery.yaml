@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: discovery}
+data:
+  server.py: |
+{{ .Files.Get "server.py" | indent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: discovery}
+spec:
+  selector: {app: discovery}
+  ports: [{port: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: discovery}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: discovery}}
+  template:
+    metadata:
+      labels: {app: discovery}
+      annotations: {config: {{ .Files.Get "server.py" | sha256sum | quote }}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: discovery
+          image: python:3.13.5-alpine3.22
+          command: [python, -B, /config/server.py]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 250m, memory: 64Mi}
+          readinessProbe:
+            httpGet: {port: 8000, path: /targets}
+            periodSeconds: 3
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: discovery}

@@ -1,0 +1,443 @@
+{
+  "uid": "nm-money",
+  "title": "04 · 支付、退款与净收款",
+  "description": "隔离集群 · 每 5 秒抓取。空白表示缺少有效样本。单笔退款样例只用于核账和验证，不能推算生产容量。",
+  "tags": [
+    "NexaMall"
+  ],
+  "editable": false,
+  "timezone": "browser",
+  "schemaVersion": 40,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "NexaMall"
+      ],
+      "title": "切换视图",
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true
+    },
+    {
+      "title": "查看交易 Worker 日志 → 展开日志行并点击 TraceID 进入 Tempo",
+      "type": "link",
+      "targetBlank": true,
+      "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22trace%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22trade%5C%22%2Cnm_role%3D%5C%22worker%5C%22%7D%22%2C%22queryType%22%3A%22range%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-15m%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "已收款 · JPY",
+      "type": "stat",
+      "description": "已付款主单的收款总额，单笔跨店样例为 19,500 日元。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max (nm_ledger_money_jpy{job=\"apps\",balance=\"paid\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "收款",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyJPY",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 2,
+      "title": "已退款 · JPY",
+      "type": "stat",
+      "description": "支付库已确认的退款金额。B 店单次未发货退款样例为 7,500 日元。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max (nm_ledger_money_jpy{job=\"apps\",balance=\"refunded\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "退款",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyJPY",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 3,
+      "title": "净收款 · JPY",
+      "type": "stat",
+      "description": "同一快照中的收款减已退款金额。退款尚未知时占额仍在净收款内，样例终值 12,000 日元。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max (nm_ledger_money_jpy{job=\"apps\",balance=\"net\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "净收款",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyJPY",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 4,
+      "title": "收款与退款变动",
+      "type": "timeseries",
+      "description": "支付库已付款主单汇总。排除离线、采集失败及超过 15 秒的快照。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (balance) (nm_ledger_money_jpy{job=\"apps\",balance=~\"paid|refunded|net\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "{{balance}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyJPY",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "退款处理中占额",
+      "type": "timeseries",
+      "description": "仅统计尚未释放的退款占额。短于采样间隔的占额可能不可见。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max (nm_ledger_money_jpy{job=\"apps\",balance=\"held\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "已占额度",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyJPY",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "未知支付与退款",
+      "type": "timeseries",
+      "description": "仅统计支付库 UNKNOWN 状态的尝试和退款。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (operation) (nm_ledger_unknown{job=\"apps\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "{{operation}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "待核查款项",
+      "type": "timeseries",
+      "description": "交易库尚未解决的支付核查和仍处于 PENDING 的退款。 空白表示缺少有效样本。",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (queue) (nm_ledger_pending{job=\"apps\",queue=~\"payment_check|refund_check\"} and on (job,instance) (nm_ledger_refresh_ok{job=\"apps\"} == 1) and on (job,instance) (nm_ledger_snapshot_age_seconds{job=\"apps\"} < 15) and on (job,instance) (up{job=\"apps\"} == 1))",
+          "legendFormat": "{{queue}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "无有效数据",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

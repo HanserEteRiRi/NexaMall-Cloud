@@ -1,0 +1,368 @@
+{
+  "calls": {
+    "first_submit_without_collector": true,
+    "reserved_units": 5,
+    "snapshots": [
+      {
+        "Reserve": {
+          "count": 1.0,
+          "series": 1
+        },
+        "orders": 1,
+        "submit": {
+          "count": 1.0,
+          "series": 1
+        }
+      },
+      {
+        "Reserve": {
+          "count": 5.0,
+          "series": 1
+        },
+        "orders": 5,
+        "submit": {
+          "count": 5.0,
+          "series": 1
+        }
+      }
+    ]
+  },
+  "disabled": {
+    "samples": {
+      "channel-server": {
+        "cpu_seconds": 0.048346,
+        "elapsed_seconds": 20.098730977,
+        "end": {
+          "cpu_usec": 5365357,
+          "memory_bytes": 148025344,
+          "unix_ns": 1797868305182077546
+        },
+        "image": "sha256:22b8f36baa6f7527c0dbf1b1176b5b33c60e0de8b2101c080c8628f980be5658",
+        "mean_cpu_cores": 0.002405,
+        "pod": "channel-5996bc66b-p4lt9",
+        "resources": {
+          "limits": {
+            "cpu": "2",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "192Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 5317011,
+          "memory_bytes": 148058112,
+          "unix_ns": 1797868285083346569
+        }
+      },
+      "inventory-server": {
+        "cpu_seconds": 0.058377,
+        "elapsed_seconds": 20.098740724,
+        "end": {
+          "cpu_usec": 6677496,
+          "memory_bytes": 177704960,
+          "unix_ns": 1797868304970582889
+        },
+        "image": "sha256:5f8082206124f89376811e32c700260602931160afc05951e048118563aa34a0",
+        "mean_cpu_cores": 0.002905,
+        "pod": "inventory-5766fb5687-5xvpw",
+        "resources": {
+          "limits": {
+            "cpu": "2",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "192Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 6619119,
+          "memory_bytes": 177459200,
+          "unix_ns": 1797868284871842165
+        }
+      },
+      "payment-server": {
+        "cpu_seconds": 0.051727,
+        "elapsed_seconds": 20.098936679,
+        "end": {
+          "cpu_usec": 5212334,
+          "memory_bytes": 168599552,
+          "unix_ns": 1797868305081479887
+        },
+        "image": "sha256:a672b2b6cb3a384f9397b34f55e360e913ca79308dd6d49b3709e95a75c2215a",
+        "mean_cpu_cores": 0.002574,
+        "pod": "payment-55c8cb69-84dxw",
+        "resources": {
+          "limits": {
+            "cpu": "2",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "192Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 5160607,
+          "memory_bytes": 168300544,
+          "unix_ns": 1797868284982543208
+        }
+      },
+      "payment-worker": {
+        "cpu_seconds": 0.066679,
+        "elapsed_seconds": 20.100961409,
+        "end": {
+          "cpu_usec": 5634991,
+          "memory_bytes": 152567808,
+          "unix_ns": 1797868305488434446
+        },
+        "image": "sha256:a672b2b6cb3a384f9397b34f55e360e913ca79308dd6d49b3709e95a75c2215a",
+        "mean_cpu_cores": 0.003317,
+        "pod": "payment-worker-c78b7f95-zl6jg",
+        "resources": {
+          "limits": {
+            "cpu": "1",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "256Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 5568312,
+          "memory_bytes": 152449024,
+          "unix_ns": 1797868285387473037
+        }
+      },
+      "trade-api": {
+        "cpu_seconds": 0.043727,
+        "elapsed_seconds": 20.101647527,
+        "end": {
+          "cpu_usec": 5117161,
+          "memory_bytes": 139051008,
+          "unix_ns": 1797868305284416092
+        },
+        "image": "sha256:4bb4f0cd1dd934e8e0322e1cdf37b125d88bb03828e990b15a65f1648f2baeda",
+        "mean_cpu_cores": 0.002175,
+        "pod": "trade-api-7dcf46b74b-x7b9m",
+        "resources": {
+          "limits": {
+            "cpu": "1",
+            "memory": "512Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "192Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 5073434,
+          "memory_bytes": 138752000,
+          "unix_ns": 1797868285182768565
+        }
+      },
+      "trade-worker": {
+        "cpu_seconds": 0.360587,
+        "elapsed_seconds": 20.098250272,
+        "end": {
+          "cpu_usec": 7576015,
+          "memory_bytes": 174915584,
+          "unix_ns": 1797868305383243521
+        },
+        "image": "sha256:4bb4f0cd1dd934e8e0322e1cdf37b125d88bb03828e990b15a65f1648f2baeda",
+        "mean_cpu_cores": 0.017941,
+        "pod": "trade-worker-66fb4bcc5-k654v",
+        "resources": {
+          "limits": {
+            "cpu": "1",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "256Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 7215428,
+          "memory_bytes": 173998080,
+          "unix_ns": 1797868285284993249
+        }
+      }
+    },
+    "scrapes_per_pod": 0
+  },
+  "enabled": {
+    "samples": {
+      "channel-server": {
+        "cpu_seconds": 0.081197,
+        "elapsed_seconds": 20.10260191,
+        "end": {
+          "cpu_usec": 5372244,
+          "memory_bytes": 149819392,
+          "unix_ns": 1797868387489370183
+        },
+        "image": "sha256:22b8f36baa6f7527c0dbf1b1176b5b33c60e0de8b2101c080c8628f980be5658",
+        "mean_cpu_cores": 0.004039,
+        "pod": "channel-5fcbff7f8-ndgq2",
+        "resources": {
+          "limits": {
+            "cpu": "2",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "192Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 5291047,
+          "memory_bytes": 150396928,
+          "unix_ns": 1797868367386768273
+        }
+      },
+      "inventory-server": {
+        "cpu_seconds": 0.081083,
+        "elapsed_seconds": 20.09962857,
+        "end": {
+          "cpu_usec": 7032729,
+          "memory_bytes": 187580416,
+          "unix_ns": 1797868387280353439
+        },
+        "image": "sha256:5f8082206124f89376811e32c700260602931160afc05951e048118563aa34a0",
+        "mean_cpu_cores": 0.004034,
+        "pod": "inventory-664dfd96b9-7mc2z",
+        "resources": {
+          "limits": {
+            "cpu": "2",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "192Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 6951646,
+          "memory_bytes": 187396096,
+          "unix_ns": 1797868367180724869
+        }
+      },
+      "payment-server": {
+        "cpu_seconds": 0.071961,
+        "elapsed_seconds": 20.101397403,
+        "end": {
+          "cpu_usec": 5414872,
+          "memory_bytes": 149151744,
+          "unix_ns": 1797868387385548818
+        },
+        "image": "sha256:a672b2b6cb3a384f9397b34f55e360e913ca79308dd6d49b3709e95a75c2215a",
+        "mean_cpu_cores": 0.00358,
+        "pod": "payment-7bb6f9787b-89twb",
+        "resources": {
+          "limits": {
+            "cpu": "2",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "192Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 5342911,
+          "memory_bytes": 149352448,
+          "unix_ns": 1797868367284151415
+        }
+      },
+      "payment-worker": {
+        "cpu_seconds": 0.09739,
+        "elapsed_seconds": 20.096601961,
+        "end": {
+          "cpu_usec": 5899539,
+          "memory_bytes": 144322560,
+          "unix_ns": 1797868387790717868
+        },
+        "image": "sha256:a672b2b6cb3a384f9397b34f55e360e913ca79308dd6d49b3709e95a75c2215a",
+        "mean_cpu_cores": 0.004846,
+        "pod": "payment-worker-84975bdfcf-4d7dc",
+        "resources": {
+          "limits": {
+            "cpu": "1",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "256Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 5802149,
+          "memory_bytes": 144199680,
+          "unix_ns": 1797868367694115907
+        }
+      },
+      "trade-api": {
+        "cpu_seconds": 0.067543,
+        "elapsed_seconds": 20.104462747,
+        "end": {
+          "cpu_usec": 5738827,
+          "memory_bytes": 145321984,
+          "unix_ns": 1797868387593796854
+        },
+        "image": "sha256:4bb4f0cd1dd934e8e0322e1cdf37b125d88bb03828e990b15a65f1648f2baeda",
+        "mean_cpu_cores": 0.00336,
+        "pod": "trade-api-7bd66db9bb-nklfk",
+        "resources": {
+          "limits": {
+            "cpu": "1",
+            "memory": "512Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "192Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 5671284,
+          "memory_bytes": 144846848,
+          "unix_ns": 1797868367489334107
+        }
+      },
+      "trade-worker": {
+        "cpu_seconds": 0.399133,
+        "elapsed_seconds": 20.098523909,
+        "end": {
+          "cpu_usec": 7923286,
+          "memory_bytes": 175689728,
+          "unix_ns": 1797868387691413902
+        },
+        "image": "sha256:4bb4f0cd1dd934e8e0322e1cdf37b125d88bb03828e990b15a65f1648f2baeda",
+        "mean_cpu_cores": 0.019859,
+        "pod": "trade-worker-6df5f4c58f-7nhvq",
+        "resources": {
+          "limits": {
+            "cpu": "1",
+            "memory": "640Mi"
+          },
+          "requests": {
+            "cpu": "100m",
+            "memory": "256Mi"
+          }
+        },
+        "start": {
+          "cpu_usec": 7524153,
+          "memory_bytes": 174583808,
+          "unix_ns": 1797868367592889993
+        }
+      }
+    },
+    "scrapes_per_pod": 1
+  },
+  "requested_window_seconds": 20,
+  "revision": "1eabdc423a001e9dfd2eac8ef3f5afea726c752d",
+  "topology": "single",
+  "warmup_seconds": 15
+}

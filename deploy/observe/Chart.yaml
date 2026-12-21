@@ -1,0 +1,4 @@
+apiVersion: v2
+name: lab-observe
+version: 0.1.0
+description: Disposable internal M6-D telemetry stack

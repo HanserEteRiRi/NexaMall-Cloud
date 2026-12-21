@@ -386,3 +386,8 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - D.1 远端 1eabdc423a001e9dfd2eac8ef3f5afea726c752d，Verify 50835719390 成功。基线 50835740928 首次遇 Central 429，同 SHA 重试中。
 - [追踪](TRACE.md)、[存量与时钟](LEDGER-METRICS.md)、[消息指标](KAFKA-METRICS.md)。首次交易与支付落库保存可空上下文，同步 gRPC 父子关联，异步尝试、消息与恢复用 link。原事件、载荷和投递顺序不变。业务计数区分提交效果与请求。
 - JDK 25 本地 verify 定向 ModuleBoundaryIT、RecoveryIT、RuntimeModeIT 共 7 项通过，包含 Collector 不可达、实际提交与重放、原始上下文、过期接管。SpotBugs 指出 lag 采样开关的线程可见性，改为 volatile 后离线 verify -DskipTests 构建及静态检查通过。Python 22 项通过，Helm 追踪参数渲染通过。真实采集、Kafka 关联及告警在 D.3、D.4 实测。
+
+## M6-D.3 观测栈与五类面板
+
+- D.2 远端 9d58900918cafbecd168d6a3bd57ed561b9a70de。基线 50835740928 同提交重试通过，[原始计数及复现](LAB-OBSERVE.md)。六角色授权抓取、拒绝越权、敏感路径 404，五笔订单各类调用计数 1 → 5，时序数均保持 1。
+- Helm 声明式部署七组件、五个仪表盘，带网络隔离、动态发现和实际查询核账。25 项 Python 与 Helm strict lint 通过。仅 GitHub 免费单节点满足本轮冷建要求，推送后用 experiment=observe 验证，运行结果另记。

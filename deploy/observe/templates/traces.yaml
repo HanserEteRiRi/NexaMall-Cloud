@@ -1,0 +1,253 @@
+{{- define "observe.collector" -}}
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 140
+    spike_limit_mib: 32
+  batch:
+    timeout: 500ms
+    send_batch_size: 128
+    send_batch_max_size: 256
+exporters:
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+    timeout: 3s
+    sending_queue:
+      queue_size: 64
+      num_consumers: 2
+    retry_on_failure:
+      initial_interval: 1s
+      max_interval: 3s
+      max_elapsed_time: 15s
+  otlphttp/tempo:
+    endpoint: http://tempo:4318
+    timeout: 3s
+    sending_queue:
+      queue_size: 64
+      num_consumers: 2
+    retry_on_failure:
+      initial_interval: 1s
+      max_interval: 3s
+      max_elapsed_time: 15s
+service:
+  extensions: [health_check]
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/loki]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/tempo]
+{{- end -}}
+
+{{- define "observe.loki" -}}
+auth_enabled: false
+analytics:
+  reporting_enabled: false
+server:
+  http_listen_port: 3100
+common:
+  path_prefix: /data
+  storage:
+    filesystem:
+      chunks_directory: /data/chunks
+      rules_directory: /data/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+schema_config:
+  configs:
+    - from: "2024-01-01"
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: nm_index_
+        period: 24h
+ingester:
+  wal:
+    dir: /data/wal
+    replay_memory_ceiling: 64MB
+compactor:
+  working_directory: /data/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  retention_delete_delay: 10m
+  retention_delete_worker_count: 2
+  delete_request_store: filesystem
+limits_config:
+  retention_period: 24h
+  allow_structured_metadata: true
+  otlp_config:
+    resource_attributes:
+      ignore_defaults: true
+      attributes_config:
+        - action: index_label
+          attributes: [service.name, nm.role]
+{{- end -}}
+
+{{- define "observe.tempo" -}}
+usage_report:
+  reporting_enabled: false
+server:
+  http_listen_port: 3200
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+ingester:
+  max_block_duration: 5m
+  max_block_bytes: 16777216
+compactor:
+  compaction:
+    block_retention: 1h
+    compacted_block_retention: 10m
+storage:
+  trace:
+    backend: local
+    blocklist_poll: 1m
+    wal:
+      path: /data/wal
+    local:
+      path: /data/blocks
+{{- end -}}
+
+{{- range $name := list "collector" "loki" "tempo" }}
+{{- $collector := eq $name "collector" }}
+{{- $tempo := eq $name "tempo" }}
+{{- $port := index (dict "collector" 4318 "loki" 3100 "tempo" 3200) $name }}
+{{- $config := include (printf "observe.%s" $name) $ }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+data:
+  config.yaml: |
+    {{- $config | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: http
+      port: {{ $port }}
+      targetPort: http
+    {{- if $tempo }}
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http
+    {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+      annotations:
+        checksum/config: {{ $config | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: {{ $name }}
+          {{- if $collector }}
+          image: otel/opentelemetry-collector-contrib:0.132.0
+          args: ["--config=/etc/nm/config.yaml"]
+          {{- else if $tempo }}
+          image: grafana/tempo:2.8.2
+          args: ["-config.file=/etc/nm/config.yaml"]
+          {{- else }}
+          image: grafana/loki:3.5.5
+          args: ["-config.file=/etc/nm/config.yaml"]
+          {{- end }}
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: TMPDIR
+              value: /data
+            - name: GOMAXPROCS
+              value: "2"
+            - name: GOMEMLIMIT
+              value: {{ ternary "128MiB" "270MiB" $collector | quote }}
+          resources:
+            requests:
+              cpu: 50m
+              memory: {{ ternary "64Mi" "128Mi" $collector }}
+            limits:
+              cpu: 500m
+              memory: {{ ternary "192Mi" "384Mi" $collector }}
+          ports:
+            - name: http
+              containerPort: {{ $port }}
+            {{- if $collector }}
+            - name: health
+              containerPort: 13133
+            {{- else if $tempo }}
+            - name: otlp-http
+              containerPort: 4318
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: {{ ternary "/" "/ready" $collector }}
+              port: {{ ternary "health" "http" $collector }}
+            timeoutSeconds: 2
+            periodSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nm
+              readOnly: true
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        - name: data
+          emptyDir:
+            sizeLimit: {{ ternary "32Mi" "512Mi" $collector }}
+{{- end }}
