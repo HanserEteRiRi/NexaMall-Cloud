@@ -279,3 +279,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 
 - 本机 identity.py setup / check / rotate 通过。mall 和 infra 共 16 个账号禁用令牌自动挂载。验证账号读取指定配置成功，逐账号对 Secret get/list、跨命名空间 Pod 查询、创建 Job（服务端 dry-run）共 64 次实际请求均 Forbidden。
 - 临时 PostgreSQL 17.12 非 root、只读根、禁提权、移除能力、RuntimeDefault，使用独立可写目录。首次发现回环默认信任无法证明改密，改用 TCP SCRAM 后库存账号原凭据先成功，轮换后旧凭据认证失败，新凭据新建连接成功，检查日志无凭据。临时实例已删除。持久库上线前执行，连接池更新步骤见部署说明。正式业务 Pod 和 Helm 渲染在 B.4 核验。
+
+## M6-B.3 持久化、分库和独立迁移
+
+- 本地 PostgreSQL 17.12 标识 7721739091648393245，PVC 5d23c79b-bdcd-4d39-a0fb-a326c29f4bd3 在 worker3。Kafka 4.2.2 KRaft 标识 zOf3PxJWRjWri_s-0Dt67A，PVC 1e99a839-8302-4a51-9d25-3f6fa803f7af 在 worker2。standard RWO，均只能在原节点恢复。两个主题均实测 3 分区、单副本。
+- 按 deploy/kind/README.md 执行 database、broker、migrate。Flyway 12.4.0 新库 inventory/trade/payment/channel 分别 4/10/5/2 条成功历史，第二次新增均为 0，校验和及顺序一致。初版故障挂载冲突已改为独立目录，确认 V999 除零失败、历史未变、修复重试成功。四个真实运行身份均可插入和读取，建表、改表、读取迁移历史、跨库连接被拒。
+- 已确认 A.6 revision、非 root 与节点 ID。库存、交易、支付、渠道本地 ID 前缀分别 f6b40613f417、5d9395d834f3、f83d362547b4、5ab50e2a6d42。此前并行加载造成内存压力，改为逐节点加载并设 Windows 内存门槛。本机 WSL2 现限 10 GiB/8 核/4 GiB swap，业务镜像导入前最低采样 11.1 GiB 可用。重启后 11309 落在 Windows 保留区，使用临时回环 TLS 转发恢复专用 API，保留原卷。

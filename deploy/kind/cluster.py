@@ -74,7 +74,7 @@ def record():
 
 
 def install_cni():
-    load_images(*IMAGES)
+    load_images(*IMAGES, control=True)
     manifest = (HOME / 'calico.yaml').read_bytes()
     require(hashlib.sha256(manifest).hexdigest() == SHA, 'Unexpected Calico manifest')
     k('apply', '-f', '-', data=manifest)

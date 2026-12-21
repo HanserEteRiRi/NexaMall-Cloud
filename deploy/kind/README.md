@@ -1,6 +1,6 @@
 # 本地四节点实验
 
-仅使用本机 Linux Docker，Windows PowerShell 7 示例。预留 8 核、12 GiB 可用内存和约 25 GiB 磁盘，Docker Desktop 实测分配上限 24 核、约 25 GiB。kind 节点共享宿主资源。请先检查 docker context、磁盘、内存及现有集群，避免与 VPN、Pod 网段 10.244.0.0/16、Service 网段 10.96.0.0/16 冲突。
+仅使用本机 Linux Docker，Windows PowerShell 7 示例。本机后续验证已将 WSL2 限制为 8 核、10 GiB 内存、4 GiB 交换空间。建议在 Windows 预留至少 8 GiB 可用内存，首次运行预留 30 GiB 磁盘。kind 节点共享宿主资源。请先检查 docker context、磁盘、内存及现有集群，避免与 VPN、Pod 网段 10.244.0.0/16、Service 网段 10.96.0.0/16 冲突。
 
 在 PATH 放置 Python 3.12、curl、Docker CLI、kind v0.27.0、kubectl v1.32.2 和 Helm v3.17.3。节点使用 kindest/node v1.32.2 的固定摘要，禁用默认 CNI。脚本校验 Calico v3.29.3 清单 SHA-256 并加载同版本 cni、node、kube-controllers 和 busybox 1.37.0。首次需要访问官方镜像库和 GitHub。
 
@@ -24,3 +24,22 @@ python deploy/kind/cluster.py delete
 先准备 postgres:17.12 本机镜像。运行 `python deploy/kind/identity.py setup` 后依次执行同一脚本的 `check`、`rotate`。setup 重跑保留凭据，check 以各 ServiceAccount 的身份和组实际访问 API，rotate 仅限持久化数据库初始化前。它使用独立临时 PostgreSQL、库存运行账号及其真实 Secret，强制 TCP 使用 SCRAM，验证轮换后重新登录，最后删除临时实例。
 
 Secret 由部署端写入，业务配置来自 mall 的各服务 ConfigMap。运行账号无需直接读取 API。修改 Secret 不会更新已启动进程的环境变量或已有数据库连接。持久库轮换需协调数据库改密与 Secret 更新，滚动重建相关 Pod，让连接池使用新凭据重新连接，核对就绪后再结束旧连接。一次性命令使用新 Job。不要对已部署的持久库执行临时轮换实验。
+
+## 持久化与迁移
+
+需本地 JDK 25，先用 Maven Wrapper 构建项目以缓存 Flyway 12.4.0。使用 A.6 干净提交 `ec07a141fab9768119586901809029402bd7f6d8` 的四个本地镜像（在该提交通过 `python scripts/build_images.py` 构建）。脚本校验构建 revision、服务名和 USER，并以节点容器运行时报告的镜像 ID 对照本机 Docker ID。ID 不代表仓库 manifest 摘要。不会使用旧 target/images 的版本信息。
+
+```powershell
+# 先在本机准备 postgres:17.12 和 apache/kafka:4.2.2
+Push-Location deploy/kind
+python -c "from lab import load_images; load_images('postgres:17.12', 'apache/kafka:4.2.2')"
+python database.py
+python broker.py
+python migrate.py load
+python migrate.py check
+Pop-Location
+```
+
+任一步非零退出都应停止后续安装。镜像按批导出到临时文件，再逐节点导入。业务镜像只传给 worker。Windows 可用内存低于 8 GiB 阻止新传输，传输中低于 5 GiB 或超时终止客户端，恢复后重跑会跳过已验证的节点。不会自动更改用户 WSL 配置。
+
+PostgreSQL 与 Kafka 使用 standard 本地 RWO 卷，只能在原节点恢复。重建 Pod 保留卷，删集群会删除数据。Kafka 的 KRaft 元数据与日志同卷，控制器 9093 仅绑定回环。初始化按服务分库，Job 结束清理临时凭据。独立迁移 Job 使用部署时编译的小型入口和对应镜像内原版 Flyway、驱动及 SQL，成功后对运行角色授予业务表 DML，排除历史表。check 特意运行一次失败的 V999，要求错误是除零且重试后历史一致。权限测试在回滚事务中插入并读取数据。

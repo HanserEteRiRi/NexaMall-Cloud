@@ -1,0 +1,147 @@
+"""Run original Flyway resources in an isolated Job per application."""
+import base64
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+from identity import LOCKED, PG, PG_HOST, obj
+from lab import APPS, INFRA, SERVICES, ROOT, apply, get, k, load_images, owned, require, run, wait_for
+
+REV = 'ec07a141fab9768119586901809029402bd7f6d8'
+CORE = 'org/flywaydb/flyway-core/12.4.0/flyway-core-12.4.0.jar'
+
+
+def image(service):
+    return f'nexamall/{service}:{REV}'
+
+
+def load():
+    for service in SERVICES:
+        info = json.loads(run('docker', 'image', 'inspect', image(service)))[0]
+        cfg = info['Config']
+        require(cfg['Labels']['org.opencontainers.image.revision'] == REV and
+                cfg['Labels']['org.opencontainers.image.title'] == service + '-service' and
+                cfg['User'] == '10001:10001', 'Image provenance mismatch')
+        print(image(service), info['Id'])
+    load_images(*map(image, SERVICES))
+
+
+def runner():
+    with tempfile.TemporaryDirectory() as tmp:
+        run('javac', '--release', '25', '-cp', str(Path.home() / '.m2/repository' / CORE),
+            '-d', tmp, str(ROOT / 'deploy/kind/Migrate.java'))
+        code = base64.b64encode((Path(tmp) / 'Migrate.class').read_bytes()).decode()
+    apply(obj('ConfigMap', 'flyway-runner', APPS, binaryData={'Migrate.class': code}))
+
+
+def job(name, account, container, volumes, uid=10001, fail=False):
+    labels = dict(app=account)
+    pod = dict(serviceAccountName=account, automountServiceAccountToken=False,
+               securityContext=dict(runAsUser=uid, runAsGroup=uid, fsGroup=uid),
+               restartPolicy='Never', containers=[container], volumes=volumes)
+    manifest = dict(apiVersion='batch/v1', kind='Job',
+                    metadata=dict(generateName=name + '-', namespace=APPS),
+                    spec=dict(backoffLimit=0, activeDeadlineSeconds=150,
+                              template=dict(metadata=dict(labels=labels), spec=pod)))
+    ref = k('create', '-f', '-', '-o', 'name', data=json.dumps(manifest))
+    print(ref)
+    def finished():
+        return any(c['status'] == 'True' and c['type'] in ('Complete', 'Failed')
+                   for c in get(ref).get('status', {}).get('conditions', []))
+    wait_for(finished, ref + ' timed out', 180)
+    status = get(ref)['status']
+    require(bool(status.get('succeeded')) != fail, ref + ' unexpected exit, inspect pod events')
+    return k('-n', APPS, 'logs', ref, private=True)
+
+
+def db_env(service, role):
+    return [dict(name='DB_' + field.upper(), valueFrom=dict(secretKeyRef=dict(
+        name=service + '-' + role, key='username' if field == 'user' else field)))
+        for field in ('user', 'password')]
+
+
+def migrate(service, fail=False):
+    volumes = [dict(name='runner', configMap=dict(name='flyway-runner')), dict(name='tmp', emptyDir={})]
+    mounts = [dict(name='runner', mountPath='/runner', readOnly=True), dict(name='tmp', mountPath='/tmp')]
+    if fail:
+        apply(obj('ConfigMap', 'broken', APPS, data={'V999__broken.sql': 'SELECT 1 / 0;'}))
+        volumes.append(dict(name='broken', configMap=dict(name='broken')))
+        mounts.append(dict(name='broken', mountPath='/broken', readOnly=True))
+    container = dict(name='flyway', image=image(service), imagePullPolicy='Never',
+                     command=['java', '-cp', '/runner:/app.jar:/app/lib/*', 'Migrate', service] + (['test'] if fail else []),
+                     securityContext=LOCKED, volumeMounts=mounts, env=db_env(service, 'migrate'),
+                     envFrom=[dict(configMapRef=dict(name=service))])
+    out = job('flyway-' + service, service + '-migrate', container, volumes, fail=fail)
+    if fail:
+        require('division by zero' in out, 'Expected injected SQL error')
+        k('-n', APPS, 'delete', 'configmap/broken')
+        print('Rejected V999 as expected')
+    else:
+        require(service + ' applied=' in out, 'Missing migration result')
+        print(out.splitlines()[-1])
+
+
+def sql(service, statement):
+    return k('-n', INFRA, 'exec', '-i', 'postgres-0', '--', 'psql', '-XqAt', '-U', 'postgres',
+             '-d', service, '-v', 'ON_ERROR_STOP=1', data=statement)
+
+
+def history(service):
+    return sql(service, """select installed_rank,version,checksum,success from public.flyway_schema_history
+                            order by installed_rank;""")
+
+
+def rights(service):
+    table = {'trade': 'trade.purchase', 'inventory': 'public.inventory',
+             'payment': 'payment.orders', 'channel': 'channel.payment_attempt'}[service]
+    insert = {
+        'inventory': 'VALUES (99999991, 99999991, 1, 0)',
+        'trade': "(id,buyer_id,submit_key,request,currency,total,phase) VALUES "
+                 "(gen_random_uuid(),1,'lab-probe','probe','JPY',1,'PREPARING')",
+        'payment': "(purchase_id,buyer_id,amount,currency,expires_ms,snapshot) VALUES "
+                   "('lab-probe',1,1,'JPY',1,'probe')",
+        'channel': "VALUES ('lab-probe','lab-probe',1,'JPY','PENDING')"
+    }[service]
+    other = next(x for x in SERVICES if x != service)
+    script = f"""
+export PGUSER="$DB_USER" PGPASSWORD="$DB_PASSWORD" PGHOST={PG_HOST} PGDATABASE={service}
+query() {{ psql -XqwAt -v ON_ERROR_STOP=1 -c "$1"; }}
+test "$(query 'select current_user')" = {service}_app
+query "begin; insert into {table} {insert}; select count(*) from {table}; rollback;"
+for stmt in 'create table public.forbidden(i int)' 'alter table {table} add column forbidden int' \
+            'select * from public.flyway_schema_history'; do
+    if msg=$(query "BEGIN; $stmt; ROLLBACK" 2>&1); then exit 1; fi
+    echo "$msg" | grep -Eq 'permission denied|must be owner'
+done
+if msg=$(PGDATABASE={other} query 'select 1' 2>&1); then exit 1; fi
+echo "$msg" | grep -q 'permission denied for database'
+echo permissions-ok
+"""
+    container = dict(name='rights', image=PG, imagePullPolicy='Never', securityContext=LOCKED,
+                     command=['sh', '-ec', script], env=db_env(service, 'app'))
+    result = job('rights-' + service, service + '-app', container, [], uid=999)
+    require('permissions-ok' in result, 'Role check failed')
+    print(service, 'DML allowed, CREATE/ALTER/history and cross-database denied')
+
+
+def check():
+    runner()
+    for service in SERVICES:
+        migrate(service)
+        before = history(service)
+        count = len(list((ROOT / (service + '-service') / 'src/main/resources/db/migration').glob('V*.sql')))
+        require(len(before.splitlines()) == count and all(row.endswith('|t') for row in before.splitlines()),
+                'Migration history mismatch')
+        if service == 'inventory':
+            migrate(service, fail=True)
+            require(history(service) == before, 'Failed SQL changed history')
+        migrate(service)
+        require(history(service) == before, 'Retry changed history')
+        print(service, count, 'unchanged checksums and ranks')
+        rights(service)
+
+
+if __name__ == '__main__':
+    owned()
+    {'load': load, 'runner': runner, 'check': check}[sys.argv[1]]()

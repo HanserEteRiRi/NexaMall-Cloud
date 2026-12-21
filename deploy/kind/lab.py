@@ -1,9 +1,11 @@
 """Only target the private local kind lab. Never fall back to ~/.kube/config."""
+import ctypes
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -80,9 +82,53 @@ def owned():
     return ids
 
 
-def load_images(*images):
-    owned()
-    for image in images:
-        run('docker', 'image', 'inspect', image)
-    print('Loading', *images)
-    run('kind', 'load', 'docker-image', '--name', NAME, *images, timeout=600)
+def headroom():
+    if os.name != 'nt':
+        return 100
+    # MEMORYSTATUSEX has two DWORD fields followed by eight-byte counters.
+    status = ctypes.create_string_buffer(64)
+    ctypes.c_uint32.from_buffer(status).value = len(status)
+    require(ctypes.windll.kernel32.GlobalMemoryStatusEx(status), 'Cannot check Windows memory')
+    return ctypes.c_uint64.from_buffer(status, 16).value / (1 << 30)
+
+
+def guarded(args, stdin=None):
+    free = headroom()
+    print(args[:2], f'available {free:.1f} GiB', flush=True)
+    require(free >= 8, 'Pause image transfer: less than 8 GiB available')
+    with subprocess.Popen(args, stdin=stdin, stdout=subprocess.DEVNULL) as proc:
+        deadline = time.monotonic() + 600
+        while proc.poll() is None:
+            if headroom() < 5 or time.monotonic() > deadline:
+                proc.terminate()
+                raise RuntimeError('Image transfer stopped: memory pressure or timeout')
+            time.sleep(1)
+        require(proc.returncode == 0, 'Image transfer failed')
+
+
+def load_images(*images, control=False):
+    # Export shared layers once. Stream from disk to one node at a time.
+    targets = [n for n in owned() if control or not n.endswith('-control-plane')]
+    ids = dict(zip(images, run('docker', 'image', 'inspect', '--format', '{{.Id}}',
+                               *images).splitlines(), strict=True))
+
+    def missing(node):
+        actual = json.loads(run('docker', 'exec', node, 'crictl', 'images', '-o', 'json'))
+        tags = {tag: item['id'] for item in actual['images'] for tag in item.get('repoTags') or []}
+        return [tag for tag, digest in ids.items() if tags.get(
+            'docker.io/' + ('' if '/' in tag else 'library/') + tag) != digest]
+
+    pending = {node: todo for node in targets if (todo := missing(node))}
+    if not pending:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        require(shutil.disk_usage(tmp).free > 5 * (1 << 30), 'Insufficient temporary disk space')
+        archive = Path(tmp) / 'images.tar'
+        needed = sorted(set().union(*pending.values()))
+        guarded(['docker', 'save', '-o', str(archive), *needed])
+        for node in pending:
+            print('Importing', *needed, 'to', node, flush=True)
+            with archive.open('rb') as stream:
+                guarded(['docker', 'exec', '-i', node, 'ctr', '-n', 'k8s.io', 'images',
+                         'import', '--snapshotter=overlayfs', '-'], stdin=stream)
+            require(not missing(node), f'Image verification failed on {node}')
