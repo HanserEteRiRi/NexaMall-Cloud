@@ -1,0 +1,423 @@
+{
+  "ci": {
+    "run": 50921370701,
+    "lines": 5828,
+    "markers": 0,
+    "counts": [
+      "HIGH across all reports 15 outside M6-E baseline 0",
+      "Ran 116 tests in 0.420s",
+      "M7-A.4 PBKDF2 iterations=600000 encode_ms=[163, 145, 141, 141, 145]",
+      "M7-A.1 health=200 missing=404 crossDbDenied=2 sqlDenied=9",
+      "M7-A.5 abortedRegistrationRows=0 mailAfterRetry=1 exceptionLeaks=0",
+      "M7-A.5 queuedPairs=4 registered=1 activated=1 replaced=1 reset=1 version=2",
+      "M7-A.5 rollback=1 upstream=200 downstreamBytes=0 restartReplaysDenied=2 reset=1 version=2",
+      "M7-A.4 domains=3 activated=2 buyerVersion=2 merchantVersion=1 platformPending=1",
+      "M7-A prior 69, identity 12, skipped 0, output markers 0",
+      "M5 baseline 62/62, additional tests 19"
+    ]
+  },
+  "compose": [
+    "both",
+    "m3",
+    "m4",
+    "single"
+  ],
+  "coverage": {
+    "identity": {
+      "BRANCH": [
+        113,
+        142
+      ],
+      "LINE": [
+        194,
+        217
+      ],
+      "child_method": "IdentityHttp.handle",
+      "child_lines": 16,
+      "snapshots": 0
+    },
+    "trade": {
+      "BRANCH": [
+        270,
+        701
+      ],
+      "LINE": [
+        569,
+        1160
+      ],
+      "child_method": "TradeSaga.run",
+      "child_lines": 13,
+      "snapshots": 10
+    },
+    "payment": {
+      "BRANCH": [
+        175,
+        305
+      ],
+      "LINE": [
+        283,
+        442
+      ],
+      "child_method": "PaymentService.expire",
+      "child_lines": 15,
+      "snapshots": 2
+    },
+    "inventory": {
+      "BRANCH": [
+        71,
+        84
+      ],
+      "LINE": [
+        149,
+        156
+      ],
+      "child_method": "InventoryService.reserve",
+      "child_lines": 10,
+      "snapshots": 4
+    },
+    "channel": {
+      "BRANCH": [
+        63,
+        103
+      ],
+      "LINE": [
+        119,
+        154
+      ],
+      "child_method": "ChannelEndpoint.apply",
+      "child_lines": 16,
+      "snapshots": 2
+    },
+    "missing": []
+  },
+  "dependencies": {
+    "mybatis-plus-core": "3.5.19",
+    "mybatis": "3.5.19",
+    "flyway-core": "12.4.0",
+    "postgresql": "42.7.14",
+    "spring-security-crypto": "7.1.3"
+  },
+  "gate": {
+    "status": "passed",
+    "baseline": "0de940d2d62b644ef0b49c1529b6ff3b5df531d2",
+    "image": {
+      "name": "nexamall/identity:0c5ce317ba04a3ec2538b174befb708e49bff65a",
+      "revision": "0c5ce317ba04a3ec2538b174befb708e49bff65a",
+      "id": "sha256:e202bfe6914609187b4620c2e4baf2114205c381ec89fc7064640a219de6a0cf",
+      "size_bytes": 133599098,
+      "bases": [
+        "maven:3.9.11-eclipse-temurin-25@sha256:407c4423cec0cf2981055bc2c6c0dc211d9605b6669279b95997f2d1c7e91e2c",
+        "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a"
+      ]
+    },
+    "scanner": {
+      "Version": "0.77.0",
+      "VulnerabilityDB": {
+        "Version": 2,
+        "NextUpdate": "2026-12-22T19:15:13.241790939Z",
+        "UpdatedAt": "2026-12-21T19:15:13.24179118Z",
+        "DownloadedAt": "2026-12-21T23:08:34.235856374Z"
+      },
+      "JavaDB": {
+        "Version": 1,
+        "NextUpdate": "2026-12-24T01:02:40.439659534Z",
+        "UpdatedAt": "2026-12-21T01:02:40.439660035Z",
+        "DownloadedAt": "2026-12-21T23:08:50.38381012Z"
+      }
+    },
+    "versions": {
+      "identity-service": "2.0.0-SNAPSHOT",
+      "spring-boot": "4.1.3",
+      "spring-security-crypto": "7.1.3",
+      "libc6": "2.43-2ubuntu2.7"
+    },
+    "high": [
+      {
+        "vulnerability": "CVE-2026-102554",
+        "component": "com.google.guava:guava",
+        "installed": "33.6.0-android",
+        "fixed": "33.7.2-android",
+        "sources": [
+          "channel",
+          "inventory",
+          "java",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-106451",
+        "component": "at.yawk.lz4:lz4-java",
+        "installed": "1.11.2",
+        "fixed": "1.11.4",
+        "sources": [
+          "java",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-108106",
+        "component": "org.xerial.snappy:snappy-java",
+        "installed": "1.1.10.7",
+        "fixed": "1.1.10.9",
+        "sources": [
+          "java",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-136270",
+        "component": "libc-bin",
+        "installed": "2.43-2ubuntu2.7",
+        "fixed": "2.43-2ubuntu2.8",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-136270",
+        "component": "libc-gconv-modules-extra",
+        "installed": "2.43-2ubuntu2.7",
+        "fixed": "2.43-2ubuntu2.8",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-136270",
+        "component": "libc6",
+        "installed": "2.43-2ubuntu2.7",
+        "fixed": "2.43-2ubuntu2.8",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-136270",
+        "component": "locales",
+        "installed": "2.43-2ubuntu2.7",
+        "fixed": "2.43-2ubuntu2.8",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-150246",
+        "component": "login.defs",
+        "installed": "1:4.17.4-2ubuntu3",
+        "fixed": "1:4.17.4-2ubuntu3.2",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-150246",
+        "component": "passwd",
+        "installed": "1:4.17.4-2ubuntu3",
+        "fixed": "1:4.17.4-2ubuntu3.2",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-93451",
+        "component": "org.xerial.snappy:snappy-java",
+        "installed": "1.1.10.7",
+        "fixed": "1.1.10.9",
+        "sources": [
+          "java",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-97044",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.26.12, 1.27.5",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-97048",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.26.12, 1.27.5",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-97049",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.26.12, 1.27.5",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-97050",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.27.5",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      },
+      {
+        "vulnerability": "CVE-2026-97053",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.26.12, 1.27.5",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true
+      }
+    ],
+    "inventory": {
+      "severity": {
+        "MEDIUM": 151,
+        "LOW": 5,
+        "HIGH": 12
+      },
+      "fixable": {
+        "MEDIUM": 93,
+        "HIGH": 12
+      },
+      "blocking": []
+    },
+    "trade": {
+      "severity": {
+        "MEDIUM": 153,
+        "LOW": 6,
+        "HIGH": 15
+      },
+      "fixable": {
+        "MEDIUM": 95,
+        "HIGH": 15,
+        "LOW": 1
+      },
+      "blocking": []
+    },
+    "payment": {
+      "severity": {
+        "MEDIUM": 153,
+        "LOW": 6,
+        "HIGH": 15
+      },
+      "fixable": {
+        "MEDIUM": 95,
+        "HIGH": 15,
+        "LOW": 1
+      },
+      "blocking": []
+    },
+    "channel": {
+      "severity": {
+        "MEDIUM": 151,
+        "LOW": 5,
+        "HIGH": 12
+      },
+      "fixable": {
+        "MEDIUM": 93,
+        "HIGH": 12
+      },
+      "blocking": []
+    },
+    "java": {
+      "severity": {
+        "HIGH": 4,
+        "MEDIUM": 3,
+        "LOW": 1
+      },
+      "fixable": {
+        "HIGH": 4,
+        "MEDIUM": 3,
+        "LOW": 1
+      },
+      "blocking": []
+    },
+    "identity": {
+      "severity": {
+        "MEDIUM": 150,
+        "LOW": 5,
+        "HIGH": 11
+      },
+      "fixable": {
+        "MEDIUM": 92,
+        "HIGH": 11
+      },
+      "blocking": []
+    },
+    "runtime": {
+      "uid": 10001,
+      "pid1": "java",
+      "mounts": [],
+      "migrations": 4,
+      "health": 200
+    }
+  }
+}

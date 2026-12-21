@@ -7,6 +7,10 @@
 > [!IMPORTANT]
 > **V2 升级版持续开发中。** 下文介绍 V2 完整版的产品设计和目标技术栈。当前可在本地验证跨店下单、库存预留、模拟支付、按店退款和消息恢复，具体进度见[开发记录](docs/PROGRESS.md)。支付只接本地模拟渠道，演练不涉及真实资金或配送。
 
+## 独立身份服务实验
+
+同一合成邮箱可分别开通买家和商户负责人账号。平台账号只保留待绑定夹具。用 `./mvnw -B -ntp -pl identity-service -Pcoverage clean verify` 验证模拟收信、激活、密码找回、重发竞争与重启重放，Windows 使用 `.\mvnw.cmd`。详见 [M7-A 复现、状态图与实测记录](docs/M7-A-RESULTS.md)。此入口仅在回环地址运行，未接交易服务、真实邮件、登录态或商家经营授权。
+
 ## 一次付款，两家店铺
 
 假设买家在 A 店购买了 12,000 日元的键盘和鼠标，又在 B 店购买了 7,500 日元的商品。忽略优惠和运费，买家只需支付 **19,500 日元**。
@@ -94,11 +98,11 @@ python scripts/check_tests.py
 python scripts/coverage.py
 ```
 
-原 62 项按完整方法标识核对，新增架构测试单列。JaCoCo 合并本次构建的测试与服务 JVM 数据，报告位于 `trade-service/target/coverage-report`。服务侧单独核对四个关键方法。强杀之前通过 JDK Attach 采集本机子进程，快照后到退出之间可能有遗漏。查看 summary.json 的 missing 和日志中的 coverage-missing。契约无手写生产类，分母只含四个服务。Compose 未带代理。此轮记录基线，不设统一百分比。
+原 69 项按完整方法标识核对，另检查身份模块至少 12 项和测试输出脱敏。JaCoCo 合并本次构建的测试与服务 JVM 数据，报告位于 `trade-service/target/coverage-report`。服务侧单独核对五个关键方法，包括身份独立进程的 IdentityHttp.handle。强杀之前通过 JDK Attach 采集本机子进程，快照后到退出之间可能有遗漏。查看 summary.json 的 missing 和日志中的 coverage-missing。契约无手写生产类，分母按五个服务分别统计。Compose 未带代理。此轮记录基线，不设统一百分比。
 
 ## 独立镜像与供应链验证
 
-共享 [Dockerfile](Dockerfile) 的构建和运行基础镜像按摘要固定。BuildKit 只接收 POM、生产源码、契约与迁移等白名单文件。运行镜像使用 UID 10001 与 JRE，/tmp 可写，业务入口需显式配置。单独构建用 `python scripts/build_images.py --service inventory`，参数也可为 trade、payment、channel。全量复现用下列命令。
+共享 [Dockerfile](Dockerfile) 的构建和运行基础镜像按摘要固定。BuildKit 只接收 POM、生产源码、契约与迁移等白名单文件。运行镜像使用 UID 10001 与 JRE，/tmp 可写，业务入口需显式配置。单独构建用 `python scripts/build_images.py --service inventory`，参数也可为 trade、payment、channel。原四服务复现用下列命令。
 
 ```sh
 python scripts/build_images.py
@@ -120,15 +124,16 @@ trivy image --disable-telemetry --download-db-only
 trivy image --disable-telemetry --download-java-db-only
 python scripts/scan.py --self-test
 python scripts/scan.py
+python scripts/identity_image.py
 ```
 
-target/supply 保存 Java 聚合 CycloneDX 清单、四个镜像清单、Trivy JSON 与 gate.json。扫描按每份报告统计，包含重复出现的共享组件。已有修复版本的 CRITICAL 阻断，其他等级及暂无修复的发现均保留报告，依赖升级、基础镜像变更或数据库更新后复查。没有按漏洞编号设置豁免。扫描结果用于筛查，仍需核实实际可达性。缺库、库超期、组件不完整、镜像错配或命令失败都不能判为通过。离线样例只验证判定逻辑。
+target/supply 保存 Java 聚合 CycloneDX 清单、原四个镜像清单、Trivy JSON 与 gate.json。身份镜像单独构建、扫描和启动，结果见 identity.cdx.json、identity-scan.json、identity-gate.json。原四服务交付清单不含身份镜像。扫描按每份报告统计，包含重复出现的共享组件。已有修复版本的 CRITICAL 阻断，其他等级及暂无修复的发现均保留报告，依赖升级、基础镜像变更或数据库更新后复查。没有按漏洞编号设置豁免。扫描结果用于筛查，仍需核实实际可达性。缺库、库超期、组件不完整、镜像错配或命令失败都不能判为通过。离线样例只验证判定逻辑。
 
 [Verify](.github/workflows/verify.yml) 在推送、拉取请求或手动触发时执行。quality 作业上传 SpotBugs 与覆盖率，images 作业上传同一批镜像的元数据、运行采样、场景摘要和清单扫描。产物名称含提交 SHA。没有发布镜像、部署或签名步骤。
 
 ## 独立服务进程
 
-从根目录运行 `clean verify` 会先打包四个服务，再由 Failsafe 启动独立 JVM。交易测试在临时 PostgreSQL 中创建 inventory 和 trade 库，支付测试创建 payment 和 channel 库。每组测试都为两个服务创建专用登录角色，并撤销跨库连接权限。交易服务只依赖生成桩，通过回环 TCP 调用 Find，单次截止时间 5 秒。可在两端日志按 `trace` 串联请求。集成测试报告位于 `trade-service/target/failsafe-reports/`。
+从根目录运行 `clean verify` 会按模块打包服务，由 Failsafe 启动独立 JVM。身份服务单独验证。交易测试在临时 PostgreSQL 中创建 inventory 和 trade 库，支付测试创建 payment 和 channel 库。每组测试都为两个服务创建专用登录角色，并撤销跨库连接权限。交易服务只依赖生成桩，通过回环 TCP 调用 Find，单次截止时间 5 秒。可在两端日志按 `trace` 串联请求。集成测试报告位于 `trade-service/target/failsafe-reports/`。
 
 库存 gRPC 默认禁用。显式设置 `--inventory.grpc.mode=local` 后绑定 127.0.0.1，端口由 `--inventory.grpc.port` 指定，默认 9090。仅在隔离容器网络使用 `container` 模式，不向宿主机发布端口。交易服务的本地命令只在 `local` 配置下启用，一次执行后关闭，无入站端口。在独立配置交易数据库连接的终端可执行如下探测。
 
