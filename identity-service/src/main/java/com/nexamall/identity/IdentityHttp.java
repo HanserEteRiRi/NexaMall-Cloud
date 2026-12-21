@@ -34,7 +34,8 @@ final class IdentityHttp {
     @RequestMapping({
             "/health",
             "/buyer/register", "/buyer/activate", "/buyer/forgot", "/buyer/reset",
-            "/merchant/register", "/merchant/activate", "/merchant/forgot", "/merchant/reset"
+            "/merchant/register", "/merchant/activate", "/merchant/forgot", "/merchant/reset",
+            "/auth/platform/forgot", "/auth/platform/reset"
     })
     void handle(HttpServletRequest exchange, HttpServletResponse response) throws IOException {
         var request = (UUID) exchange.getAttribute("identity.request");
@@ -82,6 +83,7 @@ final class IdentityHttp {
         String domain = switch (path) {
             case "/buyer/register", "/buyer/activate", "/buyer/forgot", "/buyer/reset" -> "BUYER";
             case "/merchant/register", "/merchant/activate", "/merchant/forgot", "/merchant/reset" -> "MERCHANT";
+            case "/auth/platform/forgot", "/auth/platform/reset" -> "PLATFORM";
             default -> null;
         };
         if (domain == null) return new Reply(404, "NOT_FOUND");

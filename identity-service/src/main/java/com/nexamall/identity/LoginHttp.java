@@ -52,6 +52,10 @@ final class LoginHttp {
             res.setStatus(401);
             return "DENIED";
         }
+        if (raw.startsWith("step:")) {
+            res.setStatus(202);
+            return raw.substring(5);
+        }
         cookie(res,domain,raw);
         return "OK";
     }

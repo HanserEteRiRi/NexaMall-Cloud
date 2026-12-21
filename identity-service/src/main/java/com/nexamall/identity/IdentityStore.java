@@ -42,7 +42,7 @@ interface IdentityStore {
     @Update("""
             UPDATE identity.account SET password_hash=#{encoded}, credential_version=credential_version+1,
                 status='ACTIVE', verified_at=COALESCE(verified_at,clock_timestamp())
-            WHERE id=#{id}::uuid AND domain=#{domain} AND status=#{expected} AND domain<>'PLATFORM'
+            WHERE id=#{id}::uuid AND domain=#{domain} AND status=#{expected} AND (domain<>'PLATFORM' OR (status='ACTIVE' AND totp IS NOT NULL))
             """)
     int change(String id, String domain, String expected, String encoded);
 }

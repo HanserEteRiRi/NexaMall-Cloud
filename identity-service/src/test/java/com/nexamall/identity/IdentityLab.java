@@ -37,11 +37,11 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 final class IdentityLab implements AutoCloseable {
     final String signingKey = generateSigningKey();
     final String wrapKey = Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
-    private final List<String> keys = new ArrayList<>();
+    private final List<String> keys = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final String migrationPassword = UUID.randomUUID().toString();
     private final String appPassword = UUID.randomUUID().toString();
     private final EmbeddedPostgres postgres;
-    private final List<Child> children = new ArrayList<>();
+    private final List<Child> children = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     IdentityLab() throws IOException {
         this(null);

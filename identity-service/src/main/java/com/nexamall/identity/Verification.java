@@ -56,7 +56,7 @@ final class Verification {
     }
 
     String consume(String domain, String purpose, String token, String request) {
-        String status = "ACTIVATE".equals(purpose) ? "PENDING" : "ACTIVE";
+        String status = "INVITE".equals(purpose) ? "AWAITING_BINDING" : "ACTIVATE".equals(purpose) ? "PENDING" : "ACTIVE";
         String id = TOKEN.matcher(token).matches() ? token.substring(0, 36) : null;
         String account = id == null ? null : challenges.lockOwner(id, domain, purpose, status);
         String result = account == null ? null : challenges.redeem(id, account, domain, purpose, digest(token));

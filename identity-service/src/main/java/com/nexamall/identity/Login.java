@@ -36,17 +36,17 @@ class Login {
         }
     }
 
-    record User(UUID id, String domain, String address, String hash, long version, boolean active, boolean blocked) {
+    record User(UUID id, String domain, String address, String hash, long version, boolean active, boolean blocked,boolean factor,boolean pendingAdmin) {
         @Override public String toString() { return "[user]"; }
     }
 
     User lock(String domain, String key) {
         var users = db.query("""
                 SELECT id,delivery_email,password_hash,credential_version,status='ACTIVE',
-                       blocked_until>clock_timestamp() FROM identity.account
+                       blocked_until>clock_timestamp(),totp IS NOT NULL,status='AWAITING_BINDING' FROM identity.account
                 WHERE domain=? AND email_key=? FOR UPDATE
                 """, (r,i) -> new User(r.getObject(1,UUID.class),domain,r.getString(2),r.getString(3),
-                r.getLong(4),r.getBoolean(5),r.getBoolean(6)), domain,key);
+                r.getLong(4),r.getBoolean(5),r.getBoolean(6),r.getBoolean(7),r.getBoolean(8)), domain,key);
         return users.isEmpty() ? null : users.getFirst();
     }
 
@@ -107,7 +107,7 @@ class Login {
     String finish(UUID request,String domain,User u,boolean ok,String method) {
         if (u == null || !u.active || u.blocked || !ok) {
             boolean limited = u != null && u.blocked;
-            if (u != null && u.active && !limited) {
+            if (u != null && (u.active || u.pendingAdmin) && !limited) {
                 limited = Boolean.TRUE.equals(db.queryForObject("""
                         UPDATE identity.account SET failures=CASE WHEN blocked_until IS NULL THEN failures+1 ELSE 1 END,
                          blocked_until=CASE WHEN blocked_until IS NULL AND failures>=4
@@ -117,6 +117,13 @@ class Login {
             }
             audit(request,domain,u,limited ? "LOGIN_LIMITED" : "LOGIN_DENIED");
             return null;
+        }
+        if (u.factor && !method.endsWith("+totp")) {
+            String ticket = random();
+            db.update("INSERT INTO identity.step_up(secret,account_id,version,method) VALUES (?,?,?,?)",
+                    digest(ticket),u.id,u.version,method);
+            audit(request,domain,u,"STEP_REQUIRED");
+            return "step:"+ticket;
         }
         db.update("UPDATE identity.account SET failures=0,blocked_until=NULL WHERE id=?",u.id);
         String raw = random();
