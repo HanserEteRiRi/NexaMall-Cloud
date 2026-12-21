@@ -1,4 +1,7 @@
-revision: "ec07a141fab9768119586901809029402bd7f6d8"
+# Always supply --set-string revision=<full commit> (including offline templates).
+revision: ""
+metrics:
+  enabled: false
 rollout: ""
 server:
   replicas: 1

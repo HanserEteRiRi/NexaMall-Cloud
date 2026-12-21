@@ -4,6 +4,7 @@
 {{- $server := eq .role "server" -}}
 {{- $api := eq .role "api" -}}
 {{- $runtime := or $api (eq .role "worker") -}}
+{{- $metrics := and (or $runtime $server) .root.Values.metrics.enabled -}}
 {{- $account := printf "%s-%s" $service (ternary "migrate" "app" $migration) -}}
 {{- if $runtime -}}
 {{- $account = printf "%s-%s" $service .role -}}
@@ -70,8 +71,20 @@ spec:
           mountPath: /runner
           readOnly: true
       command: ["java", "-cp", "/runner:/app.jar:/app/lib/*", "Migrate", "{{ $service }}"]
-      {{- else if $runtime }}
+      {{- else if or $server $runtime }}
+      {{- if or $runtime $metrics (ne $service "inventory") }}
       args:
+        {{- if $metrics }}
+        - "--nm.metrics.enabled=true"
+        - "--nm.metrics.mode=container"
+        - "--nm.service={{ $service }}"
+        - "--nm.role={{ .role }}"
+        {{- end }}
+        {{- if $server }}
+        {{- if ne $service "inventory" }}
+        - "--{{ $service }}.mode=container"
+        {{- end }}
+        {{- else }}
         - "--{{ $service }}.role={{ .role }}"
         - "--{{ $service }}.{{ .role }}.mode=container"
         - "--{{ $service }}.{{ .role }}.port={{ .port }}"
@@ -92,9 +105,16 @@ spec:
         - {{ printf "--%s.pause=%s" $service .config.pause | quote }}
         {{- end }}
         {{- end }}
+        {{- end }}
+      {{- end }}
       ports:
-        - name: http
+        - name: {{ ternary "http" "grpc" $runtime }}
           containerPort: {{ .port }}
+        {{- if $metrics }}
+        - name: metrics
+          containerPort: 9464
+        {{- end }}
+      {{- if $runtime }}
       startupProbe:
         httpGet: {path: {{ ternary "/ready" "/health" $api }}, port: http}
         periodSeconds: 2
@@ -107,13 +127,7 @@ spec:
         httpGet: {path: {{ ternary "/live" "/health" $api }}, port: http}
         periodSeconds: 10
         failureThreshold: 3
-      {{- else if $server }}
-      {{- if ne $service "inventory" }}
-      args: ["--{{ $service }}.mode=container"]
-      {{- end }}
-      ports:
-        - name: grpc
-          containerPort: {{ .port }}
+      {{- else }}
       startupProbe:
         tcpSocket: {port: {{ .port }}}
         periodSeconds: 2
@@ -126,6 +140,7 @@ spec:
         tcpSocket: {port: {{ .port }}}
         periodSeconds: 10
         failureThreshold: 3
+      {{- end }}
       {{- end }}
   volumes:
     - name: tmp

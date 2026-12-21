@@ -19,6 +19,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RuntimeModeIT {
     @Test
     void packagedApiResolvesTheHeadlessTargetAndReusesItsChannel(@TempDir Path temp) throws Exception {
+        int metrics;
+        try (var socket = new java.net.ServerSocket(0)) {
+            metrics = socket.getLocalPort();
+        }
         Path hosts = Files.writeString(temp.resolve("hosts"), "127.0.0.1 localhost inventory-headless inventory\n");
         try (var pg = EmbeddedPostgres.start(); var client = HttpClient.newHttpClient()) {
             TradeProcessIT.createDatabase(pg, "inventory");
@@ -27,6 +31,7 @@ class RuntimeModeIT {
                     "--inventory.grpc.port=0")) {
                 int target = inventory.listening.get(45, TimeUnit.SECONDS);
                 try (var api = TradeProcessIT.startWithHosts(pg, "trade", hosts, "--trade.role=api",
+                        "--nm.metrics.enabled=true", "--nm.service=trade", "--nm.role=api", "--nm.metrics.port=" + metrics,
                         "--trade.api.port=0", "--trade.probe=true", "--trade.inventory.mode=headless",
                         "--trade.inventory.port=" + target)) {
                     int port = api.listening.get(45, TimeUnit.SECONDS);
@@ -37,6 +42,15 @@ class RuntimeModeIT {
                         assertThat(inventory.output.toString().lines()
                                 .filter(line -> line.contains(trace + " method=Find"))).hasSize(12);
                     }
+                    request(client, port, "/actuator/prometheus", null, 404);
+                    for (String path : new String[]{"heapdump", "configprops", "env"}) {
+                        request(client, metrics, "/actuator/" + path, null, 404);
+                    }
+                    assertThat(request(client, metrics, "/actuator/health", null, 200)).isEqualTo("{\"status\":\"UP\"}");
+                    assertThat(request(client, metrics, "/actuator/prometheus", null, 200))
+                            .contains("jvm_memory", "hikaricp_connections", "process_cpu", "jvm_threads",
+                                    "nm_calls_seconds_bucket", "service=\"trade\"", "role=\"api\"")
+                            .doesNotContain("trace=", "buyer=", "/probe", "reservation=");
                 }
             }
         }

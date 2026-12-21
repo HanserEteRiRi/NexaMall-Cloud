@@ -62,7 +62,7 @@ Secret 由部署端写入，业务配置来自 mall 的各服务 ConfigMap。运
 
 ## 持久化与迁移
 
-需本地 JDK 25，先用 Maven Wrapper 构建项目以缓存 Flyway 12.4.0。在同一干净提交运行 `python scripts/build_images.py` 构建四个镜像并设置 `$env:NM_REVISION = git rev-parse HEAD`。脚本校验构建 revision、服务名和 USER，并以节点容器运行时报告的镜像 ID 对照本机 Docker ID。ID 不代表仓库 manifest 摘要。不会使用旧 target/images 的版本信息。
+需本地 JDK 25，先用 Maven Wrapper 构建项目以缓存 Flyway 12.4.0。在同一干净提交运行 `python scripts/build_images.py` 构建四个镜像并设置 `$env:NM_REVISION = git rev-parse HEAD`。脚本校验构建 revision、服务名和 USER，并以节点容器运行时报告的镜像 ID 对照本机 Docker ID。ID 不代表仓库 manifest 摘要。须保留本次干净提交生成的四份 target/images 构建记录。冷装先核查 git HEAD、显式 NM_REVISION、记录与 Docker 实际 ID，升级与迁移还核对各可调度节点的镜像。直接渲染模板时也必须显式传入 --set-string revision=<40 位提交号>。
 
 ```powershell
 # 先在本机准备 postgres:17.12 和 apache/kafka:4.2.2

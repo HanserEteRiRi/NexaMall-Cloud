@@ -1,0 +1,7 @@
+{{- $rev := .Values.revision -}}
+{{- if or (not (kindIs "string" $rev)) (not (regexMatch "^[0-9a-f]{40}$" $rev)) -}}
+{{- fail "Supply --set-string revision=<40 lowercase hexadecimal characters>" -}}
+{{- end -}}
+{{- if eq $rev "ec07a141fab9768119586901809029402bd7f6d8" -}}
+{{- fail "The obsolete A.6 image revision is not deployable" -}}
+{{- end -}}

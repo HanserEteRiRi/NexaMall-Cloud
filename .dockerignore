@@ -1,5 +1,8 @@
 **
 !pom.xml
+!telemetry/pom.xml
+!telemetry/src/main/java/**
+!telemetry/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
 !inventory-service/pom.xml
 !inventory-service/src/main/java/**
 !inventory-service/src/main/resources/application.properties

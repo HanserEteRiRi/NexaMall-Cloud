@@ -5,12 +5,21 @@ import broker
 import cluster
 import database
 import identity
+import lab
 import migrate
 import network
 import recover
 import releases
 import scenario
-from lab import NAME, load_images, owned, preflight
+from lab import NAME, load_images, owned
+
+
+def preflight(*, cold):
+    if cold:
+        migrate.require_revision()
+    lab.preflight(cold=cold)
+    if cold:
+        migrate.verify_images()
 
 
 def acceptance(install_only=False):
@@ -27,7 +36,7 @@ def acceptance(install_only=False):
         print(f'{NAME} [{number}/{len(steps)}] {step.__module__}.{step.__name__}', flush=True)
         if number > 1:
             owned()
-        preflight()
+        preflight(cold=number == 1)
         step()
     print('Passed. Inspect evidence before running cluster.py delete.')
 

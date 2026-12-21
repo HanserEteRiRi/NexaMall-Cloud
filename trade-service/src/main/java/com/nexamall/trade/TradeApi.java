@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 
+import com.nexamall.telemetry.Calls;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.grpc.StatusRuntimeException;
@@ -48,6 +49,7 @@ final class TradeApi {
     private final InventoryClient control;
     private final Semaphore permits;
     private final InetSocketAddress address;
+    private final boolean metrics;
     private HttpServer server;
     private ExecutorService executor;
     private volatile boolean accepting;
@@ -58,6 +60,7 @@ final class TradeApi {
         this.trades = trades;
         this.saga = saga;
         this.payments = payments;
+        metrics = env.getProperty("nm.metrics.enabled", Boolean.class, false);
         int limit = env.getProperty("trade.api.parallelism", Integer.class, 4);
         if (limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid API parallelism");
         permits = new Semaphore(limit);
@@ -78,7 +81,7 @@ final class TradeApi {
         server = HttpServer.create(address, 32);
         executor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(executor);
-        server.createContext("/", this::handle);
+        server.createContext("/", metrics ? Calls.http(this::handle) : this::handle);
         accepting = true;
         server.start();
         LOG.info("trade-api-listener port={}", server.getAddress().getPort());

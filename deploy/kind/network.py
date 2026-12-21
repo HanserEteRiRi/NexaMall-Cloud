@@ -16,6 +16,10 @@ TRADE_WORKER = (APPS, 'trade', 'worker')
 PAYMENT_WORKER = (APPS, 'payment', 'worker')
 CLIENT = (APPS, 'client', 'test')
 RESIDENTS = (TRADE_API, TRADE_WORKER, PAYMENT_WORKER)
+OBSERVE = 'observe'
+PROMETHEUS = (OBSERVE, 'prometheus', '')
+SCRAPE_TARGETS = (INVENTORY, PAYMENT, CHANNEL, *RESIDENTS)
+METRICS_PORT = 9464
 DB_PROBES = tuple((APPS, f'{app}-{role}', '') for _, app, role in RESIDENTS)
 PORT = {INVENTORY: 9090, PAYMENT: 9091, CHANNEL: 9092, POSTGRES: 5432, KAFKA: 9092, TRADE_API: 9080}
 ROUTES = {
@@ -50,10 +54,20 @@ def peer(ns, match):
                 podSelector=dict(matchLabels=match))
 
 
-def policies():
-    def policy(name, ns, **spec):
-        return obj('NetworkPolicy', name, ns, 'networking.k8s.io/v1', spec=spec)
+def policy(name, ns, **spec):
+    return obj('NetworkPolicy', name, ns, 'networking.k8s.io/v1', spec=spec)
 
+
+def observe_policies():
+    # Direct Pod IPs only. No DNS or service port access is needed for scraping.
+    yield policy('default-deny', OBSERVE, podSelector={}, policyTypes=['Ingress', 'Egress'])
+    yield policy('out-prometheus', OBSERVE, podSelector=dict(matchLabels=labels(PROMETHEUS)),
+                 policyTypes=['Egress'],
+                 egress=[dict(to=[peer(dst[0], labels(dst)) for dst in SCRAPE_TARGETS],
+                              ports=[dict(protocol='TCP', port=METRICS_PORT)])])
+
+
+def policies():
     for ns in (APPS, INFRA):
         yield policy('default-deny', ns, podSelector={}, policyTypes=['Ingress', 'Egress'])
     dns = dict(to=[peer('kube-system', {'k8s-app': 'kube-dns'})],
@@ -70,6 +84,11 @@ def policies():
         yield policy('in-' + dst[1], dst[0], podSelector=dict(matchLabels=labels(dst)),
                      policyTypes=['Ingress'],
                      ingress=[{'from': sources, 'ports': [dict(protocol='TCP', port=port)]}])
+    for dst in SCRAPE_TARGETS:
+        yield policy(f'in-metrics-{dst[1]}-{dst[2]}', dst[0], podSelector=dict(matchLabels=labels(dst)),
+                     policyTypes=['Ingress'],
+                     ingress=[{'from': [peer(OBSERVE, labels(PROMETHEUS))],
+                               'ports': [dict(protocol='TCP', port=METRICS_PORT)]}])
 
 
 CHECK = r"""

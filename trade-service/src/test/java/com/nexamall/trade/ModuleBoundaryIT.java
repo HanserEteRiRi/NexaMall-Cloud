@@ -33,10 +33,12 @@ class ModuleBoundaryIT {
     @Test
     void inspectAllSixProductionOutputsBeforeBootRepackagingLayout() {
         var root = Path.of(System.getProperty("trade.jar")).toAbsolutePath().getParent().getParent().getParent();
-        check(root, "inventory-service", PREFIX + "inventory", STOCK);
-        check(root, "trade-service", PREFIX + "trade", STOCK, PAYMENT);
-        check(root, "payment-service", PREFIX + "payment", PAYMENT);
-        check(root, "channel-service", PREFIX + "channel", PAYMENT);
+        String telemetry = PREFIX + "telemetry";
+        check(root, "telemetry", telemetry);
+        check(root, "inventory-service", PREFIX + "inventory", STOCK, telemetry);
+        check(root, "trade-service", PREFIX + "trade", STOCK, PAYMENT, telemetry);
+        check(root, "payment-service", PREFIX + "payment", PAYMENT, telemetry);
+        check(root, "channel-service", PREFIX + "channel", PAYMENT, telemetry);
         check(root, "inventory-contract", STOCK);
         check(root, "payment-contract", PAYMENT);
     }

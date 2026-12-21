@@ -1,5 +1,15 @@
 name: Kind acceptance
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: Run one isolated experiment
+        type: choice
+        options: [recovery, baseline]
+        default: recovery
+concurrency:
+  group: nexamall-experiment
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -52,9 +62,21 @@ jobs:
       - name: Cold install and upgrade under policy
         run: python3 deploy/kind/accept.py --install
       - name: Verify fixed-client distribution and resident roles
+        if: inputs.experiment == 'recovery'
         run: python3 deploy/kind/balance.py
       - name: Kill the active worker after the inventory commit and audit takeover
+        if: inputs.experiment == 'recovery'
         run: python3 deploy/kind/takeover.py
+      - name: Compare management listeners and resource usage
+        if: inputs.experiment == 'baseline'
+        run: python3 deploy/kind/baseline.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.experiment != 'recovery' && success()
+        with:
+          name: lab-${{ inputs.experiment }}-${{ github.sha }}
+          path: target/lab/
+          if-no-files-found: error
+          retention-days: 14
       - name: Diagnose owned workload status without credentials
         if: failure()
         run: |

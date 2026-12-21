@@ -374,3 +374,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 79ea95b 的 Verify 50827505972（Maven 69 项）和 Worker acceptance 50827946252 均通过。单节点 kind 50827528878 固定进程分流通过，收敛样本为 6/6、3/3/3/3，扩容两个新增副本在 Ready 后约 3.505、3.331 秒收到首个样本，退出替换和滚动后均为 3/3/3/3。各阶段 ClusterIP 同组 12 次命中单个实例。检查交易 API、交易 Worker、支付 Worker 的独立身份、凭据和路由通过。
 
 该轮集群 SIGKILL 退出 137，数据库明细已恢复且租约释放，脚本在解包唯一接管日志时失败，未完成最终核账，集群已清理。修正为核对唯一记录后读取其三字段。增加接管者和重建实例、缺失、重复、提前接管的脚本测试，15 项离线检查通过。重建空集群复验全部断言。
+
+## M6-D.1 观测入口与版本检查
+
+统一的 telemetry 模块只依赖外部库，各服务可使用该库但不可依赖其他业务实现。Spring Boot Actuator 4.1.3、Micrometer 1.17.3、Prometheus client 1.7.0。默认关闭额外监听与导出，开启后独立 9464 仅允许固定健康和指标路径。HTTP 和 gRPC 标签白名单、角色、抓取策略、采样方式和资源预算见 docs/OBSERVABILITY.md。安装前核对 NM_REVISION、HEAD、干净构建记录、Docker 及节点 ID。拒绝未传版本、错误格式和 A.6 遗留版本。
+
+本机 22 项离线检查、四个 Release 渲染和三个版本负例通过。限额 Maven verify 选 RuntimeModeIT,ModuleBoundaryIT 共 6 项通过，无失败或跳过，含真实 API 抓取、敏感路径 404 和进程独立性，SpotBugs 通过。首次离线缺 Prometheus 运行依赖，按原 BOM 从 Central 补齐。未启动本机 Docker 或 WSL。推送后运行 gh workflow run kind.yml --ref main -f experiment=baseline 获取实际 cgroup 数据和网络证据。

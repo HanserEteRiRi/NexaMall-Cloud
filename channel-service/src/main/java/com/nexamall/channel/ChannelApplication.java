@@ -3,6 +3,7 @@ package com.nexamall.channel;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 
+import com.nexamall.telemetry.Calls;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
@@ -57,14 +58,16 @@ public class ChannelApplication {
     @ConditionalOnProperty(name = "channel.mode")
     @DependsOnDatabaseInitialization
     Server channelServer(ChannelEndpoint endpoint, @Value("${channel.mode}") String mode,
-                         @Value("${channel.port:9092}") int port) throws IOException {
+                         @Value("${channel.port:9092}") int port,
+                         @Value("${nm.metrics.enabled:false}") boolean metrics) throws IOException {
         String address = switch (mode) {
             case "local" -> "127.0.0.1";
             case "container" -> "0.0.0.0";
             default -> throw new IllegalArgumentException("Expected local or container channel mode");
         };
-        var server = NettyServerBuilder.forAddress(new InetSocketAddress(address, port))
-                .addService(endpoint).build().start();
+        var builder = NettyServerBuilder.forAddress(new InetSocketAddress(address, port)).addService(endpoint);
+        if (metrics) builder.addStreamTracerFactory(Calls.grpc());
+        var server = builder.build().start();
         LOG.info("channel-listener port={} address={} pid={}", server.getPort(), address, ProcessHandle.current().pid());
         return server;
     }

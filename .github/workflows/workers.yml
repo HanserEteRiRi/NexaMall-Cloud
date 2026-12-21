@@ -1,5 +1,8 @@
 name: Worker acceptance
 on: workflow_dispatch
+concurrency:
+  group: nexamall-experiment
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

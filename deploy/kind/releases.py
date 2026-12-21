@@ -9,7 +9,7 @@ from identity import roles
 
 from lab import (APPS, CONFIG, INFRA, NAME, ROOT, SERVICES, get, headroom, k,
                  owned, require, run, wait_for)
-from migrate import REV, runner
+from migrate import REV, runner, verify_images
 
 CHART = str(ROOT / 'deploy/chart')
 SERVERS = ('inventory', 'channel', 'payment')
@@ -21,6 +21,7 @@ def helm(*args):
 
 
 def deploy(service, rollout=''):
+    verify_images(nodes=True)
     require(headroom() >= 8, 'Pause before Helm deployment: low memory')
     print('Upgrading', service, flush=True)
     helm('upgrade', '--install', service, CHART, '--wait', '--timeout', '3m',
@@ -28,8 +29,9 @@ def deploy(service, rollout=''):
 
 
 def install():
+    verify_images(nodes=True)
     runner()
-    helm('lint', CHART, '--strict')
+    helm('lint', CHART, '--strict', '--set-string', 'revision=' + REV)
     for service in (*SERVERS, 'trade'):
         rendered = helm('template', service, CHART, '--set-string', 'revision=' + REV)
         require('kind: Secret' not in rendered and 'pg-admin' not in rendered and

@@ -3,6 +3,7 @@ package com.nexamall.inventory;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 
+import com.nexamall.telemetry.Calls;
 import io.grpc.Metadata;
 import io.grpc.Server;
 import io.grpc.ServerCall;
@@ -24,14 +25,17 @@ class InventoryGrpcServer implements ServerInterceptor {
 
     @Bean(destroyMethod = "shutdownNow")
     Server inventoryServer(InventoryGrpcAdapter adapter, @Value("${inventory.grpc.mode}") String mode,
-                           @Value("${inventory.grpc.port:9090}") int port) throws IOException {
+                           @Value("${inventory.grpc.port:9090}") int port,
+                           @Value("${nm.metrics.enabled:false}") boolean metrics) throws IOException {
         String address = switch (mode) {
             case "local" -> "127.0.0.1";
             case "container" -> "0.0.0.0";
             default -> throw new IllegalArgumentException("Expected local or container gRPC mode");
         };
-        var server = NettyServerBuilder.forAddress(new InetSocketAddress(address, port))
-                .addService(adapter).intercept(this).build().start();
+        var builder = NettyServerBuilder.forAddress(new InetSocketAddress(address, port))
+                .addService(adapter).intercept(this);
+        if (metrics) builder.addStreamTracerFactory(Calls.grpc());
+        var server = builder.build().start();
         LOG.info("inventory-listener pid={} address={} port={}", ProcessHandle.current().pid(), address, server.getPort());
         return server;
     }

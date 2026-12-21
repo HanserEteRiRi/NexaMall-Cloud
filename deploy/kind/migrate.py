@@ -8,26 +8,64 @@ import sys
 import tempfile
 
 from identity import LOCKED, PG, PG_HOST, RUNTIME_ROLES, obj
-from lab import APPS, INFRA, SERVICES, ROOT, apply, get, k, load_images, owned, require, run, wait_for
+from lab import (APPS, INFRA, SERVICES, ROOT, apply, get, k, load_images, local_docker,
+                 owned, require, run, single_node, wait_for)
 
-REV = os.environ.get('NM_REVISION', 'ec07a141fab9768119586901809029402bd7f6d8')
-require(re.fullmatch('[0-9a-f]{40}', REV), 'Expected a full local image revision')
+REV = os.environ.get('NM_REVISION', '')
+OBSOLETE = 'ec07a141fab9768119586901809029402bd7f6d8'
 CORE = 'org/flywaydb/flyway-core/12.4.0/flyway-core-12.4.0.jar'
 
 
+def require_revision():
+    require(re.fullmatch('[0-9a-f]{40}', REV) and REV != OBSOLETE,
+            'Set NM_REVISION explicitly to a current 40-character lowercase commit')
+
+
 def image(service):
+    require_revision()
+    require(service in SERVICES, 'Unknown application image')
     return f'nexamall/{service}:{REV}'
 
 
-def load():
+def verify_images(*, nodes=False):
+    """Cross-check build evidence before importing tags or running a migration hook."""
+    require_revision()
+    require(REV == run('git', '-C', str(ROOT), 'rev-parse', 'HEAD'), 'NM_REVISION differs from HEAD')
+    local_docker()
+    expected = {}
     for service in SERVICES:
-        info = json.loads(run('docker', 'image', 'inspect', image(service)))[0]
-        cfg = info['Config']
-        require(cfg['Labels']['org.opencontainers.image.revision'] == REV and
-                cfg['Labels']['org.opencontainers.image.title'] == service + '-service' and
-                cfg['User'] == '10001:10001', 'Image provenance mismatch')
-        print(image(service), info['Id'])
+        ref = image(service)
+        path = ROOT / 'target/images' / (service + '.json')
+        require(path.is_file(), f'Missing {path}, run scripts/build_images.py')
+        build = json.loads(path.read_text(encoding='utf-8'))
+        digest = build.get('id')
+        require(build.get('revision') == REV and build.get('name') == ref and
+                build.get('dirty') is False and re.fullmatch('sha256:[0-9a-f]{64}', digest or ''),
+                f'Invalid or stale build evidence for {ref}')
+        info, = json.loads(run('docker', 'image', 'inspect', ref))
+        cfg = info.get('Config') or {}
+        labels = cfg.get('Labels') or {}
+        require(labels.get('org.opencontainers.image.revision') == REV and
+                labels.get('org.opencontainers.image.title') == service + '-service' and
+                cfg.get('User') == '10001:10001' and info.get('Id') == digest and
+                ref in (info.get('RepoTags') or []), f'Image provenance mismatch for {ref}')
+        expected['docker.io/' + ref] = digest
+    if nodes:
+        targets = [node for node in owned() if single_node() or not node.endswith('-control-plane')]
+        require(targets, 'Missing application nodes')
+        for node in targets:
+            records = json.loads(run('docker', 'exec', node, 'crictl', 'images', '-o', 'json'))
+            images = {tag: entry['id'] for entry in records['images'] for tag in entry.get('repoTags') or []}
+            for ref, digest in expected.items():
+                require(images.get(ref) == digest, f'Image ID mismatch on {node}: {ref}')
+    return expected
+
+
+def load():
+    for ref, digest in verify_images().items():
+        print(ref, digest)
     load_images(*map(image, SERVICES))
+    verify_images(nodes=True)
 
 
 def runner():
@@ -161,6 +199,7 @@ echo permissions-ok
 
 
 def check():
+    verify_images(nodes=True)
     runner()
     for service in SERVICES:
         migrate(service)

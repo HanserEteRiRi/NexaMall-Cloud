@@ -4,13 +4,16 @@ import re
 import time
 
 from lab import APPS, get, k, owned, preflight, require, wait_for
-from migrate import REV
+from migrate import REV, verify_images
 from releases import CHART, helm
 import resident
 
 
 def upgrade(service, *values):
     preflight()
+    verify_images(nodes=True)
+    require(not any(re.search(r'(^|,)revision=', value) for value in values),
+            'Pass NM_REVISION, not a revision override')
     helm('upgrade', service, CHART, '--wait', '--timeout', '3m', '--set-string', 'revision=' + REV,
          *[arg for value in values for arg in ('--set', value)])
     for value in values:

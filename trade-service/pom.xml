@@ -13,6 +13,11 @@
     <dependencies>
         <dependency>
             <groupId>com.nexamall</groupId>
+            <artifactId>telemetry</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.nexamall</groupId>
             <artifactId>payment-contract</artifactId>
             <version>${project.version}</version>
         </dependency>
