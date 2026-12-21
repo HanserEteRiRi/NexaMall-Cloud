@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 
 import com.nexamall.telemetry.Calls;
+import com.nexamall.telemetry.RpcTracing;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
@@ -42,7 +43,7 @@ public class ChannelApplication {
         if (!address.equals("payment") && !address.equals("127.0.0.1")) {
             throw new IllegalArgumentException("Expected local payment service");
         }
-        return ManagedChannelBuilder.forAddress(address, port).usePlaintext().build();
+        return ManagedChannelBuilder.forAddress(address, port).usePlaintext().intercept(RpcTracing.INSTANCE).build();
     }
 
     @Bean
@@ -66,6 +67,7 @@ public class ChannelApplication {
             default -> throw new IllegalArgumentException("Expected local or container channel mode");
         };
         var builder = NettyServerBuilder.forAddress(new InetSocketAddress(address, port)).addService(endpoint);
+        builder.intercept(RpcTracing.INSTANCE);
         if (metrics) builder.addStreamTracerFactory(Calls.grpc());
         var server = builder.build().start();
         LOG.info("channel-listener port={} address={} pid={}", server.getPort(), address, ProcessHandle.current().pid());

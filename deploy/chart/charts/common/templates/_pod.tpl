@@ -75,6 +75,9 @@ spec:
       {{- if or $runtime $metrics (ne $service "inventory") }}
       args:
         {{- if $metrics }}
+        {{- if .root.Values.tracing.enabled }}
+        - "--nm.tracing.enabled=true"
+        {{- end }}
         - "--nm.metrics.enabled=true"
         - "--nm.metrics.mode=container"
         - "--nm.service={{ $service }}"

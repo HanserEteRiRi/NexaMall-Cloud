@@ -10,6 +10,7 @@ import com.nexamall.inventory.v1.ReservationRequest;
 import com.nexamall.inventory.v1.RestockReply;
 import com.nexamall.inventory.v1.RestockRequest;
 import com.nexamall.inventory.v1.Result;
+import com.nexamall.telemetry.RpcTracing;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
@@ -29,7 +30,8 @@ final class InventoryClient implements AutoCloseable {
                     @Value("${trade.inventory.port:9090}") int port) {
         if ("headless".equals(mode)) {
             channel = NettyChannelBuilder.forTarget("nm-inventory:///" + port)
-                    .defaultLoadBalancingPolicy("round_robin").usePlaintext().disableRetry().build();
+                    .defaultLoadBalancingPolicy("round_robin").usePlaintext().disableRetry()
+                    .intercept(RpcTracing.INSTANCE).build();
             return;
         }
         String host = switch (mode) {
@@ -37,7 +39,8 @@ final class InventoryClient implements AutoCloseable {
             case "container" -> "inventory";
             default -> throw new IllegalArgumentException("Invalid inventory target");
         };
-        channel = NettyChannelBuilder.forAddress(host, port).usePlaintext().disableRetry().build();
+        channel = NettyChannelBuilder.forAddress(host, port).usePlaintext().disableRetry()
+                .intercept(RpcTracing.INSTANCE).build();
     }
 
     private InventoryReservationsGrpc.InventoryReservationsBlockingStub rpc(UUID trace, String method, UUID id) {

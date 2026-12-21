@@ -1,5 +1,6 @@
 package com.nexamall.trade;
 
+import com.nexamall.telemetry.Signals;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
@@ -192,9 +193,13 @@ final class TradeApi {
         String key = fields.get("key");
         long shop = path.equals("/refund") ? positive(fields.get("shop")) : 0L;
         if (path.equals("/submit")) {
-            var purchase = checkout.prepare(buyer, key, fields.get("items"));
-            if ("PARAMETER_CONFLICT".equals(purchase.phase())) return new Response(409, "PARAMETER_CONFLICT");
-            return state(purchase.id(), saga.run(purchase.id(), UUID.randomUUID(), false));
+            try (var trace = Signals.open("http.submit", null)) {
+                var purchase = checkout.prepare(buyer, key, fields.get("items"));
+                trace.purchase(purchase.id().toString());
+                trace.log("submit.result");
+                if ("PARAMETER_CONFLICT".equals(purchase.phase())) return new Response(409, "PARAMETER_CONFLICT");
+                return state(purchase.id(), saga.run(purchase.id(), UUID.randomUUID(), false));
+            }
         }
         var purchase = trades.find(buyer, key);
         if (purchase == null) return new Response(404, "NOT_FOUND");
@@ -203,13 +208,17 @@ final class TradeApi {
         // Once the order has advanced, replay can only look up an existing payment attempt.
         String action = path.equals("/refund") ? "refund"
                 : "AWAITING_PAYMENT".equals(purchase.phase()) ? "pay" : "query-pay";
-        var reply = payments.invoke(action, purchase, fields.getOrDefault("payment-key", ""),
-                shop, fields.getOrDefault("refund-key", ""));
-        int code = switch (reply.getStatus()) {
-            case CONFLICT, NOT_FOUND -> 409;
-            default -> 200;
-        };
-        return new Response(code, PaymentCommands.result(action, purchase.id(), reply));
+        try (var trace = Signals.open("http." + action, purchase.id().toString())) {
+            var reply = payments.invoke(action, purchase, fields.getOrDefault("payment-key", ""),
+                    shop, fields.getOrDefault("refund-key", ""));
+            trace.refund(reply.getOperation().getRefundId());
+            trace.log("payment." + reply.getStatus().name());
+            int code = switch (reply.getStatus()) {
+                case CONFLICT, NOT_FOUND -> 409;
+                default -> 200;
+            };
+            return new Response(code, PaymentCommands.result(action, purchase.id(), reply));
+        }
     }
 
     private static Response state(UUID id, String phase) {

@@ -7,6 +7,7 @@ import com.nexamall.payment.v1.Operation;
 import com.nexamall.payment.v1.Outcome;
 import com.nexamall.payment.v1.PaymentsGrpc;
 import com.nexamall.payment.v1.Status;
+import com.nexamall.telemetry.Signals;
 import io.grpc.StatusRuntimeException;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,7 +20,7 @@ record RefundSaga(JdbcTemplate db, TransactionTemplate tx, TradeMapper trades,
                   InventoryClient inventory, LocalCheckpoint checkpoint) {
     private record Shop(long buyer, UUID attempt, long amount, String currency, String fulfillment) {}
     private record Item(UUID reservation, long sku, int quantity, long subtotal) {}
-    private record Restock(UUID lineId, TradeMapper.Line original) {}
+    private record Restock(UUID lineId, TradeMapper.Line original, UUID refundId) {}
 
     Outcome request(UUID purchaseId, long shopId, String refundKey, boolean query,
                     PaymentsGrpc.PaymentsBlockingStub rpc) {
@@ -119,7 +120,7 @@ record RefundSaga(JdbcTemplate db, TransactionTemplate tx, TradeMapper trades,
     void restock(UUID purchase, UUID trace, Runnable guard) {
         while (true) {
             var item = db.query("""
-                    SELECT d.refund_line_id,d.reservation_id,r.shop_id,d.sku_id,d.quantity
+                    SELECT d.refund_line_id,d.reservation_id,r.shop_id,d.sku_id,d.quantity,r.refund_id
                     FROM trade.refund r JOIN trade.refund_line d USING (refund_id)
                     JOIN trade.line l ON l.reservation_id=d.reservation_id
                     WHERE r.purchase_id=? AND r.status='REFUNDED' AND d.state='PENDING'
@@ -127,20 +128,44 @@ record RefundSaga(JdbcTemplate db, TransactionTemplate tx, TradeMapper trades,
                         AND l.sku_id=d.sku_id AND l.quantity=d.quantity
                     ORDER BY r.shop_id,d.sku_id LIMIT 1
                     """, (rs, n) -> new Restock(rs.getObject(1, UUID.class), new TradeMapper.Line(
-                            rs.getObject(2, UUID.class), rs.getLong(3), rs.getLong(4), rs.getInt(5), "CONFIRMED")),
+                            rs.getObject(2, UUID.class), rs.getLong(3), rs.getLong(4), rs.getInt(5), "CONFIRMED"),
+                            rs.getObject(6, UUID.class)),
                     purchase).stream().findFirst().orElse(null);
             if (item == null) return;
+            try (var s = Signals.open("trade.restock", purchase.toString())) {
+                s.refund(item.refundId.toString());
+                s.line(item.lineId.toString());
+                if (guard instanceof Recovery.LeaseGuard lease) s.generation(lease.generation());
+                restockLine(trace, guard, item, s);
+            }
+        }
+    }
+
+    private void restockLine(UUID trace, Runnable guard, Restock item, Signals s) {
+        Signals.count("restock.request");
+        s.log("restock.request");
+        try {
             var result = inventory.restock(trace, item.lineId, item.original);
             if (result != RestockReply.Status.RESTOCKED) {
                 throw new IllegalStateException("Restock " + item.lineId + " result=" + result);
             }
+            Signals.count("restock.ack");
+            s.log("restock.ack");
             checkpoint.reach("restocked");
-            tx.executeWithoutResult(status -> {
+            int changed = tx.execute(status -> {
                 guard.run();
-                db.update("""
+                return db.update("""
                         UPDATE trade.refund_line SET state='RESTOCKED' WHERE refund_line_id=? AND state='PENDING'
                         """, item.lineId);
             });
+            // Only a committed PENDING -> RESTOCKED transition counts as local completion.
+            String event = changed == 1 ? "restock.finished" : "restock.replay";
+            Signals.count(event);
+            s.log(event);
+        } catch (RuntimeException failure) {
+            s.failure("RESTOCK_INCOMPLETE");
+            s.log("restock.incomplete");
+            throw failure;
         }
     }
 }

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import com.nexamall.telemetry.Signals;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Component;
 final class LocalKafka implements DisposableBean {
     private static final Logger LOG = LoggerFactory.getLogger(LocalKafka.class);
     private static final String TOPIC = "trade.awaiting-payment.v1";
+    private static final String GROUP = "payment-notice-v1";
     private final WorkMapper work;
     private final NoticeMapper notices;
     private final NoticeInbox inbox;
@@ -71,11 +73,12 @@ final class LocalKafka implements DisposableBean {
             try {
                 var event = notices.event(lease.purchaseId());
                 var message = new ProducerRecord<>(TOPIC, event.purchaseId().toString(), event.encode());
-                var ack = producer().send(message).get(25, TimeUnit.SECONDS);
-                LOG.info("publish-ack purchase={} event={} generation={} partition={} offset={}",
-                        event.purchaseId(), event.eventId(), lease.generation(), ack.partition(), ack.offset());
-                checkpoint.reach("ack");
-                LOG.info("published event={} applied={}", event.eventId(), work.published(lease));
+                try (var s = Signals.open("outbox.publish", event.purchaseId().toString())) {
+                    s.event(event.eventId().toString());
+                    s.generation(lease.generation());
+                    s.inject(message.headers());
+                    send(lease, event, message, s);
+                }
             } catch (Exception failure) {
                 if (failure instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
@@ -86,15 +89,45 @@ final class LocalKafka implements DisposableBean {
         }
     }
 
+    private void send(WorkMapper.Lease lease, PaymentEvent event, ProducerRecord<String, String> message,
+                      Signals s) throws Exception {
+        KafkaMetrics.count("publish", "topic", TOPIC, "attempt");
+        if (lease.generation() > 1) KafkaMetrics.count("publish", "topic", TOPIC, "retry");
+        try {
+            var ack = producer().send(message).get(25, TimeUnit.SECONDS);
+            KafkaMetrics.count("publish", "topic", TOPIC, "ack");
+            s.log("outbox.ack");
+            LOG.info("publish-ack purchase={} event={} generation={} partition={} offset={}",
+                    event.purchaseId(), event.eventId(), lease.generation(), ack.partition(), ack.offset());
+            checkpoint.reach("ack");
+            int applied = work.published(lease);
+            KafkaMetrics.count("publish", "topic", TOPIC, applied == 1 ? "sent" : "stale");
+            s.log(applied == 1 ? "outbox.sent" : "outbox.stale");
+            LOG.info("published event={} applied={}", event.eventId(), applied);
+        } catch (Exception failure) {
+            KafkaMetrics.count("publish", "topic", TOPIC, "error");
+            s.failure("PUBLISH_ERROR");
+            throw failure;
+        }
+    }
+
     void receive(ConsumerRecord<String, String> record) {
-        String result = inbox.receive(record);
+        String result = KafkaMetrics.receive(record, s -> {
+            String outcome = inbox.receive(record);
+            // NoticeInbox validates the v1 UUID prefix before returning any non-INVALID result.
+            String value = record.value();
+            if (!"INVALID".equals(outcome) && value != null && value.length() >= 36) {
+                s.event(value.substring(0, 36));
+            }
+            return outcome;
+        });
         LOG.info("notice-result={} partition={} offset={}", result, record.partition(), record.offset());
         checkpoint.reach("inbox");
     }
 
     void consume(int count) {
         try (var consumer = new KafkaConsumer<String, String>(Map.of(
-                "bootstrap.servers", broker, "group.id", "payment-notice-v1", "enable.auto.commit", false,
+                "bootstrap.servers", broker, "group.id", GROUP, "enable.auto.commit", false,
                 "group.protocol", "classic", "session.timeout.ms", 12000, "heartbeat.interval.ms", 3000,
                 "max.poll.records", 1, "auto.offset.reset", "earliest"),
                 new StringDeserializer(), new StringDeserializer())) {
@@ -107,8 +140,9 @@ final class LocalKafka implements DisposableBean {
                 }
                 for (var record : consumer.poll(Duration.ofSeconds(1))) {
                     receive(record);
-                    consumer.commitSync(Map.of(new org.apache.kafka.common.TopicPartition(TOPIC, record.partition()),
-                            new org.apache.kafka.clients.consumer.OffsetAndMetadata(record.offset() + 1)));
+                    KafkaMetrics.commit(GROUP, () -> consumer.commitSync(Map.of(
+                            new org.apache.kafka.common.TopicPartition(TOPIC, record.partition()),
+                            new org.apache.kafka.clients.consumer.OffsetAndMetadata(record.offset() + 1))));
                     handled++;
                 }
             }

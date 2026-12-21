@@ -3,6 +3,7 @@ package com.nexamall.inventory;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.nexamall.telemetry.Signals;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,7 @@ class InventoryService {
         if (reservations.returned(id) + qty > originalQty) return Restock.LIMIT_EXCEEDED;
         if (reservations.recordReturn(line, id, qty) != 1) return Restock.CONFLICT;
         if (inventory.restock(original, qty) != 1) throw new IllegalStateException("Missing stock row");
+        Signals.committed("inventory_restocked");
         return Restock.RESTOCKED;
     }
 
@@ -132,6 +134,7 @@ class InventoryService {
         if (changed != 1) {
             throw new IllegalStateException("Reserved stock inconsistent with reservation " + id);
         }
+        if (target == CONFIRMED) Signals.committed("inventory_confirmed");
         return result;
     }
 }

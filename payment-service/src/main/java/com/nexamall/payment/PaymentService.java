@@ -12,6 +12,7 @@ import com.nexamall.payment.v1.Outcome;
 import com.nexamall.payment.v1.Snapshot;
 import com.nexamall.payment.v1.StartRequest;
 import com.nexamall.payment.v1.Status;
+import com.nexamall.telemetry.Signals;
 import io.grpc.StatusRuntimeException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -57,10 +58,10 @@ final class PaymentService {
 
     private void ensureOrder(Snapshot snapshot) {
         db.update("""
-                INSERT INTO payment.orders (purchase_id,buyer_id,amount,currency,expires_ms,snapshot)
-                VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING
+                INSERT INTO payment.orders (purchase_id,buyer_id,amount,currency,expires_ms,snapshot,origin_context)
+                VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING
                 """, snapshot.getPurchaseId(), snapshot.getBuyerId(), snapshot.getAmount(), snapshot.getCurrency(),
-                snapshot.getExpiresMs(), snapshot.toByteArray());
+                snapshot.getExpiresMs(), snapshot.toByteArray(), Signals.parent());
     }
 
     private String lockOrder(Snapshot snapshot) {
@@ -237,6 +238,7 @@ final class PaymentService {
                 VALUES (?,?,?,?,?,?)
                 """, v7(), operation.getPurchaseId(), UUID.fromString(operation.getAttemptId()), state.name(),
                 operation.getAmount(), operation.getCurrency());
+        Signals.committed(state == PAID ? "payment_paid" : "payment_closed");
     }
 
     private static boolean unresolved(Outcome attempt) {

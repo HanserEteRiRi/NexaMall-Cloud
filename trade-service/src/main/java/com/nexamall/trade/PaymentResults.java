@@ -12,6 +12,7 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import com.nexamall.inventory.v1.Result;
 import com.nexamall.payment.v1.ResultEvent;
 import com.nexamall.payment.v1.Status;
+import com.nexamall.telemetry.Signals;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -33,10 +34,11 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
                       @Value("${trade.kafka:127.0.0.1:9092}") String broker) {
     private static final Logger LOG = LoggerFactory.getLogger(PaymentResults.class);
     private static final String TOPIC = "payment.results.v1";
+    private static final String GROUP = "trade-payment-results-v1";
 
     void consume(int count) {
         try (var consumer = new KafkaConsumer<String, byte[]>(Map.of(
-                "bootstrap.servers", broker, "group.id", "trade-payment-results-v1", "enable.auto.commit", false,
+                "bootstrap.servers", broker, "group.id", GROUP, "enable.auto.commit", false,
                 "group.protocol", "classic", "session.timeout.ms", 12000, "heartbeat.interval.ms", 3000,
                 "max.poll.records", 1, "auto.offset.reset", "earliest"),
                 new StringDeserializer(), new ByteArrayDeserializer())) {
@@ -49,8 +51,8 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
                 }
                 for (var record : consumer.poll(Duration.ofSeconds(1))) {
                     applyAndCheckpoint(record);
-                    consumer.commitSync(Map.of(new TopicPartition(TOPIC, record.partition()),
-                            new OffsetAndMetadata(record.offset() + 1)));
+                    KafkaMetrics.commit(GROUP, () -> consumer.commitSync(Map.of(
+                            new TopicPartition(TOPIC, record.partition()), new OffsetAndMetadata(record.offset() + 1))));
                     handled++;
                 }
             }
@@ -73,10 +75,10 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
     private record Purchase(String phase, long total, String currency, UUID finalAttempt, boolean expired) {}
 
     String receive(ConsumerRecord<String, byte[]> record) {
-        return tx.execute(status -> apply(record));
+        return KafkaMetrics.receive(record, s -> tx.execute(status -> apply(record, s)));
     }
 
-    private String apply(ConsumerRecord<String, byte[]> record) {
+    private String apply(ConsumerRecord<String, byte[]> record, Signals s) {
         if (record.value() == null) return isolate(record, "INVALID");
         ResultEvent event;
         UUID eventId, purchase, attempt;
@@ -88,6 +90,7 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
         } catch (InvalidProtocolBufferException | IllegalArgumentException invalid) {
             return isolate(record, "INVALID");
         }
+        s.event(eventId.toString());
         var operation = event.getOutcome().getOperation();
         Status outcome = event.getOutcome().getStatus();
         boolean paid = outcome == Status.PAID;
@@ -102,6 +105,7 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
             UUID refund;
             try {
                 refund = id(operation.getRefundId());
+                s.refund(refund.toString());
             } catch (IllegalArgumentException invalid) {
                 return isolate(record, "INVALID");
             }

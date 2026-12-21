@@ -23,14 +23,15 @@ class RuntimeModeIT {
         try (var socket = new java.net.ServerSocket(0)) {
             metrics = socket.getLocalPort();
         }
-        Path hosts = Files.writeString(temp.resolve("hosts"), "127.0.0.1 localhost inventory-headless inventory\n");
+        Path hosts = Files.writeString(temp.resolve("hosts"), "127.0.0.1 localhost inventory-headless inventory collector.observe.svc.cluster.local\n");
         try (var pg = EmbeddedPostgres.start(); var client = HttpClient.newHttpClient()) {
-            TradeProcessIT.createDatabase(pg, "inventory");
-            TradeProcessIT.createDatabase(pg, "trade");
+            var seed = TradeProcessIT.createDatabase(pg, "inventory");
+            var ledger = TradeProcessIT.createDatabase(pg, "trade");
             try (var inventory = TradeProcessIT.start(pg, "inventory", "--inventory.grpc.mode=local",
                     "--inventory.grpc.port=0")) {
                 int target = inventory.listening.get(45, TimeUnit.SECONDS);
                 try (var api = TradeProcessIT.startWithHosts(pg, "trade", hosts, "--trade.role=api",
+                        "--nm.tracing.enabled=true",
                         "--nm.metrics.enabled=true", "--nm.service=trade", "--nm.role=api", "--nm.metrics.port=" + metrics,
                         "--trade.api.port=0", "--trade.probe=true", "--trade.inventory.mode=headless",
                         "--trade.inventory.port=" + target)) {
@@ -42,6 +43,13 @@ class RuntimeModeIT {
                         assertThat(inventory.output.toString().lines()
                                 .filter(line -> line.contains(trace + " method=Find"))).hasSize(12);
                     }
+                    seed.update("INSERT INTO inventory VALUES (1,87,10,0)");
+                    String form = "buyer=7&key=no-collector&items=1:87:1";
+                    String order = request(client, port, "/submit", form, 200);
+                    assertThat(order).contains("status=AWAITING_PAYMENT");
+                    assertThat(request(client, port, "/submit", form, 200)).isEqualTo(order);
+                    assertThat(ledger.queryForObject("SELECT origin_context FROM trade.purchase", String.class))
+                            .matches("00-[a-f0-9]{32}-[a-f0-9]{16}-01");
                     request(client, port, "/actuator/prometheus", null, 404);
                     for (String path : new String[]{"heapdump", "configprops", "env"}) {
                         request(client, metrics, "/actuator/" + path, null, 404);
@@ -50,7 +58,8 @@ class RuntimeModeIT {
                     assertThat(request(client, metrics, "/actuator/prometheus", null, 200))
                             .contains("jvm_memory", "hikaricp_connections", "process_cpu", "jvm_threads",
                                     "nm_calls_seconds_bucket", "service=\"trade\"", "role=\"api\"")
-                            .doesNotContain("trace=", "buyer=", "/probe", "reservation=");
+                            .contains("nm_business_total", "submitted")
+                            .doesNotContain("no-collector", "trace=", "buyer=", "/probe", "reservation=");
                 }
             }
         }

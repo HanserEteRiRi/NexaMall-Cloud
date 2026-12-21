@@ -5,6 +5,7 @@ import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
 
 import com.nexamall.telemetry.Calls;
+import com.nexamall.telemetry.RpcTracing;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
@@ -39,7 +40,7 @@ final class LocalPaymentConfiguration {
     @Bean(destroyMethod = "shutdownNow")
     ManagedChannel simulator(@Value("${payment.channel.port:9092}") int port) {
         return ManagedChannelBuilder.forAddress(container ? "channel" : "127.0.0.1", port)
-                .usePlaintext().build();
+                .usePlaintext().intercept(RpcTracing.INSTANCE).build();
     }
 
     @Bean
@@ -73,6 +74,7 @@ final class LocalPaymentConfiguration {
                          @Value("${nm.metrics.enabled:false}") boolean metrics) throws IOException {
         var address = new InetSocketAddress(container ? "0.0.0.0" : "127.0.0.1", port);
         var builder = NettyServerBuilder.forAddress(address).addService(new PaymentsEndpoint(payments));
+        builder.intercept(RpcTracing.INSTANCE);
         if (metrics) builder.addStreamTracerFactory(Calls.grpc());
         var server = builder.build().start();
         LOG.info("payment-listener port={}", server.getPort());

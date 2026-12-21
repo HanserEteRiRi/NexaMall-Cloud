@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Set;
 
+import javax.sql.DataSource;
+
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.core.instrument.Meter;
@@ -23,6 +25,17 @@ import org.springframework.core.env.Environment;
 @AutoConfiguration
 @ConditionalOnProperty(name = "nm.metrics.enabled", havingValue = "true")
 public final class TelemetryConfiguration {
+    @Bean(destroyMethod = "close")
+    LedgerMetrics ledgerMetrics(DataSource db, Environment env) {
+        return new LedgerMetrics(db, env.getRequiredProperty("nm.service"), env.getRequiredProperty("nm.role"));
+    }
+
+    @Bean(destroyMethod = "close")
+    AutoCloseable tracing(DataSource db, Environment env) {
+        return Signals.start(env.getRequiredProperty("nm.service"), env.getRequiredProperty("nm.role"),
+                env.getProperty("HOSTNAME", "local"), db, env.getProperty("nm.tracing.enabled", Boolean.class, false));
+    }
+
     @Bean
     MeterRegistryCustomizer<PrometheusMeterRegistry> serviceTags(Environment env) {
         String service = env.getRequiredProperty("nm.service");

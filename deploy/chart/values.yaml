@@ -1,5 +1,7 @@
 # Always supply --set-string revision=<full commit> (including offline templates).
 revision: ""
+tracing:
+  enabled: false
 metrics:
   enabled: false
 rollout: ""

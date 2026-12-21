@@ -75,12 +75,12 @@ interface TradeMapper {
     Purchase find(@Param("buyer") long buyer, @Param("key") String key);
 
     @Insert("""
-            INSERT INTO trade.purchase (id, buyer_id, submit_key, request, currency, total, phase)
-            VALUES (#{id}, #{buyer}, #{key}, #{request}, 'JPY', #{total}, 'PREPARING')
+            INSERT INTO trade.purchase (id, buyer_id, submit_key, request, currency, total, phase, origin_context)
+            VALUES (#{id}, #{buyer}, #{key}, #{request}, 'JPY', #{total}, 'PREPARING', #{origin})
             ON CONFLICT (buyer_id, submit_key) DO NOTHING
             """)
     int claim(@Param("id") UUID id, @Param("buyer") long buyer, @Param("key") String key,
-              @Param("request") String request, @Param("total") long total);
+              @Param("request") String request, @Param("total") long total, @Param("origin") String origin);
 
     @Insert("""
             INSERT INTO trade.shop_order (purchase_id, shop_id, total)

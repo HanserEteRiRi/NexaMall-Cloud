@@ -8,6 +8,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.Tags;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -28,6 +31,8 @@ final class InboxLoop<V> implements Runnable, ConsumerRebalanceListener {
     private final Supplier<Deserializer<V>> values;
     private final Consumer<ConsumerRecord<String, V>> apply;
     private volatile boolean stopping;
+    private volatile double lag = Double.NaN;
+    private volatile boolean trackLag;
 
     InboxLoop(String topic, String group, String broker, Supplier<Deserializer<V>> values,
               Consumer<ConsumerRecord<String, V>> apply) {
@@ -44,6 +49,14 @@ final class InboxLoop<V> implements Runnable, ConsumerRebalanceListener {
 
     @Override
     public void run() {
+        try {
+            if (Metrics.globalRegistry.getRegistries().stream().anyMatch(PrometheusMeterRegistry.class::isInstance)) {
+                Metrics.gauge("nm.kafka.lag.records", Tags.of("group", group, "topic", topic), this, loop -> loop.lag);
+                trackLag = true;
+            }
+        } catch (RuntimeException ignored) {
+            // The gauge is optional. No scraper ever calls the consumer.
+        }
         long delay = 250;
         while (!stopping) {
             try {
@@ -73,26 +86,62 @@ final class InboxLoop<V> implements Runnable, ConsumerRebalanceListener {
         try {
             client.subscribe(List.of(topic), this);
             while (!stopping) {
-                for (var record : client.poll(Duration.ofMillis(500))) {
+                var records = client.poll(Duration.ofMillis(500));
+                sampleLag(client, records.count());
+                for (var record : records) {
                     if (stopping) break;
                     apply.accept(record);
                     var partition = new TopicPartition(topic, record.partition());
-                    client.commitSync(Map.of(partition, new OffsetAndMetadata(record.offset() + 1)),
-                            Duration.ofSeconds(3));
+                    KafkaMetrics.commit(group, () -> client.commitSync(
+                            Map.of(partition, new OffsetAndMetadata(record.offset() + 1)), Duration.ofSeconds(3)));
+                    sampleLag(client, 0);
                 }
             }
         } finally {
+            lag = Double.NaN;
             client.close(Duration.ofSeconds(2));
+        }
+    }
+
+    // currentLag is relative to the consumer position, which poll already advanced.
+    // Add back the single in-flight record until its commit succeeds.
+    private void sampleLag(KafkaConsumer<String, V> client, int pending) {
+        if (!trackLag) return;
+        try {
+            var assigned = client.assignment();
+            long sum = pending;
+            for (var partition : assigned) {
+                var remaining = client.currentLag(partition);
+                if (remaining.isEmpty()) {
+                    lag = Double.NaN;
+                    return;
+                }
+                sum += Math.max(0L, remaining.getAsLong());
+            }
+            lag = assigned.isEmpty() ? Double.NaN : sum;
+        } catch (RuntimeException ignored) {
+            lag = Double.NaN;
         }
     }
 
     @Override
     public void onPartitionsRevoked(Collection<TopicPartition> partitions) {
+        lag = Double.NaN;
+        KafkaMetrics.count("rebalances", "group", group, "revoked");
         LOG.info("inbox-revoked group={} partitions={}", group, partitions);
     }
 
     @Override
+    public void onPartitionsLost(Collection<TopicPartition> partitions) {
+        lag = Double.NaN;
+        KafkaMetrics.count("rebalances", "group", group, "lost");
+        LOG.info("inbox-lost group={} partitions={}", group, partitions);
+    }
+
+    @Override
     public void onPartitionsAssigned(Collection<TopicPartition> partitions) {
+        lag = Double.NaN;
+        KafkaMetrics.count("rebalances", "group", group, "assigned");
         LOG.info("inbox-assigned group={} partitions={}", group, partitions);
     }
 }

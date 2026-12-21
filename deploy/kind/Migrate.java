@@ -42,7 +42,7 @@ public final class Migrate {
             GRANT SELECT ON trade.purchase, trade.shop_order, trade.line, trade.refund, trade.outbox
             TO trade_api, trade_worker
             """);
-        sql.execute("GRANT INSERT (id,buyer_id,submit_key,request,currency,total,phase) ON trade.purchase TO trade_api");
+        sql.execute("GRANT INSERT (id,buyer_id,submit_key,request,currency,total,phase,origin_context) ON trade.purchase TO trade_api");
         sql.execute("GRANT INSERT (purchase_id,shop_id,total) ON trade.shop_order TO trade_api");
         sql.execute("""
             GRANT INSERT (purchase_id,shop_id,sku_id,quantity,unit_price,reservation_id,state)
@@ -86,6 +86,7 @@ public final class Migrate {
       } else if (service.equals("payment")) {
         sql.execute("REVOKE ALL ON ALL TABLES IN SCHEMA payment FROM payment_worker");
         sql.execute("GRANT USAGE ON SCHEMA payment TO payment_worker");
+        sql.execute("GRANT SELECT (purchase_id,origin_context) ON payment.orders TO payment_worker");
         sql.execute("GRANT SELECT, UPDATE (generation, lease_until, sent_at) ON payment.outbox TO payment_worker");
       }
       db.commit();

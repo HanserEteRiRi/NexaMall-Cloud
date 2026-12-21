@@ -8,6 +8,7 @@ import com.nexamall.payment.v1.Outcome;
 import com.nexamall.payment.v1.Shop;
 import com.nexamall.payment.v1.Snapshot;
 import com.nexamall.payment.v1.Status;
+import com.nexamall.telemetry.Signals;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static com.nexamall.payment.v1.Status.*;
@@ -39,6 +40,7 @@ record RefundLedger(JdbcTemplate db) {
         if (inserted == 0) return result(op, CONFLICT);
 
         adjust(op, target.getAmount(), 0);
+        Signals.committed("refund_held");
         for (var line : target.getItemsList()) {
             db.update("""
                     INSERT INTO payment.refund_lines (refund_id,reservation_id,sku_id,quantity,subtotal)
@@ -108,6 +110,7 @@ record RefundLedger(JdbcTemplate db) {
                 WHERE purchase_id=? AND shop_id=?
                 """, pendingDelta, refundedDelta, op.getPurchaseId(), op.getShopId());
         if (orders != 1 || shops != 1) throw new IllegalStateException("Missing refund limit");
+        if (pendingDelta < 0) Signals.committed(refundedDelta > 0 ? "refund_succeeded" : "refund_failed");
     }
 
     private static boolean validId(String value) {

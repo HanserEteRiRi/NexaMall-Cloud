@@ -12,6 +12,7 @@ import com.nexamall.payment.v1.Shop;
 import com.nexamall.payment.v1.Snapshot;
 import com.nexamall.payment.v1.StartRequest;
 import com.nexamall.payment.v1.Status;
+import com.nexamall.telemetry.RpcTracing;
 import io.grpc.ManagedChannel;
 import io.grpc.StatusRuntimeException;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
@@ -66,7 +67,7 @@ final class PaymentCommands {
             default -> throw new IllegalArgumentException("Invalid payment mode");
         };
         return NettyChannelBuilder.forAddress(host, env.getProperty("trade.payment.port", Integer.class, 9091))
-                .usePlaintext().disableRetry().build();
+                .usePlaintext().disableRetry().intercept(RpcTracing.INSTANCE).build();
     }
 
     void pollDue() {

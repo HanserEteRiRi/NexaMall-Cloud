@@ -1,5 +1,6 @@
 package com.nexamall.trade;
 
+import com.nexamall.telemetry.Signals;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.TreeMap;
@@ -61,13 +62,14 @@ class LocalCheckout {
         });
         long total = totals.values().stream().reduce(0L, Math::addExact);
         UUID id = Ids.v7();
-        if (trades.claim(id, buyer, key, request, total) == 0) {
+        if (trades.claim(id, buyer, key, request, total, Signals.parent()) == 0) {
             // PostgreSQL waited for the competing transaction. Read its committed snapshot.
             return replay(trades.find(buyer, key), request);
         }
         totals.forEach((shop, amount) -> trades.insertShop(id, shop, amount));
         quantities.forEach((item, quantity) -> trades.insertLine(id, item.shop, item.sku, quantity,
                 PRICES.get(item), Ids.v7()));
+        Signals.committed("submitted");
         return new TradeMapper.Purchase(id, request, "PREPARING");
     }
 

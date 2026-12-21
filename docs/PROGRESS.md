@@ -380,3 +380,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 统一的 telemetry 模块只依赖外部库，各服务可使用该库但不可依赖其他业务实现。Spring Boot Actuator 4.1.3、Micrometer 1.17.3、Prometheus client 1.7.0。默认关闭额外监听与导出，开启后独立 9464 仅允许固定健康和指标路径。HTTP 和 gRPC 标签白名单、角色、抓取策略、采样方式和资源预算见 docs/OBSERVABILITY.md。安装前核对 NM_REVISION、HEAD、干净构建记录、Docker 及节点 ID。拒绝未传版本、错误格式和 A.6 遗留版本。
 
 本机 22 项离线检查、四个 Release 渲染和三个版本负例通过。限额 Maven verify 选 RuntimeModeIT,ModuleBoundaryIT 共 6 项通过，无失败或跳过，含真实 API 抓取、敏感路径 404 和进程独立性，SpotBugs 通过。首次离线缺 Prometheus 运行依赖，按原 BOM 从 Central 补齐。未启动本机 Docker 或 WSL。推送后运行 gh workflow run kind.yml --ref main -f experiment=baseline 获取实际 cgroup 数据和网络证据。
+
+## M6-D.2 交易指标与跨进程追踪
+
+- D.1 远端 1eabdc423a001e9dfd2eac8ef3f5afea726c752d，Verify 50835719390 成功。基线 50835740928 首次遇 Central 429，同 SHA 重试中。
+- [追踪](TRACE.md)、[存量与时钟](LEDGER-METRICS.md)、[消息指标](KAFKA-METRICS.md)。首次交易与支付落库保存可空上下文，同步 gRPC 父子关联，异步尝试、消息与恢复用 link。原事件、载荷和投递顺序不变。业务计数区分提交效果与请求。
+- JDK 25 本地 verify 定向 ModuleBoundaryIT、RecoveryIT、RuntimeModeIT 共 7 项通过，包含 Collector 不可达、实际提交与重放、原始上下文、过期接管。SpotBugs 指出 lag 采样开关的线程可见性，改为 volatile 后离线 verify -DskipTests 构建及静态检查通过。Python 22 项通过，Helm 追踪参数渲染通过。真实采集、Kafka 关联及告警在 D.3、D.4 实测。

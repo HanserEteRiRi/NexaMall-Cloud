@@ -9,6 +9,8 @@ import com.nexamall.payment.v1.Operation;
 import com.nexamall.payment.v1.Outcome;
 import com.nexamall.payment.v1.ResultEvent;
 import com.nexamall.payment.v1.Status;
+import com.nexamall.telemetry.Signals;
+import io.micrometer.core.instrument.Metrics;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -100,8 +102,37 @@ record PaymentPublisher(JdbcTemplate db, String pause, int leaseSeconds) {
                 .setOutcome(lease.outcome()).build();
         String key = lease.outcome().getOperation().getPurchaseId();
         LOG.info("payment-publish event_id={} purchase={} generation={}", lease.id(), key, lease.generation());
-        var ack = producer.send(new ProducerRecord<>(TOPIC, key, event.toByteArray()))
-                .get(25, TimeUnit.SECONDS);
+        var record = new ProducerRecord<>(TOPIC, key, event.toByteArray());
+        try (var s = Signals.open("outbox.publish", key)) {
+            s.event(lease.id().toString());
+            s.generation(lease.generation());
+            s.refund(lease.outcome().getOperation().getRefundId());
+            s.inject(record.headers());
+            count("attempt");
+            if (lease.generation() > 1) count("retry");
+            try {
+                send(producer, record, lease, s);
+            } catch (Exception failure) {
+                count("error");
+                s.failure("PUBLISH_ERROR");
+                throw failure;
+            }
+        }
+    }
+
+    private static void count(String result) {
+        try {
+            Metrics.counter("nm.kafka.publish", "topic", TOPIC, "result", result).increment();
+        } catch (RuntimeException ignored) {
+            // Sending and recording the acknowledgement cannot depend on the registry.
+        }
+    }
+
+    private void send(KafkaProducer<String, byte[]> producer, ProducerRecord<String, byte[]> record,
+                      Lease lease, Signals s) throws Exception {
+        var ack = producer.send(record).get(25, TimeUnit.SECONDS);
+        count("ack");
+        s.log("outbox.ack");
         LOG.info("payment-ack event_id={} partition={} offset={}", lease.id(), ack.partition(), ack.offset());
         if ("ack".equals(pause)) {
             LOG.info("local-checkpoint=ack");
@@ -112,6 +143,8 @@ record PaymentPublisher(JdbcTemplate db, String pause, int leaseSeconds) {
                 UPDATE payment.outbox SET sent_at=clock_timestamp(),lease_until=NULL
                 WHERE event_id=? AND generation=? AND sent_at IS NULL AND lease_until>clock_timestamp()
                 """, lease.id(), lease.generation());
+        count(applied == 1 ? "sent" : "stale");
+        s.log(applied == 1 ? "outbox.sent" : "outbox.stale");
         LOG.info("payment-published event_id={} applied={}", lease.id(), applied);
     }
 

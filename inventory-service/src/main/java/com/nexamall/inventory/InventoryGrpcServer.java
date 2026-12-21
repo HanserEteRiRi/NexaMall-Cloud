@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 
 import com.nexamall.telemetry.Calls;
+import com.nexamall.telemetry.RpcTracing;
 import io.grpc.Metadata;
 import io.grpc.Server;
 import io.grpc.ServerCall;
@@ -33,7 +34,7 @@ class InventoryGrpcServer implements ServerInterceptor {
             default -> throw new IllegalArgumentException("Expected local or container gRPC mode");
         };
         var builder = NettyServerBuilder.forAddress(new InetSocketAddress(address, port))
-                .addService(adapter).intercept(this);
+                .addService(adapter).intercept(this).intercept(RpcTracing.INSTANCE);
         if (metrics) builder.addStreamTracerFactory(Calls.grpc());
         var server = builder.build().start();
         LOG.info("inventory-listener pid={} address={} port={}", ProcessHandle.current().pid(), address, server.getPort());
