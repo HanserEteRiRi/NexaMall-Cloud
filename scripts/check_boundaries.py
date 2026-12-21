@@ -12,7 +12,7 @@ version = parent.findtext("{*}version")
 modules = parent.find("{*}modules")
 ET.register_namespace("", "http://maven.apache.org/POM/4.0.0")
 modules.clear()
-names = ["inventory-contract", "inventory-service", "trade-service"]
+names = ["inventory-contract", "inventory-service", "trade-service", "identity-service"]
 for name in names:
     ET.SubElement(modules, "module").text = name
 
@@ -21,11 +21,12 @@ with tempfile.TemporaryDirectory(prefix="nexamall-boundary-") as directory:
     parent.write(work / "pom.xml", encoding="utf-8")
     for name in names:
         (work / name).mkdir()
-    for target in names[:2]:
+    for caller, target in [("trade-service", names[0]), ("trade-service", names[1]),
+                           ("trade-service", names[3]), ("identity-service", names[2])]:
         for name in names:
             dependency = f"""<dependencies><dependency>
                 <groupId>com.nexamall</groupId><artifactId>{target}</artifactId>
-                <version>{version}</version></dependency></dependencies>""" if name == "trade-service" else ""
+                <version>{version}</version></dependency></dependencies>""" if name == caller else ""
             (work / name / "pom.xml").write_text(f"""<project>
                 <modelVersion>4.0.0</modelVersion>
                 <parent><groupId>com.nexamall</groupId><artifactId>nexamall</artifactId>
@@ -34,9 +35,9 @@ with tempfile.TemporaryDirectory(prefix="nexamall-boundary-") as directory:
         result = subprocess.run([str(wrapper), "-B", "-ntp", "-f", str(work / "pom.xml"), "package"],
                                 cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 encoding="utf-8", errors="replace", timeout=180)
-        blocked = target == "inventory-service"
+        blocked = target.endswith("-service")
         if (bool(result.returncode) != blocked or
                 (blocked and ("BannedDependencies" not in result.stdout or
-                              "com.nexamall:inventory-service" not in result.stdout))):
+                              "com.nexamall:" + target not in result.stdout))):
             raise SystemExit(result.stdout)
-        print("trade-service ->", target, "blocked" if blocked else "allowed")
+        print(caller, "->", target, "blocked" if blocked else "allowed")

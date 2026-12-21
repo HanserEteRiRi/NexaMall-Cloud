@@ -478,3 +478,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - D 基线 a66f98c，最终代码 0de940d。[完整交付 50896223006](https://github.com/HanserEteRiRi/NexaMall-Cloud/actions/runs/50896223006) 和 [Verify 50896204509](https://github.com/HanserEteRiRi/NexaMall-Cloud/actions/runs/50896204509) 均通过。Verify 镜像作业前两次下载 CycloneDX 插件受 429 限流，第三次通过。各版 Java 69 项，Python 55 / 110 项，原四组 Compose、独立进程覆盖、质量、运行身份及扫描通过。候选四组常驻进程均通过。
 - 单节点 9 单和四节点 2 单合计收 214,500、退 82,500、净 132,000 日元，在途零。每笔只回补 B 店一件，两组最终库存 9/0、3/0、2/0、9/0。七类故障 278 次探测，零失败零漏发。支付自动回滚同键 52/52 成功。实停 worker3 后 1.040 秒观察到存活实例成功，82.266 秒双端点恢复。单机多节点未验证物理机容灾。
 - [复现、信任边界、三次失败、七类故障及可修复 HIGH 明细](M6-E-RESULTS.md)。两版共用的 15 条可修复 HIGH 记录仍待评估，无新豁免。外部发布和公共透明日志未启用。两集群、卷、临时仓库和密钥清理通过。下载完整归档复算一致，本地 Python 110 项及仓库内离线核账通过。本次仅提交说明和脱敏证据，签名对象仍是最终代码 0de940d。
+
+## M7-A.1 独立身份服务
+
+- 基线 62070af。Java 25、Boot 4.1.3、Spring Security Crypto 7.1.3、MyBatis-Plus 3.5.19、Flyway、PostgreSQL。复用父工程质量、SBOM、依赖边界，JaCoCo 采集独立进程。身份模块单独打包，原四服务镜像清单不变。
+- JDK HTTP 仅绑定 127.0.0.1。GET /health 校验专库和运行角色，未知路径返回 NOT_FOUND，请求由服务生成 X-Request-Id。迁移入口只接受 identity_migrate，运行用户 identity_app 仅能追加审计。测试使用临时 PostgreSQL 17.12，移除夹具的补充授权后复跑，权限完全来自迁移。
+- 本机限内存 -pl identity-service -Pcoverage verify，1 项通过、0 跳过，独立进程健康 200、未知路径 404、两次跨库和九项 SQL 拒绝，SpotBugs 零告警。首轮 Windows 文件尾 CRLF 被 Spotless 拒绝，统一 LF 后通过。python -B scripts/check_boundaries.py 通过，双向服务依赖均拒绝。未启动 Docker/WSL。

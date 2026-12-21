@@ -1,0 +1,206 @@
+package com.nexamall.identity;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.ProxySelector;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import org.flywaydb.core.Flyway;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+final class IdentityLab implements AutoCloseable {
+    private final String migrationPassword = UUID.randomUUID().toString();
+    private final String appPassword = UUID.randomUUID().toString();
+    private final EmbeddedPostgres postgres;
+    private final List<Child> children = new ArrayList<>();
+
+    IdentityLab() throws IOException {
+        postgres = EmbeddedPostgres.builder()
+                .setServerConfig("listen_addresses", "127.0.0.1")
+                .setServerConfig("log_min_error_statement", "panic")
+                .setServerConfig("log_error_verbosity", "terse")
+                .setDataDirectoryCustomizer(IdentityLab::requirePasswords)
+                .start();
+        try {
+            var admin = new JdbcTemplate(postgres.getPostgresDatabase());
+            admin.execute("CREATE ROLE identity_migrate LOGIN PASSWORD '" + migrationPassword + "'");
+            admin.execute("CREATE ROLE identity_app LOGIN PASSWORD '" + appPassword + "'");
+            admin.execute("CREATE DATABASE identity OWNER identity_migrate");
+            for (String name : List.of("postgres", "template1", "identity")) {
+                admin.execute("REVOKE ALL ON DATABASE " + name + " FROM PUBLIC");
+            }
+            admin.execute("GRANT CONNECT ON DATABASE identity TO identity_app");
+            var owner = db();
+            Flyway.configure().dataSource(owner.getDataSource()).locations("classpath:db/migration").load().migrate();
+        } catch (RuntimeException | Error failure) {
+            postgres.close();
+            throw failure;
+        }
+    }
+
+    // Keep Zonky's bootstrap rules for postgres, but require actual credentials for both service roles.
+    private static void requirePasswords(File directory) {
+        var path = directory.toPath().resolve("pg_hba.conf");
+        try {
+            Files.writeString(path, "host all identity_migrate,identity_app 127.0.0.1/32 scram-sha-256\n"
+                    + Files.readString(path));
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    private String url(String database) {
+        return "jdbc:postgresql://127.0.0.1:" + postgres.getPort() + "/" + database;
+    }
+
+    JdbcTemplate db() {
+        return new JdbcTemplate(new DriverManagerDataSource(url("identity"), "identity_migrate", migrationPassword));
+    }
+
+    JdbcTemplate runtime() {
+        return new JdbcTemplate(new DriverManagerDataSource(url("identity"), "identity_app", appPassword));
+    }
+
+    DriverManagerDataSource otherDatabase(boolean migration) {
+        return migration ? new DriverManagerDataSource(url("postgres"), "identity_migrate", migrationPassword)
+                : new DriverManagerDataSource(url("postgres"), "identity_app", appPassword);
+    }
+
+    Child start() throws Exception {
+        return start(Map.of());
+    }
+
+    Child start(Map<String, String> options) throws Exception {
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Xmx160m", "-XX:ActiveProcessorCount=2", "-jar", System.getProperty("identity.jar")));
+        String target = System.getProperty("coverage.target");
+        if (target != null) {
+            var directory = Files.createDirectories(Path.of(target, "coverage"));
+            String id = "identity-" + UUID.randomUUID();
+            command.add(1, "-javaagent:" + Path.of(target, "tools/agent.jar")
+                    + "=includes=com.nexamall.*,append=false,sessionid=" + id
+                    + ",destfile=" + directory.resolve(id + ".exec"));
+        }
+        var builder = new ProcessBuilder(command).redirectErrorStream(true);
+        var env = builder.environment();
+        env.keySet().removeIf(key -> key.startsWith("SPRING_") || key.startsWith("IDENTITY_"));
+        env.putAll(options);
+        env.put("SPRING_DATASOURCE_URL", url("identity"));
+        env.put("SPRING_DATASOURCE_USERNAME", "identity_app");
+        env.put("SPRING_DATASOURCE_PASSWORD", appPassword);
+        env.put("IDENTITY_PORT", "0");
+        env.put("IDENTITY_EXIT_ON_EOF", "true");
+        var child = new Child(builder.start());
+        children.add(child);
+        child.port = child.ready.get(60, TimeUnit.SECONDS);
+        return child;
+    }
+
+    void assertRedacted(String... secrets) {
+        for (var child : children) {
+            String logs = child.output.toString();
+            for (String secret : secrets) {
+                if (logs.contains(secret) || logs.contains(URLEncoder.encode(secret, UTF_8))) {
+                    throw new AssertionError("Sensitive value in identity child output");
+                }
+            }
+        }
+    }
+
+    @Override
+    public void close() throws Exception {
+        try (postgres) {
+            for (var child : children) child.close();
+            assertRedacted(migrationPassword, appPassword);
+        }
+    }
+
+    static final class Child implements AutoCloseable {
+        private static final Pattern READY = Pattern.compile("identity-ready port=(\\d+)");
+        private final Process process;
+        private final Thread reader;
+        private final StringBuffer output = new StringBuffer();
+        private final CompletableFuture<Integer> ready = new CompletableFuture<>();
+        private final HttpClient http = HttpClient.newBuilder().proxy(ProxySelector.of(null))
+                .connectTimeout(Duration.ofSeconds(5)).build();
+        private int port;
+
+        private Child(Process process) {
+            this.process = process;
+            reader = Thread.startVirtualThread(() -> {
+                try (var stream = process.inputReader(UTF_8)) {
+                    String line;
+                    while ((line = stream.readLine()) != null) {
+                        output.append(line).append('\n');
+                        var match = READY.matcher(line);
+                        if (match.find()) ready.complete(Integer.parseInt(match.group(1)));
+                    }
+                    ready.completeExceptionally(new IOException("Identity process exited before readiness"));
+                } catch (IOException failure) {
+                    ready.completeExceptionally(failure);
+                }
+            });
+        }
+
+        int port() {
+            return port;
+        }
+
+        long pid() {
+            return process.pid();
+        }
+
+        private HttpRequest.Builder request(String path) {
+            return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(20));
+        }
+
+        HttpResponse<String> get(String path) throws IOException, InterruptedException {
+            return http.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString(UTF_8));
+        }
+
+        HttpResponse<String> post(String path, Map<String, String> form) throws IOException, InterruptedException {
+            String body = form.entrySet().stream().map(entry ->
+                    URLEncoder.encode(entry.getKey(), UTF_8) + "=" + URLEncoder.encode(entry.getValue(), UTF_8))
+                    .collect(Collectors.joining("&"));
+            var request = request(path).header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(body, UTF_8)).build();
+            return http.send(request, HttpResponse.BodyHandlers.ofString(UTF_8));
+        }
+
+        @Override
+        public void close() throws Exception {
+            try (http) {
+                if (process.isAlive()) {
+                    process.getOutputStream().close();
+                    if (!process.waitFor(15, TimeUnit.SECONDS)) {
+                        process.destroyForcibly().waitFor();
+                        throw new AssertionError("Identity did not exit on EOF");
+                    }
+                }
+                reader.join();
+            } finally {
+                if (process.isAlive()) process.destroyForcibly();
+            }
+        }
+    }
+}

@@ -24,6 +24,10 @@
 !inventory-contract/src/main/proto/**
 !payment-contract/pom.xml
 !payment-contract/src/main/proto/**
+!identity-service/pom.xml
+!identity-service/src/main/java/**
+!identity-service/src/main/resources/application.properties
+!identity-service/src/main/resources/db/migration/*.sql
 **/target
 **/.env*
 **/*.local.*
