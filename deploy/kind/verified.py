@@ -114,7 +114,7 @@ class Bundle:
         self.evidence['pods'].append(dict(record, uid=pod['metadata']['uid'], name=pod['metadata']['name'],
                                           imageID=status['imageID']))
 
-    def audit(self, service):
+    def audit(self, service, hook=None):
         pods = get('pods', APPS, '-l', f'app in ({service},{service}-migrate)')['items']
         roles = set()
         for pod in pods:
@@ -125,7 +125,7 @@ class Bundle:
                 require(pod['status']['phase'] == 'Succeeded', 'Migration incomplete')
             else:
                 require(pod['status']['containerStatuses'][0]['ready'], 'Workload unavailable')
-            self.observe(service, pod)
+            (hook if hook and role == 'migrate' else self).observe(service, pod)
             roles.add(role)
         expected = {'api', 'worker'} if service == 'trade' else {'server'}
         if service == 'payment':
@@ -158,4 +158,8 @@ class Bundle:
         releases.helm('upgrade', '--install', service, releases.CHART, '--atomic', '--wait',
                       '--timeout', '55s' if unready else '3m', *options)
         require(not unready, 'Unready rollout succeeded')
+        for deploy in get('deployments', APPS)['items']:
+            if deploy['spec']['template']['metadata']['labels'].get('app') == service:
+                lab.k('-n', APPS, 'rollout', 'status', 'deployment/' + deploy['metadata']['name'],
+                      '--timeout=180s')
         self.audit(service)

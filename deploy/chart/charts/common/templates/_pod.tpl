@@ -106,6 +106,9 @@ spec:
         - "--trade.api.report-instance=true"
         {{- end }}
         {{- else }}
+        {{- if .root.Values.deliveryRef }}
+        - "--trade.worker.review-seconds=5"
+        {{- end }}
         - {{ printf "--trade.worker.tasks=%s" .config.tasks | quote }}
         {{- end }}
         {{- end }}
@@ -143,7 +146,7 @@ spec:
         periodSeconds: 2
         failureThreshold: 75
       readinessProbe:
-        tcpSocket: {port: {{ .port }}}
+        tcpSocket: {port: {{ if and .root.Values.deliveryRef .root.Values.deliveryUnready (eq $service "payment") }}1{{ else }}{{ .port }}{{ end }}}
         periodSeconds: 3
         failureThreshold: 2
       livenessProbe:
