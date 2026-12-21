@@ -4,6 +4,10 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 
@@ -20,12 +24,14 @@ import org.springframework.stereotype.Component;
 final class IdentityHttp implements ApplicationRunner, AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(IdentityHttp.class);
     private final IdentityStore store;
+    private final Accounts accounts;
     private final int port;
     private final java.util.concurrent.ExecutorService workers = Executors.newFixedThreadPool(4);
     private HttpServer server;
 
-    IdentityHttp(IdentityStore store, @Value("${identity.port:9081}") int port) {
+    IdentityHttp(IdentityStore store, Accounts accounts, @Value("${identity.port:9081}") int port) {
         this.store = store;
+        this.accounts = accounts;
         this.port = port;
     }
 
@@ -47,7 +53,9 @@ final class IdentityHttp implements ApplicationRunner, AutoCloseable {
             exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=UTF-8");
             Reply result;
             try {
-                result = route(exchange);
+                result = route(exchange, request);
+            } catch (IllegalArgumentException invalid) {
+                result = new Reply(400, "INVALID_REQUEST");
             } catch (RuntimeException error) {
                 result = new Reply(503, "UNAVAILABLE");
             }
@@ -60,11 +68,39 @@ final class IdentityHttp implements ApplicationRunner, AutoCloseable {
 
     private record Reply(int status, String code) {}
 
-    private Reply route(HttpExchange exchange) {
+    private static Map<String, String> form(HttpExchange exchange, Set<String> fields) throws IOException {
+        String type = exchange.getRequestHeaders().getFirst("Content-Type");
+        if (!"application/x-www-form-urlencoded".equalsIgnoreCase(type)) throw new IllegalArgumentException();
+        byte[] bytes = exchange.getRequestBody().readNBytes(4097);
+        if (bytes.length > 4096) throw new IllegalArgumentException();
+        var values = new HashMap<String, String>();
+        for (String entry : new String(bytes, UTF_8).split("&", -1)) {
+            int split = entry.indexOf('=');
+            if (split <= 0) throw new IllegalArgumentException();
+            String name = entry.substring(0, split);
+            String value = URLDecoder.decode(entry.substring(split + 1), UTF_8);
+            if (!fields.contains(name) || values.put(name, value) != null || value.indexOf('\uFFFD') >= 0) {
+                throw new IllegalArgumentException();
+            }
+        }
+        if (values.size() != fields.size()) throw new IllegalArgumentException();
+        return values;
+    }
+
+    private Reply route(HttpExchange exchange, UUID request) throws IOException {
         if ("GET".equals(exchange.getRequestMethod()) && "/health".equals(exchange.getRequestURI().toString())) {
             return store.ready() ? new Reply(200, "OK") : new Reply(503, "UNAVAILABLE");
         }
-        return new Reply(404, "NOT_FOUND");
+        String domain = switch (exchange.getRequestURI().toString()) {
+            case "/buyer/register" -> "BUYER";
+            case "/merchant/register" -> "MERCHANT";
+            default -> null;
+        };
+        if (domain == null) return new Reply(404, "NOT_FOUND");
+        if (!"POST".equals(exchange.getRequestMethod())) return new Reply(405, "METHOD_NOT_ALLOWED");
+        Email email = Email.parse(form(exchange, Set.of("email")).get("email"));
+        accounts.register(domain, email, request);
+        return new Reply(202, "ACCEPTED");
     }
 
     @Override

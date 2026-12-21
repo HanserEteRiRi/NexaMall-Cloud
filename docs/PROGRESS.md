@@ -484,3 +484,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 基线 62070af。Java 25、Boot 4.1.3、Spring Security Crypto 7.1.3、MyBatis-Plus 3.5.19、Flyway、PostgreSQL。复用父工程质量、SBOM、依赖边界，JaCoCo 采集独立进程。身份模块单独打包，原四服务镜像清单不变。
 - JDK HTTP 仅绑定 127.0.0.1。GET /health 校验专库和运行角色，未知路径返回 NOT_FOUND，请求由服务生成 X-Request-Id。迁移入口只接受 identity_migrate，运行用户 identity_app 仅能追加审计。测试使用临时 PostgreSQL 17.12，移除夹具的补充授权后复跑，权限完全来自迁移。
 - 本机限内存 -pl identity-service -Pcoverage verify，1 项通过、0 跳过，独立进程健康 200、未知路径 404、两次跨库和九项 SQL 拒绝，SpotBugs 零告警。首轮 Windows 文件尾 CRLF 被 Spotless 拒绝，统一 LF 后通过。python -B scripts/check_boundaries.py 通过，双向服务依赖均拒绝。未启动 Docker/WSL。
+
+## M7-A.2 域内唯一与开通边界
+
+- 仅 POST /buyer/register 和 /merchant/register 固定域、只接受单一 email 字段。拒绝客户端指定域、初始密码和权限。无公开平台或员工入口，无经营授权。平台只用迁移用户在隔离测试中创建待绑定夹具。
+- 接受 ASCII 邮箱，去首尾空白，投递保留首个申请的大小写。同域比较全地址小写，保留点号和加号。数据库生成规范键，联合唯一约束和冲突不更新保证同域并发只插入一次，主键为独立 UUID。审计与账号用联合外键关联，运行账号无审计读改权限。
+- 身份模块 -o -Pcoverage verify，4 项通过、无跳过、SpotBugs 零告警。真实四请求并发只创建一个账号和一条成功审计，同一邮箱三域主键独立，重启不恢复停用账号。已验证账号的密码保护和凭据生命周期在后续步骤实测。
