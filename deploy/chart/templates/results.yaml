@@ -1,0 +1,59 @@
+{{- if eq .Release.Name "trade" }}
+{{- if and .Values.results.keda (not .Values.results.isolated) }}
+{{- fail "Isolate payment results before enabling KEDA" }}
+{{- end }}
+{{- if .Values.results.isolated }}
+{{- if or (ne .Values.results.tasks "results") (lt (int .Values.worker.replicas) 1) }}
+{{- fail "Keep database workers active and isolate only results" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trade-results
+  namespace: {{ .Release.Namespace }}
+spec:
+  {{- if not .Values.results.keda }}
+  replicas: 1
+  {{- end }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: trade, role: consumer}
+  template:
+    {{- include "common.pod" (dict "root" . "role" "worker" "podRole" "consumer" "port" 9081 "config" .Values.results) | nindent 4 }}
+{{- if .Values.results.keda }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: trade-results
+  namespace: {{ .Release.Namespace }}
+spec:
+  scaleTargetRef:
+    name: trade-results
+  pollingInterval: 5
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: results-by-lag
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 45
+          policies:
+            - type: Pods
+              value: 2
+              periodSeconds: 30
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka.infra.svc.cluster.local:9092
+        consumerGroup: trade-payment-results-v1
+        topic: payment.results.v1
+        lagThreshold: "1000"
+        offsetResetPolicy: earliest
+        allowIdleConsumers: "false"
+        version: "3.6.0"
+{{- end }}
+{{- end }}
+{{- end }}

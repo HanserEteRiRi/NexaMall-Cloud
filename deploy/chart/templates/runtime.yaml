@@ -17,7 +17,10 @@ spec:
 {{- end }}
 {{- range $role := list "api" "worker" }}
 {{- if or (eq $service "trade") (and (eq $service "payment") (eq $role "worker")) }}
-{{- $config := index $.Values $role }}
+{{- $config := deepCopy (index $.Values $role) }}
+{{- if and (eq $service "trade") (eq $role "worker") $.Values.results.isolated }}
+{{- $_ := set $config "tasks" (join "," (without (splitList "," $config.tasks) "results")) }}
+{{- end }}
 {{- $port := ternary 9080 9081 (eq $role "api") }}
 ---
 apiVersion: apps/v1

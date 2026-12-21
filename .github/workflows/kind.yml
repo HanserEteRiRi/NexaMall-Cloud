@@ -5,7 +5,7 @@ on:
       experiment:
         description: Run one isolated experiment
         type: choice
-        options: [recovery, baseline, observe, fault, hpa]
+        options: [recovery, baseline, observe, fault, hpa, keda]
         default: recovery
 concurrency:
   group: nexamall-experiment
@@ -79,6 +79,21 @@ jobs:
       - name: Compare fixed API and CPU HPA under bounded order queries
         if: inputs.experiment == 'hpa'
         run: python3 deploy/kind/hpa.py
+      - name: Compare a fixed consumer and Kafka-driven KEDA
+        if: inputs.experiment == 'keda'
+        run: python3 deploy/kind/keda.py
+      - name: Inspect autoscaler objects on failure
+        if: failure() && (inputs.experiment == 'hpa' || inputs.experiment == 'keda')
+        working-directory: deploy/kind
+        run: |
+          python3 - <<'PY'
+          import lab
+          lab.owned()
+          print(lab.k('-n','mall','get','hpa'))
+          print(lab.k('-n','kube-system','get','pods'))
+          print(lab.k('-n','keda','get','pods'))
+          print(lab.k('get','apiservice'))
+          PY
       - name: Inspect lab signals on failure
         if: failure() && (inputs.experiment == 'observe' || inputs.experiment == 'fault')
         working-directory: deploy/kind

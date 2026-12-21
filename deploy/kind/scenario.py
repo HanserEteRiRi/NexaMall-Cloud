@@ -106,7 +106,7 @@ def finish():
     verify()
 
 
-def verify():
+def verify(check_offsets=offsets):
     purchase = sql('trade', 'select id from trade.purchase')
     require(re.fullmatch('[0-9a-f-]{36}', purchase), 'Expected exactly one purchase')
     attempt = sql('payment', 'select attempt_id from payment.attempts')
@@ -138,7 +138,7 @@ def verify():
                      '9|0\n3|0\n2|0\n9|0')
     print(purchase, attempt, refund, 'JPY 19500 - 7500 = 12000 A READY B REFUNDED',
           line, balance.splitlines())
-    offsets()
+    check_offsets()
 
 
 def replay():

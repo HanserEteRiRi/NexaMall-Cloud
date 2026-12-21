@@ -12,7 +12,7 @@
 metadata:
   labels:
     app: {{ ternary $account $service $migration }}
-    role: {{ .role }}
+    role: {{ default .role .podRole }}
   annotations:
     nexamall.local/rollout: {{ .root.Values.rollout | quote }}
 spec:
@@ -81,7 +81,7 @@ spec:
         - "--nm.metrics.enabled=true"
         - "--nm.metrics.mode=container"
         - "--nm.service={{ $service }}"
-        - "--nm.role={{ .role }}"
+        - "--nm.role={{ default .role .podRole }}"
         {{- end }}
         {{- if $server }}
         {{- if ne $service "inventory" }}

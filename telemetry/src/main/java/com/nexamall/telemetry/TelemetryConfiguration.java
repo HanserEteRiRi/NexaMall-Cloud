@@ -41,7 +41,7 @@ public final class TelemetryConfiguration {
         String service = env.getRequiredProperty("nm.service");
         String role = env.getRequiredProperty("nm.role");
         if (!Set.of("trade", "inventory", "payment", "channel").contains(service)
-                || !Set.of("server", "api", "worker").contains(role)) {
+                || !Set.of("server", "api", "worker", "consumer").contains(role)) {
             throw new IllegalArgumentException("Unknown metrics identity");
         }
         return registry -> registry.config().commonTags("service", service, "role", role)
