@@ -268,3 +268,9 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 
 - 采用已有修复版本的 CRITICAL 阻断规则，无单项豁免。离线自测覆盖阻断、通过和空报告。HIGH 发现保留复查，Java 涉及 lz4-java、Guava、snappy-java，未自行改依赖或断定可利用性。依赖、镜像或安全库更新后复扫。未测多架构、生产负载、集群、签名和外部发布。
 - Verify 改用固定提交的 checkout v7.0.1、setup-java v6.3.0、upload-artifact v7.0.2，增加 Wrapper 下载重试、质量检查、覆盖率、同一组镜像回归和扫描。实际命令见 README。推送、PR 和手动运行均执行。以上为本机数据，最终托管结论与可下载报告以验收提交的 GitHub Verify 运行记录为准。
+
+## M6-B.1 本机隔离集群
+
+- 本地及 GitHub main 起点 ec07a141fab9768119586901809029402bd7f6d8。Docker Desktop 20.10.24 Linux/amd64、kind 0.27.0、Kubernetes/kubectl 1.32.2、Calico 3.29.3、Python 3.12.10。使用 deploy/kind/README.md 的 create、check。专用配置与随机密钥保存在受限临时目录。
+- 1 控制平面和 3 工作节点全部 Ready，DNS 解析成功。临时 Secret API 回读相符，直接读取 etcd 确认 AES-CBC 密文前缀且不含样本。8080 同一目标 HTTP 成功、默认拒绝超时、按来源放行后成功，临时命名空间已删除。
+- docker stats 瞬时内存控制平面 1.194 GiB、工作节点 671.2/774.3/673.7 MiB，CPU 合计 62.4%（单核为 100%）。首次并行导入镜像时控制器与调度器各重启两次，随后就绪。保留本次专用集群供后续验证，清理和空集群复装在 B.6 验证。
