@@ -338,3 +338,9 @@ C.2 Verify 50820206868 成功。C.3 Worker acceptance 50821530001 的两次 ACK 
 增加 check、refund、resume 调度。到期先登记再查款，只有支付结果入箱才允许确认或释放。退款按原号查证，未明确时保留额度。短期重试三次后仅不确定结果继续低频复查，等待事件和人工冲突停查。trade.expiry-seconds 默认 900，trade.worker.review-seconds 默认 300。V11、V12 追加核查和恢复租约。
 
 本机离线 verify 指定 RuntimeModeIT,ExpiryFaultIT，4 项全过，含 2 秒订单到期、支付不可达转 REVIEW 并自动复查、保留四件预留，另有迟付和退款丢响应。修正 SpotBugs 构造器告警后 trade-service -am verify -DskipTests 通过。scripts/verify_due.py 语法检查通过，推送后以 Worker acceptance 复验双单及退款。
+
+## M6-C.5 自动接管与逐行恢复
+
+resume 通过 PostgreSQL SKIP LOCKED 领取中断的预留、补偿、关单、确认和回补。业务写入与代次、实例、有效期校验同事务，RPC 在锁外，失败等待 1 至 64 秒，终态和人工 REVIEW 不再领取。各行沿用原预留与退款明细 ID。
+
+本机离线 verify 指定 RecoveryIT 成功。真实 API 库存 RPC 超时，原主 PID 13484 暂停，3 秒租约结束后 81 ms 由 PID 10196 接管，generation=2，旧主放行 applied=0，三行原 ID 不变，四件仅预留一次，单事件、两任务。脚本语法检查通过，Worker acceptance 新增确认和回补强杀、两店提前全退与库存不可达退避，真实容器结果待推送后补记。

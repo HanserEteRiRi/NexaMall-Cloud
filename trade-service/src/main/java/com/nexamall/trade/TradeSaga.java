@@ -31,27 +31,36 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
     private record Outcome(String state, String failure) {}
 
     String run(UUID id, UUID trace, boolean abandon) {
+        return run(id, trace, abandon, () -> { });
+    }
+
+    String run(UUID id, UUID trace, boolean abandon, Runnable guard) {
         var deferred = new HashSet<UUID>();
         while (true) {
             // The row lock serializes decisions only. Commit the intent before leaving for the network.
-            Step step = transaction.execute(status -> decide(id, abandon, deferred));
+            Step step = transaction.execute(status -> {
+                guard.run();
+                return decide(id, abandon, deferred);
+            });
             if (step.line == null) {
                 return step.phase;
             }
             var line = step.line;
             Outcome outcome = call(trace, step);
             // A late reply cannot overwrite an outcome already recorded by another worker.
-            int changed;
-            if (outcome.failure == null) {
-                changed = trades.move(line.reservationId(), step.intent, outcome.state);
-            } else if (step.intent.equals("RESERVING")) {
-                changed = trades.failReserve(line.reservationId(), outcome.state, outcome.failure, trace);
-            } else {
-                changed = trades.failCompensation(line.reservationId(), step.intent, outcome.failure, trace,
-                        outcome.state.equals("REVIEW"));
-                // A failed RPC must neither spin nor prevent other lines from being compensated.
+            int changed = transaction.execute(status -> {
+                guard.run();
+                if (outcome.failure == null) {
+                    return trades.move(line.reservationId(), step.intent, outcome.state);
+                }
+                if (step.intent.equals("RESERVING")) {
+                    return trades.failReserve(line.reservationId(), outcome.state, outcome.failure, trace);
+                }
+                // Defer this line but let other compensations run.
                 deferred.add(line.reservationId());
-            }
+                return trades.failCompensation(line.reservationId(), step.intent, outcome.failure, trace,
+                        outcome.state.equals("REVIEW"));
+            });
             LOG.info("trade-step trace={} purchase={} reservation={} outcome={} applied={}",
                     trace, id, line.reservationId(), outcome, changed);
             if (changed == 1 && outcome.state.equals("UNKNOWN")) {

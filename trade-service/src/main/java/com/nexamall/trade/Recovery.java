@@ -15,19 +15,26 @@ final class Recovery {
     private static final Logger LOG = LoggerFactory.getLogger(Recovery.class);
     private final JdbcTemplate db;
     private final PaymentResults results;
+    private final TradeSaga saga;
+    private final LocalCheckpoint checkpoint;
     private final String owner;
     private final int seconds;
 
-    Recovery(JdbcTemplate db, PaymentResults results, @Value("${HOSTNAME:worker}") String host,
+    Recovery(JdbcTemplate db, PaymentResults results, TradeSaga saga, LocalCheckpoint checkpoint,
+             @Value("${HOSTNAME:worker}") String host,
              @Value("${trade.worker.lease-seconds:60}") int seconds) {
         if (seconds < 2 || seconds > 600) throw new IllegalArgumentException("Invalid recovery lease");
         this.db = db;
         this.results = results;
+        this.saga = saga;
+        this.checkpoint = checkpoint;
         this.owner = host + "-" + UUID.randomUUID();
         this.seconds = seconds;
     }
 
     private record Lease(UUID id, long generation) {}
+
+    private record Claim(Lease lease, String phase, long claimedMs) {}
 
     private static final String OWNED = """
              WHERE id=? AND recovery_generation=? AND recovery_owner=? AND recovery_until>clock_timestamp()
@@ -42,11 +49,12 @@ final class Recovery {
     }
 
     void poll() {
-        var lease = db.query("""
+        var claim = db.query("""
                 WITH candidate AS (
                     SELECT p.id FROM trade.purchase p
                      WHERE recovery_after<=now() AND (recovery_until IS NULL OR recovery_until<=now())
-                       AND (phase='CLOSING' OR (phase='PAID' AND (
+                       AND (phase IN ('PREPARING','COMPENSATING','CANCELLING','FAILING','CLOSING')
+                            OR (phase='PAID' AND (
                          EXISTS (SELECT FROM trade.line WHERE purchase_id=p.id AND state='CONFIRMING')
                          OR EXISTS (SELECT FROM trade.shop_order WHERE purchase_id=p.id AND fulfillment='BLOCKED')
                          OR EXISTS (SELECT FROM trade.refund r JOIN trade.refund_line d USING(refund_id)
@@ -55,15 +63,27 @@ final class Recovery {
                 )
                 UPDATE trade.purchase p SET recovery_generation=recovery_generation+1,
                        recovery_owner=?,recovery_until=clock_timestamp()+?*interval '1 second'
-                  FROM candidate c WHERE p.id=c.id RETURNING p.id,p.recovery_generation
-                """, (rs, n) -> new Lease(rs.getObject(1, UUID.class), rs.getLong(2)), owner, seconds)
+                  FROM candidate c WHERE p.id=c.id RETURNING p.id,p.recovery_generation,p.phase,
+                    floor(extract(epoch FROM p.recovery_until)*1000)::bigint
+                """, (rs, n) -> new Claim(new Lease(rs.getObject(1, UUID.class), rs.getLong(2)),
+                        rs.getString(3), rs.getLong(4) - seconds * 1000L), owner, seconds)
                 .stream().findFirst().orElse(null);
-        if (lease == null) return;
-        LOG.info("recovery-claim owner={} lease={}", owner, lease);
+        if (claim == null) return;
+        var lease = claim.lease;
+        LOG.info("recovery-claim owner={} lease={} claimed_ms={}", owner, lease, claim.claimedMs);
         boolean done = false;
         try {
-            results.advance(lease.id, () -> guard(lease));
-            done = true;
+            checkpoint.reach("recovery-claimed");
+            if (claim.phase.equals("PAID") || claim.phase.equals("CLOSING")) {
+                results.advance(lease.id, () -> guard(lease));
+                done = true;
+            } else {
+                String phase = saga.run(lease.id, Ids.v7(), false, () -> guard(lease));
+                done = switch (phase) {
+                    case "PREPARING", "COMPENSATING", "CANCELLING", "FAILING" -> false;
+                    default -> true;
+                };
+            }
         } finally {
             int applied = db.update("""
                     UPDATE trade.purchase SET recovery_owner=NULL,recovery_until=NULL,

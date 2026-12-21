@@ -46,8 +46,8 @@ def checkout():
 
 
 @contextmanager
-def worker(service, tasks=None, pause=None, extra=()):
-    args = [f"--{service}.role=worker", f"--{service}.worker.lease-seconds=8"]
+def worker(service, tasks=None, pause=None, extra=(), lease_seconds=8):
+    args = [f"--{service}.role=worker", f"--{service}.worker.lease-seconds={lease_seconds}"]
     if tasks:
         args.append(f"--{service}.worker.tasks={tasks}")
     if pause:
