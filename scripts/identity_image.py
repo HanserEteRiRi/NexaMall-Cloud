@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from datetime import datetime, timezone
 import json
+import base64
 import os
 import re
 import secrets
@@ -120,7 +121,11 @@ def smoke(image_id):
         """)
         run(*psql, '-d', 'identity', '-c', 'REVOKE CREATE ON SCHEMA public FROM PUBLIC')
         network = 'container:' + db
-        env = dict(SPRING_DATASOURCE_URL='jdbc:postgresql://127.0.0.1:5432/identity', IDENTITY_PORT='18080')
+        key = subprocess.check_output(['openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048'],
+                                      stderr=subprocess.DEVNULL)
+        env = dict(IDENTITY_SIGNING_KEY=b''.join(key.splitlines()[1:-1]).decode(),
+                   IDENTITY_WRAP_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
+                   SPRING_DATASOURCE_URL='jdbc:postgresql://127.0.0.1:5432/identity', IDENTITY_PORT='18080')
         container(network, image_id, dict(env, IDENTITY_MODE='migrate', SPRING_DATASOURCE_USERNAME='identity_migrate',
                                           SPRING_DATASOURCE_PASSWORD=owner), '--rm')
         migrations = int(run(*psql, '-d', 'identity', '-c',
@@ -130,7 +135,7 @@ def smoke(image_id):
                                                 SPRING_DATASOURCE_PASSWORD=app), '-d')
         stack.callback(run, 'docker', 'rm', '-fv', cid)
         wait_for(cid, 'bash', '-ec', r"""exec 3<>/dev/tcp/127.0.0.1/18080
-            printf 'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+            printf 'GET /health HTTP/1.1\r\nHost: 127.0.0.1:18080\r\nConnection: close\r\n\r\n' >&3
             read -r proto status text <&3
             test "$status" = 200""")
         runtime = json.loads(run('docker', 'inspect', cid))[0]

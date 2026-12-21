@@ -17,6 +17,12 @@ class IdentityIT {
             var health = service.get("/health");
             assertThat(health.statusCode()).isEqualTo(200);
             assertThat(health.body().strip()).isEqualTo("OK");
+            var discovery = service.get("/.well-known/openid-configuration");
+            assertThat(discovery.statusCode()).isEqualTo(200);
+            assertThat(discovery.body()).contains(SecurityConfig.ISSUER + "/oauth2/authorize")
+                    .doesNotContain("registration_endpoint");
+            assertThat(service.get("/oauth2/jwks").statusCode()).isEqualTo(200);
+            assertThat(service.post("/connect/register", java.util.Map.of()).statusCode()).isGreaterThanOrEqualTo(400);
             var missing = service.get("/missing");
             assertThat(missing.statusCode()).isEqualTo(404);
             assertThat(missing.body().strip()).isEqualTo("NOT_FOUND");

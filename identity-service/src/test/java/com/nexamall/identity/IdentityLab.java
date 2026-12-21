@@ -13,13 +13,19 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -29,12 +35,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 final class IdentityLab implements AutoCloseable {
+    final String signingKey = generateSigningKey();
+    final String wrapKey = Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
+    private final List<String> keys = new ArrayList<>();
     private final String migrationPassword = UUID.randomUUID().toString();
     private final String appPassword = UUID.randomUUID().toString();
     private final EmbeddedPostgres postgres;
     private final List<Child> children = new ArrayList<>();
 
     IdentityLab() throws IOException {
+        this(null);
+    }
+
+    IdentityLab(String target) throws IOException {
         postgres = EmbeddedPostgres.builder()
                 .setServerConfig("listen_addresses", "127.0.0.1")
                 .setServerConfig("log_min_messages", "panic")
@@ -51,11 +64,26 @@ final class IdentityLab implements AutoCloseable {
                 admin.execute("REVOKE ALL ON DATABASE " + name + " FROM PUBLIC");
             }
             admin.execute("GRANT CONNECT ON DATABASE identity TO identity_app");
-            var owner = db();
-            Flyway.configure().dataSource(owner.getDataSource()).locations("classpath:db/migration").load().migrate();
+            migrate(target);
         } catch (RuntimeException | Error failure) {
             postgres.close();
             throw failure;
+        }
+    }
+
+    int migrate(String target) {
+        var config = Flyway.configure().dataSource(db().getDataSource()).locations("classpath:db/migration");
+        if (target != null) config.target(target);
+        return config.load().migrate().migrationsExecuted;
+    }
+
+    private static String generateSigningKey() {
+        try {
+            var generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return Base64.getEncoder().encodeToString(generator.generateKeyPair().getPrivate().getEncoded());
+        } catch (NoSuchAlgorithmException failure) {
+            throw new IllegalStateException(failure);
         }
     }
 
@@ -105,7 +133,13 @@ final class IdentityLab implements AutoCloseable {
         var builder = new ProcessBuilder(command).redirectErrorStream(true);
         var env = builder.environment();
         env.keySet().removeIf(key -> key.startsWith("SPRING_") || key.startsWith("IDENTITY_"));
+        env.put("IDENTITY_SIGNING_KEY", signingKey);
+        env.put("IDENTITY_WRAP_KEY", wrapKey);
         env.putAll(options);
+        for (String name : List.of("IDENTITY_SIGNING_KEY", "IDENTITY_WRAP_KEY")) {
+            String value = env.get(name);
+            if (!value.isBlank()) keys.add(value);
+        }
         env.put("SPRING_DATASOURCE_URL", url("identity"));
         env.put("SPRING_DATASOURCE_USERNAME", "identity_app");
         env.put("SPRING_DATASOURCE_PASSWORD", appPassword);
@@ -113,7 +147,11 @@ final class IdentityLab implements AutoCloseable {
         env.put("IDENTITY_EXIT_ON_EOF", "true");
         var child = new Child(builder.start());
         children.add(child);
-        child.port = child.ready.get(60, TimeUnit.SECONDS);
+        try {
+            child.port = child.ready.get(60, TimeUnit.SECONDS);
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new AssertionError("Identity readiness failed: " + child.failureType(failure));
+        }
         return child;
     }
 
@@ -132,12 +170,14 @@ final class IdentityLab implements AutoCloseable {
     public void close() throws Exception {
         try (postgres) {
             for (var child : children) child.close();
+            assertRedacted(keys.toArray(String[]::new));
             assertRedacted(migrationPassword, appPassword, "redaction-probe", "PSQLException", "isolated audit failure");
         }
     }
 
     static final class Child implements AutoCloseable {
         private static final Pattern READY = Pattern.compile("identity-ready port=(\\d+)");
+        private static final Pattern FAILURE = Pattern.compile("\\b([A-Z][a-zA-Z0-9]{0,80}(?:Exception|Error))\\b");
         private final Process process;
         private final Thread reader;
         private final StringBuffer output = new StringBuffer();
@@ -161,6 +201,13 @@ final class IdentityLab implements AutoCloseable {
                     ready.completeExceptionally(failure);
                 }
             });
+        }
+
+        private String failureType(Exception failure) {
+            String type = failure.getClass().getSimpleName();
+            var match = FAILURE.matcher(output.toString());
+            while (match.find()) type = match.group(1);
+            return type;
         }
 
         int port() {
