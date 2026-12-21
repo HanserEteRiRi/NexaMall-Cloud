@@ -37,6 +37,7 @@ final class IdentityLab implements AutoCloseable {
     IdentityLab() throws IOException {
         postgres = EmbeddedPostgres.builder()
                 .setServerConfig("listen_addresses", "127.0.0.1")
+                .setServerConfig("log_min_messages", "panic")
                 .setServerConfig("log_min_error_statement", "panic")
                 .setServerConfig("log_error_verbosity", "terse")
                 .setDataDirectoryCustomizer(IdentityLab::requirePasswords)
@@ -131,7 +132,7 @@ final class IdentityLab implements AutoCloseable {
     public void close() throws Exception {
         try (postgres) {
             for (var child : children) child.close();
-            assertRedacted(migrationPassword, appPassword);
+            assertRedacted(migrationPassword, appPassword, "redaction-probe", "PSQLException", "isolated audit failure");
         }
     }
 
