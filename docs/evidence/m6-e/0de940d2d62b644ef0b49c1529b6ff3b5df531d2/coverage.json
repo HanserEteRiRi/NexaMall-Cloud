@@ -1,0 +1,55 @@
+{
+  "trade": {
+    "BRANCH": [
+      270,
+      701
+    ],
+    "LINE": [
+      569,
+      1160
+    ],
+    "child_method": "TradeSaga.run",
+    "child_lines": 13,
+    "snapshots": 10
+  },
+  "payment": {
+    "BRANCH": [
+      175,
+      305
+    ],
+    "LINE": [
+      283,
+      442
+    ],
+    "child_method": "PaymentService.expire",
+    "child_lines": 15,
+    "snapshots": 2
+  },
+  "inventory": {
+    "BRANCH": [
+      71,
+      84
+    ],
+    "LINE": [
+      149,
+      156
+    ],
+    "child_method": "InventoryService.reserve",
+    "child_lines": 10,
+    "snapshots": 4
+  },
+  "channel": {
+    "BRANCH": [
+      63,
+      103
+    ],
+    "LINE": [
+      119,
+      154
+    ],
+    "child_method": "ChannelEndpoint.apply",
+    "child_lines": 16,
+    "snapshots": 2
+  },
+  "missing": []
+}

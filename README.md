@@ -282,6 +282,12 @@ gRPC 入口校验标准 UUIDv7 文本、正整数店铺和 SKU 标识及正数�
 - [弹性实验](docs/ELASTICITY.md)说明 API 固定副本与 CPU HPA、支付结果固定消费者与 KEDA 两组对照。单次实验不能用于预测生产容量。
 - [开发记录](docs/PROGRESS.md)保留实际运行结果及限制。独立实验可将 suite 替换为 baseline、observe、fault、hpa、keda 或 recovery。检查运行结束后再发起下一项，防止覆盖同一并发组中的排队任务。
 
+## 签名交付与故障演练
+
+[交付实测和复算方法](docs/M6-E-RESULTS.md)给出同一组已验镜像从测试、签名到迁移、滚动、自动回滚和七类故障的记录。实验用本地模拟支付，完成后销毁临时仓库、密钥和集群。
+
+`gh workflow run delivery.yml --ref main` 在专用 GitHub Actions runner 上串行执行。需要 GitHub CLI 的仓库工作流权限。单机多节点只模拟节点级故障，未向外部仓库发布镜像。
+
 ## 回归验证
 
 `InventoryApplicationTest` 覆盖空库、V1 升级和重启。重启用例复用同一个临时数据库，关闭第一个 Spring 应用上下文，再启动第二个，核对四种状态和重放后的余额。可以单独复现这项测试。
