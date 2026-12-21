@@ -330,3 +330,11 @@ M0 对应规划 R99，M1 对应 R100。各步的命令在对应提交的仓库�
 交易和支付发布端按租约代次提交，复用原事件 ID，失败退避。两个消费组各自用独立线程管理 poll、分区分配和手动提交，业务事务完成后再提交位点，失败重入组。交易可用 trade.worker.tasks 单独选择 due、publish、notice、results。
 
 本机限制 CPU 和堆，离线 verify 指定 RuntimeModeIT 2/2 通过，补充客户端初始化异常重试后再次离线编译通过。故障脚本语法检查通过。C.1 的 GitHub Verify 50818865400 和单节点隔离冷装、升级、清理 50818897607 均成功。真实双链路四次强杀、位点和副作用验证通过 gh workflow run workers.yml --ref main 单独启动，随推送后结果补记。本机未启动容器。
+
+## M6-C.4 到期与退款核查
+
+C.2 Verify 50820206868 成功。C.3 Worker acceptance 50821530001 的两次 ACK 后强杀和两次本地提交后强杀均退出 137，发布代次 1→2，原事件重发。两个消费组分别 applied=1、duplicates=2、lag=0。
+
+增加 check、refund、resume 调度。到期先登记再查款，只有支付结果入箱才允许确认或释放。退款按原号查证，未明确时保留额度。短期重试三次后仅不确定结果继续低频复查，等待事件和人工冲突停查。trade.expiry-seconds 默认 900，trade.worker.review-seconds 默认 300。V11、V12 追加核查和恢复租约。
+
+本机离线 verify 指定 RuntimeModeIT,ExpiryFaultIT，4 项全过，含 2 秒订单到期、支付不可达转 REVIEW 并自动复查、保留四件预留，另有迟付和退款丢响应。修正 SpotBugs 构造器告警后 trade-service -am verify -DskipTests 通过。scripts/verify_due.py 语法检查通过，推送后以 Worker acceptance 复验双单及退款。

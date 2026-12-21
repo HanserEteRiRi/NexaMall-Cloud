@@ -1,0 +1,77 @@
+package com.nexamall.trade;
+
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+@Component
+@Profile("local")
+final class Recovery {
+    private static final Logger LOG = LoggerFactory.getLogger(Recovery.class);
+    private final JdbcTemplate db;
+    private final PaymentResults results;
+    private final String owner;
+    private final int seconds;
+
+    Recovery(JdbcTemplate db, PaymentResults results, @Value("${HOSTNAME:worker}") String host,
+             @Value("${trade.worker.lease-seconds:60}") int seconds) {
+        if (seconds < 2 || seconds > 600) throw new IllegalArgumentException("Invalid recovery lease");
+        this.db = db;
+        this.results = results;
+        this.owner = host + "-" + UUID.randomUUID();
+        this.seconds = seconds;
+    }
+
+    private record Lease(UUID id, long generation) {}
+
+    private static final String OWNED = """
+             WHERE id=? AND recovery_generation=? AND recovery_owner=? AND recovery_until>clock_timestamp()
+            """;
+
+    // The caller holds this lock only within its local business transaction.
+    private void guard(Lease lease) {
+        if (db.queryForList("SELECT id FROM trade.purchase " + OWNED + " FOR UPDATE",
+                UUID.class, lease.id, lease.generation, owner).isEmpty()) {
+            throw new IllegalStateException("Lost recovery lease");
+        }
+    }
+
+    void poll() {
+        var lease = db.query("""
+                WITH candidate AS (
+                    SELECT p.id FROM trade.purchase p
+                     WHERE recovery_after<=now() AND (recovery_until IS NULL OR recovery_until<=now())
+                       AND (phase='CLOSING' OR (phase='PAID' AND (
+                         EXISTS (SELECT FROM trade.line WHERE purchase_id=p.id AND state='CONFIRMING')
+                         OR EXISTS (SELECT FROM trade.shop_order WHERE purchase_id=p.id AND fulfillment='BLOCKED')
+                         OR EXISTS (SELECT FROM trade.refund r JOIN trade.refund_line d USING(refund_id)
+                                     WHERE r.purchase_id=p.id AND r.status='REFUNDED' AND d.state='PENDING'))))
+                     ORDER BY recovery_after,id LIMIT 1 FOR UPDATE SKIP LOCKED
+                )
+                UPDATE trade.purchase p SET recovery_generation=recovery_generation+1,
+                       recovery_owner=?,recovery_until=clock_timestamp()+?*interval '1 second'
+                  FROM candidate c WHERE p.id=c.id RETURNING p.id,p.recovery_generation
+                """, (rs, n) -> new Lease(rs.getObject(1, UUID.class), rs.getLong(2)), owner, seconds)
+                .stream().findFirst().orElse(null);
+        if (lease == null) return;
+        LOG.info("recovery-claim owner={} lease={}", owner, lease);
+        boolean done = false;
+        try {
+            results.advance(lease.id, () -> guard(lease));
+            done = true;
+        } finally {
+            int applied = db.update("""
+                    UPDATE trade.purchase SET recovery_owner=NULL,recovery_until=NULL,
+                        recovery_failures=CASE WHEN ? THEN 0 ELSE recovery_failures+1 END,
+                        recovery_after=clock_timestamp()+interval '1 second'*
+                            CASE WHEN ? THEN 0 ELSE power(2,LEAST(6,recovery_failures)) END
+                    """ + OWNED, done, done, lease.id, lease.generation, owner);
+            LOG.info("recovery-finish owner={} lease={} done={} applied={}", owner, lease, done, applied);
+        }
+    }
+}

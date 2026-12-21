@@ -29,6 +29,9 @@ final class TradeWorker {
     private static final Logger LOG = LoggerFactory.getLogger(TradeWorker.class);
     private final ScheduledExecutorService workers;
     private final LocalWorker due;
+    private final PaymentCommands payments;
+    private final RefundChecks refunds;
+    private final Recovery recovery;
     private final LocalKafka kafka;
     private final Set<String> active;
     private final List<InboxLoop<?>> loops = new ArrayList<>();
@@ -36,10 +39,14 @@ final class TradeWorker {
     private final long interval;
     private final HttpServer health;
 
-    TradeWorker(Environment env, LocalWorker due, LocalKafka kafka, PaymentResults results) throws IOException {
+    TradeWorker(Environment env, LocalWorker due, LocalKafka kafka, PaymentResults results,
+                PaymentCommands payments, RefundChecks refunds, Recovery recovery) throws IOException {
         this.kafka = kafka;
-        active = Set.of(env.getProperty("trade.worker.tasks", "due,publish,notice,results").split(",", -1));
-        if (!Set.of("due", "publish", "notice", "results").containsAll(active)) {
+        this.payments = payments;
+        this.refunds = refunds;
+        this.recovery = recovery;
+        active = Set.of(env.getProperty("trade.worker.tasks", "due,publish,notice,results,check,refund,resume").split(",", -1));
+        if (!Set.of("due", "publish", "notice", "results", "check", "refund", "resume").containsAll(active)) {
             throw new IllegalArgumentException("Unknown worker task");
         }
         String broker = env.getProperty("trade.kafka", "127.0.0.1:9092");
@@ -76,6 +83,9 @@ final class TradeWorker {
     @EventListener(ApplicationReadyEvent.class)
     void start() {
         if (active.contains("due")) schedule("due", () -> due.due(false));
+        if (active.contains("check")) schedule("check", payments::pollDue);
+        if (active.contains("refund")) schedule("refund", refunds::poll);
+        if (active.contains("resume")) schedule("resume", recovery::poll);
         if (active.contains("publish")) schedule("publish", () -> kafka.publish(10));
         for (var loop : loops) consumers.add(Thread.ofPlatform().start(loop));
         health.start();

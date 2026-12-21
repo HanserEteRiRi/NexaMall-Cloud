@@ -115,9 +115,11 @@ final class PaymentService {
             switch (reply.getStatus()) {
                 case PENDING, NOT_FOUND, FAILED -> reply = channel.close(op);
                 case PAID, CLOSED -> { }
+                case UNKNOWN -> { return reply; }
                 default -> { return result(REVIEW); }
             }
             if (!op.equals(reply.getOperation())) return result(REVIEW);
+            if (reply.getStatus() == UNKNOWN) return reply;
             return finishClosure(reply);
         } catch (StatusRuntimeException failure) {
             return attempt.toBuilder().setStatus(UNKNOWN).build();

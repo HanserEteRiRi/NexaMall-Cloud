@@ -99,7 +99,10 @@ record RefundSaga(JdbcTemplate db, TransactionTemplate tx, TradeMapper trades,
     }
 
     void finish(UUID purchase, UUID refund, long shop, Status decision) {
-        db.update("UPDATE trade.refund SET status=? WHERE refund_id=?", decision.name(), refund);
+        db.update("""
+                UPDATE trade.refund SET status=?,check_state='RESOLVED',check_after=NULL,check_result=?
+                WHERE refund_id=?
+                """, decision.name(), decision.name(), refund);
         if (decision == Status.FAILED) {
             db.update("UPDATE trade.refund_line SET state='FAILED' WHERE refund_id=?", refund);
         }
@@ -113,7 +116,7 @@ record RefundSaga(JdbcTemplate db, TransactionTemplate tx, TradeMapper trades,
         if (updated != 1) throw new IllegalStateException("Refund lost its fulfillment hold");
     }
 
-    void restock(UUID purchase, UUID trace) {
+    void restock(UUID purchase, UUID trace, Runnable guard) {
         while (true) {
             var item = db.query("""
                     SELECT d.refund_line_id,d.reservation_id,r.shop_id,d.sku_id,d.quantity
@@ -132,9 +135,12 @@ record RefundSaga(JdbcTemplate db, TransactionTemplate tx, TradeMapper trades,
                 throw new IllegalStateException("Restock " + item.lineId + " result=" + result);
             }
             checkpoint.reach("restocked");
-            db.update("""
-                    UPDATE trade.refund_line SET state='RESTOCKED' WHERE refund_line_id=? AND state='PENDING'
-                    """, item.lineId);
+            tx.executeWithoutResult(status -> {
+                guard.run();
+                db.update("""
+                        UPDATE trade.refund_line SET state='RESTOCKED' WHERE refund_line_id=? AND state='PENDING'
+                        """, item.lineId);
+            });
         }
     }
 }

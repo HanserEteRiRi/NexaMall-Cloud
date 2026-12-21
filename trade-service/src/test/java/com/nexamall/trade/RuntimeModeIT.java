@@ -47,7 +47,7 @@ class RuntimeModeIT {
                 int target = inventory.listening.get(45, TimeUnit.SECONDS);
                 stock.update("INSERT INTO inventory VALUES (1,87,10,0),(1,88,5,0),(2,87,2,0)");
                 try (var api = TradeProcessIT.start(pg, "trade", "--trade.role=api", "--trade.api.port=0",
-                        "--trade.inventory.port=" + target)) {
+                        "--trade.inventory.port=" + target, "--trade.expiry-seconds=2")) {
                     int port = api.listening.get(45, TimeUnit.SECONDS);
                     request(client, port, "/ready", null, 200);
                     String key = "buyer=7&key=internal";
@@ -65,8 +65,21 @@ class RuntimeModeIT {
                     terminate(api, "trade-api-stopped");
                 }
                 try (var worker = TradeProcessIT.start(pg, "trade", "--trade.role=worker", "--trade.worker.port=0",
-                        "--trade.worker.tasks=due")) {
+                        "--trade.worker.tasks=due,check,resume,refund", "--trade.payment.port=1",
+                        "--trade.worker.review-seconds=5", "--trade.worker.interval-ms=150")) {
                     request(client, worker.listening.get(45, TimeUnit.SECONDS), "/health", null, 200);
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(28);
+                    while (System.nanoTime() < deadline && trades.queryForObject(
+                            "SELECT count(*) FROM trade.payment_review WHERE attempts>=4",
+                            Integer.class) == 0) Thread.sleep(200);
+                    assertThat(trades.queryForObject("""
+                            SELECT attempts>=4 AND last_result='UNKNOWN' AND status='REVIEW'
+                            FROM trade.payment_review
+                            """, Boolean.class)).isTrue();
+                    assertThat(trades.queryForObject("SELECT phase FROM trade.purchase", String.class))
+                            .isEqualTo("AWAITING_PAYMENT");
+                    assertThat(stock.queryForObject("SELECT sum(reserved) FROM inventory", Integer.class)).isEqualTo(4);
+                    assertThat(worker.output.toString()).doesNotContain("retry after");
                     assertThat(worker.output.toString()).doesNotContain("trade-api-listener");
                     terminate(worker, "trade-worker-stopped");
                 }

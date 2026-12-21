@@ -24,10 +24,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Profile("local")
-class PaymentCommands {
+final class PaymentCommands {
     private static final Logger LOG = LoggerFactory.getLogger(PaymentCommands.class);
     private final JdbcClient db;
     private final Environment env;
+    private final int reviewSeconds;
 
     private final RefundSaga refunds;
 
@@ -35,6 +36,8 @@ class PaymentCommands {
         this.refunds = refunds;
         this.db = db;
         this.env = env;
+        reviewSeconds = env.getProperty("trade.worker.review-seconds", Integer.class, 300);
+        if (reviewSeconds < 3) throw new IllegalArgumentException("Review interval must be at least three seconds");
     }
 
     private Snapshot snapshot(UUID id) {
@@ -66,29 +69,47 @@ class PaymentCommands {
                 .usePlaintext().disableRetry().build();
     }
 
+    void pollDue() {
+        checkNext(null);
+    }
+
     void checkDue(TradeMapper.Purchase purchase) {
-        var id = purchase.id();
-        if (!"AWAITING_PAYMENT".equals(purchase.phase())) {
-            db.sql("""
-                    UPDATE trade.payment_review SET status='RESOLVED',retry_at=NULL,last_result=?
-                     WHERE purchase_id=? AND ? IN ('PAID','CLOSING','CLOSED')
-                    """).params(purchase.phase(), id, purchase.phase()).update();
-            return;
-        }
-        // Claim one verification without holding a transaction open across the payment RPC.
-        record Check(int generation, boolean legacy) {}
+        checkNext(purchase.id());
+    }
+
+    private void checkNext(UUID requested) {
+        // A DUE job may register after the result inbox committed. Resolve that row without an RPC.
+        // Only transient REVIEWs are eligible for automatic retries. An explicit operator can still recheck.
+        record Check(UUID id, int generation, boolean legacy, boolean resolved) {}
         var check = db.sql("""
+                WITH candidate AS (
+                    SELECT r.purchase_id, p.phase, p.payment_managed, p.phase <> 'AWAITING_PAYMENT' AS resolved
+                      FROM trade.payment_review r JOIN trade.purchase p ON p.id=r.purchase_id
+                     WHERE r.status <> 'RESOLVED' AND (:automatic OR p.id=:purchase)
+                       AND (p.phase IN ('PAID','CLOSING','CLOSED') OR
+                            (p.phase='AWAITING_PAYMENT' AND p.expires_at<=now()
+                             AND (r.retry_at IS NULL OR r.retry_at<=now())
+                             AND (NOT :automatic OR r.status='PENDING_CHECK'
+                                  OR (r.status='REVIEW' AND r.last_result IN ('UNKNOWN','PENDING')))))
+                     ORDER BY COALESCE(r.retry_at,r.registered_at), r.purchase_id
+                     LIMIT 1 FOR UPDATE OF r SKIP LOCKED
+                )
                 UPDATE trade.payment_review r
-                   SET attempts=attempts+1, retry_at=clock_timestamp()+interval '30 seconds'
-                  FROM trade.purchase p
-                 WHERE p.id=r.purchase_id AND p.id=? AND p.phase='AWAITING_PAYMENT' AND p.expires_at<=now()
-                   AND r.status<>'RESOLVED' AND (r.retry_at IS NULL OR r.retry_at<=now())
-                RETURNING r.attempts, NOT p.payment_managed
-                """).param(id).query((rs, i) -> new Check(rs.getInt(1), rs.getBoolean(2))).optional();
-        if (check.isEmpty()) {
-            LOG.info("payment-check purchase={} skipped", id);
+                   SET attempts=CASE WHEN c.resolved THEN attempts ELSE attempts+1 END,
+                       retry_at=CASE WHEN NOT c.resolved THEN clock_timestamp()+interval '30 seconds' END,
+                       status=CASE WHEN c.resolved THEN 'RESOLVED' ELSE status END,
+                       last_result=CASE WHEN c.resolved THEN c.phase ELSE last_result END
+                  FROM candidate c WHERE r.purchase_id=c.purchase_id
+                RETURNING r.purchase_id, r.attempts, NOT c.payment_managed, c.resolved
+                """).param("automatic", requested == null).param("purchase", requested, java.sql.Types.OTHER)
+                .query((rs, i) -> new Check(rs.getObject(1, UUID.class), rs.getInt(2),
+                        rs.getBoolean(3), rs.getBoolean(4))).optional();
+        if (check.isEmpty() || check.get().resolved()) {
+            if (requested != null) LOG.info("payment-check purchase={} skipped", requested);
             return;
         }
+        // The claim has committed. The generation fences writes after a worker restart.
+        var id = check.get().id();
         int generation = check.get().generation();
         var request = ExpireRequest.newBuilder().setSnapshot(snapshot(id)).setLegacy(check.get().legacy()).build();
         var channel = connect();
@@ -114,10 +135,12 @@ class PaymentCommands {
             case REVIEW, CONFLICT -> "REVIEW";
             default -> generation >= 3 ? "REVIEW" : "PENDING_CHECK";
         };
-        int delay = state.equals("PENDING_CHECK") ? (generation == 1 ? 10 : 30) : 300;
+        int firstDelay = Math.min(10, Math.max(1, reviewSeconds / 4));
+        int nextDelay = Math.min(30, reviewSeconds / 2 + 1);
+        int delay = state.equals("PENDING_CHECK") ? (generation == 1 ? firstDelay : nextDelay) : reviewSeconds;
         db.sql("""
                 UPDATE trade.payment_review SET status=?,last_result=?,retry_at=clock_timestamp()+?*interval '1 second'
-                 WHERE purchase_id=? AND attempts=? AND status<>'RESOLVED'
+                 WHERE purchase_id=? AND attempts=? AND status<>'RESOLVED' AND retry_at>clock_timestamp()
                 """).params(state, result.name(), delay, id, generation).update();
         LOG.info("payment-check purchase={} generation={} outcome={} state={}", id, generation, result, state);
     }

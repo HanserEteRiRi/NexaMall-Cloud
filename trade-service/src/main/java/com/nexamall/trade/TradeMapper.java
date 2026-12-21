@@ -48,10 +48,11 @@ interface TradeMapper {
 
     @Update("""
             UPDATE trade.purchase SET phase = #{phase},
-                   expires_at = CASE WHEN #{phase} = 'AWAITING_PAYMENT' THEN now() + interval '15 minutes' END
+                   expires_at = CASE WHEN #{phase} = 'AWAITING_PAYMENT'
+                                     THEN now() + #{expirySeconds} * interval '1 second' END
              WHERE id = #{id}
             """)
-    void transition(@Param("id") UUID id, @Param("phase") String phase);
+    void transition(@Param("id") UUID id, @Param("phase") String phase, @Param("expirySeconds") int expirySeconds);
 
     @Insert("""
             INSERT INTO trade.outbox (event_id, purchase_id, event_type, sequence_no, expires_at)

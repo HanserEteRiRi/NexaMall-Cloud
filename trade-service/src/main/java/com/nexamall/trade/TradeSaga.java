@@ -9,12 +9,18 @@ import com.nexamall.inventory.v1.Result;
 import io.grpc.StatusRuntimeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTemplate transaction) {
+record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTemplate transaction,
+                 @Value("${trade.expiry-seconds:900}") int expirySeconds) {
     private static final Logger LOG = LoggerFactory.getLogger(TradeSaga.class);
+
+    TradeSaga {
+        if (expirySeconds <= 0) throw new IllegalArgumentException("Expected positive purchase lifetime");
+    }
 
     private record Step(String phase, String intent, TradeMapper.Line line) {
         static Step done(String phase) {
@@ -74,7 +80,7 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
             }
         }
         if (!direction.equals(phase)) {
-            trades.transition(id, direction);
+            trades.transition(id, direction, expirySeconds);
         }
         if (!direction.equals("PREPARING")) {
             return compensate(id, direction, lines, deferred);
@@ -132,7 +138,7 @@ record TradeSaga(TradeMapper trades, InventoryClient inventory, TransactionTempl
     }
 
     private Step transition(UUID id, String phase) {
-        trades.transition(id, phase);
+        trades.transition(id, phase, expirySeconds);
         if ("AWAITING_PAYMENT".equals(phase)) {
             UUID event = Ids.v7();
             trades.enqueue(id, event);

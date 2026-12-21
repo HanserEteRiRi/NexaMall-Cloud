@@ -167,12 +167,19 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
     }
 
     void advance(UUID purchaseId) {
+        advance(purchaseId, () -> { });
+    }
+
+    void advance(UUID purchaseId, Runnable guard) {
         UUID trace = Ids.v7();
         while (true) {
-            var step = tx.execute(status -> next(purchaseId));
+            var step = tx.execute(status -> {
+                guard.run();
+                return next(purchaseId);
+            });
             var line = step.line;
             if (line == null) {
-                if (step.paid) refunds.restock(purchaseId, trace);
+                if (step.paid) refunds.restock(purchaseId, trace, guard);
                 LOG.info("payment-{} purchase={}", step.paid ? "confirmed" : "closed", purchaseId);
                 return;
             }
@@ -181,7 +188,10 @@ record PaymentResults(JdbcTemplate db, TransactionTemplate tx, TradeMapper trade
                 throw new IllegalStateException("Unexpected reservation " + line.reservationId() + " result=" + result);
             }
             checkpoint.reach(step.paid ? "confirmed" : "released");
-            trades.move(line.reservationId(), line.state(), result.name());
+            tx.executeWithoutResult(status -> {
+                guard.run();
+                trades.move(line.reservationId(), line.state(), result.name());
+            });
         }
     }
 
