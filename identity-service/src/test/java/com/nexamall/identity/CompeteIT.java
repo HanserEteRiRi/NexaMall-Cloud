@@ -90,6 +90,7 @@ class CompeteIT {
                 var issued = left.post(a, "/auth/buyer/mail", MAIL);
                 assertEquals(202, issued.statusCode());
                 email = Map.of("flow", issued.body(), "code", mail.take().token());
+                IdentityRaceIT.awaitDelivery(db);
                 buyer = browsers.get(winner(race(db, LOCK,
                         () -> left.post(a, CODE, email), () -> right.post(b, CODE, email))));
 

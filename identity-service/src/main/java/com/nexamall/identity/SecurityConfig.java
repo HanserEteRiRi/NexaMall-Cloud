@@ -21,6 +21,7 @@ import org.springframework.security.web.csrf.*;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
+    private static final String LEGACY = "/(buyer|merchant)/(register|activate|forgot|reset)";
     static final String ISSUER = "http://127.0.0.1:9081";
 
     @Bean
@@ -90,14 +91,21 @@ class SecurityConfig {
         http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(c -> c.disable()).logout(c -> c.disable())
                 .csrf(c -> c.csrfTokenRepository(new CookieCsrfTokenRepository())
-                        .ignoringRequestMatchers(r -> r.getRequestURI().matches("/(buyer|merchant)/(register|activate|forgot|reset)")
+                        .ignoringRequestMatchers(r -> r.getRequestURI().matches(LEGACY)
                                 && r.getHeader("Cookie") == null && r.getHeader("Origin") == null
                                 && r.getHeader("Sec-Fetch-Site") == null))
                 .authorizeHttpRequests(a -> a.requestMatchers("/health", "/csrf", "/auth/**",
                         "/buyer/register", "/buyer/activate", "/buyer/forgot", "/buyer/reset",
                         "/merchant/register", "/merchant/activate", "/merchant/forgot", "/merchant/reset")
                         .permitAll().anyRequest().denyAll())
-                .exceptionHandling(e -> e.accessDeniedHandler((r,s,x) -> s.setStatus(403)).authenticationEntryPoint((r, s, x) -> {
+                .exceptionHandling(e -> e.accessDeniedHandler((r,s,x) -> {
+                    if (r.getRequestURI().startsWith("/auth/") || r.getRequestURI().matches(LEGACY)) {
+                        s.setStatus(403);
+                    } else {
+                        s.setStatus(404);
+                        s.getWriter().write("NOT_FOUND");
+                    }
+                }).authenticationEntryPoint((r, s, x) -> {
                     s.setStatus(404);
                     s.getWriter().write("NOT_FOUND");
                 }));

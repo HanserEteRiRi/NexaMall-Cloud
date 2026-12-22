@@ -139,6 +139,13 @@ class IdentityRaceIT {
         }
     }
 
+    // Mailbox receipt precedes the asynchronous audit commit. Its FK check can also wait on the account.
+    static void awaitDelivery(JdbcTemplate db) throws InterruptedException {
+        VerificationIT.await(() -> Boolean.TRUE.equals(db.queryForObject("""
+                SELECT count(*)=1 FROM identity.audit WHERE event='MAIL_DELIVERED'
+                """, Boolean.class)));
+    }
+
     static List<HttpResponse<String>> race(JdbcTemplate db, String lock,
             Callable<HttpResponse<String>> first, Callable<HttpResponse<String>> second) throws Exception {
         try (var pool = Executors.newFixedThreadPool(2);

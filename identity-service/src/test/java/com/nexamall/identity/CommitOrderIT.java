@@ -26,6 +26,7 @@ class CommitOrderIT {
             assertEquals(0,db.queryForObject("SELECT count(*) FROM identity.grant_code",Integer.class));
             assertEquals(202,owner.post(a,"/buyer/forgot",MAIL).statusCode());
             String reset=mail.take().token();
+            IdentityRaceIT.awaitDelivery(db);
             var change=IdentityRaceIT.race(db,LOCK,
                     ()->owner.post(a,"/buyer/reset",Map.of("token",reset,"password",fresh)),
                     ()->device.post(b,"/auth/buyer/password",Map.of("email",ADDRESS,"password",password)));
