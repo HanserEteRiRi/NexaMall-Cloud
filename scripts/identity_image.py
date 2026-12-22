@@ -16,34 +16,43 @@ DEPS = ('identity-service', 'spring-boot', 'spring-security-crypto',
         'spring-security-oauth2-authorization-server', 'java-otp', 'nimbus-jose-jwt')
 
 
-def build():
+GATEWAY_DEPS = ('gateway-service', 'spring-boot', 'spring-cloud-gateway-server-webflux',
+                'spring-security-oauth2-resource-server', 'spring-webflux', 'nimbus-jose-jwt')
+
+
+def build(service='identity'):
+    require(service in ('identity', 'gateway'), 'Unexpected standalone service')
     revision = run('git', 'rev-parse', 'HEAD')
     require(not run('git', 'status', '--porcelain'), 'Build from a clean checkout')
     bases = [line.split()[1] for line in (ROOT / 'Dockerfile').read_text().splitlines()
              if line.startswith('FROM ')]
     require(len(bases) == 2 and all(re.fullmatch(r'.+@sha256:[a-f0-9]{64}', b) for b in bases),
             'Unpinned build or runtime base')
-    name = 'nexamall/identity:' + revision
-    subprocess.run(['docker', 'build', '--build-arg', 'SERVICE=identity', '--build-arg',
+    name = f'nexamall/{service}:' + revision
+    subprocess.run(['docker', 'build', '--build-arg', 'SERVICE=' + service, '--build-arg',
                     'REVISION=' + revision, '-t', name, '.'], cwd=ROOT, check=True)
     image = json.loads(run('docker', 'image', 'inspect', name))[0]
     config = image['Config']
     require(config['User'] == '10001:10001' and
-            config['Labels']['org.opencontainers.image.title'] == 'identity-service' and
-            config['Labels']['org.opencontainers.image.revision'] == revision, 'Wrong identity build')
+            config['Labels']['org.opencontainers.image.title'] == service + '-service' and
+            config['Labels']['org.opencontainers.image.revision'] == revision, 'Wrong ' + service + ' build')
     return dict(name=name, revision=revision, id=image['Id'], size_bytes=image['Size'], bases=bases)
 
 
-def check_bom(image, project, parts, document):
-    require(project['name'] == 'nexamall' and parts.get('identity-service') == project['version']
+def check_bom(image, project, parts, document, service='identity'):
+    deps = DEPS if service == 'identity' else GATEWAY_DEPS
+    forbidden = {s + '-service' for s in (*SERVICES, 'identity', 'gateway') if s != service}
+    if service == 'gateway':
+        forbidden.update(('postgresql', 'spring-jdbc', 'spring-webmvc', 'mybatis', 'flyway-core'))
+    require(project['name'] == 'nexamall' and parts.get(service + '-service') == project['version']
             and document['bomFormat'] == 'CycloneDX', 'Incomplete aggregate or image SBOM')
     packages = {c['name']: c.get('version') for c in document['components']}
     props = {p['name']: p['value'] for p in document['metadata']['component']['properties']}
     require(props['aquasecurity:trivy:ImageID'] == image['id'] and
             props['aquasecurity:trivy:Labels:org.opencontainers.image.revision'] == image['revision']
-            and packages.get('libc6') and all(parts.get(k) and parts[k] == packages.get(k) for k in DEPS)
-            and not any(s + '-service' in packages for s in SERVICES), 'Identity SBOM mismatch')
-    return {k: packages[k] for k in (*DEPS, 'libc6')}
+            and packages.get('libc6') and all(parts.get(k) and parts[k] == packages.get(k) for k in deps)
+            and forbidden.isdisjoint(packages), service + ' SBOM mismatch')
+    return {k: packages[k] for k in (*deps, 'libc6')}
 
 
 def high_delta(reports):
@@ -55,6 +64,9 @@ def high_delta(reports):
     a = read(ROOT / 'docs/evidence/m7-a/summary.json')['gate']['high']
     prior = {tuple(v[k] for k in keys) for v in a}
     require(len(prior) == 15, 'Unexpected M7-A baseline')
+    b = read(ROOT / 'docs/evidence/m7-b/summary.json')['gate']['high']
+    inherited = {tuple(v[k] for k in keys) for v in b}
+    require(len(inherited) == 15, 'Unexpected M7-B baseline')
     sources = {}
     for source, report in reports.items():
         for section in report['Results']:
@@ -62,12 +74,24 @@ def high_delta(reports):
                 if v['Severity'] == 'HIGH':
                     key = (v['VulnerabilityID'], v['PkgName'], v['InstalledVersion'], v.get('FixedVersion', ''))
                     sources.setdefault(key, set()).add(source)
-    return [dict(zip(keys, key), sources=sorted(names), in_m6_e=key in baseline, in_m7_a=key in prior)
+    return [dict(zip(keys, key), sources=sorted(names), in_m6_e=key in baseline, in_m7_a=key in prior,
+                 in_m7_b=key in inherited)
             for key, names in sorted(sources.items())]
 
 
 def scan_identity(image, summary):
-    gate = read(REPORTS / 'gate.json')
+    scan_service('identity', image, summary)
+
+
+def scan_service(service, image, summary):
+    sources = (*SERVICES, 'java', 'identity')
+    if service == 'gateway':
+        sources += ('gateway',)
+        gate = read(REPORTS / 'identity-gate.json')
+        require(gate['image']['revision'] == image['revision'], 'Identity revision changed')
+    else:
+        require(service == 'identity', 'Unknown gate')
+        gate = read(REPORTS / 'gate.json')
     require(gate['status'] == 'passed', 'Original scan failed')
     scanner = json.loads(run('trivy', 'version', '--format', 'json'))
     for db in ('VulnerabilityDB', 'JavaDB'):
@@ -75,19 +99,19 @@ def scan_identity(image, summary):
                 datetime.fromisoformat(scanner[db]['NextUpdate'].replace('Z', '+00:00')) >
                 datetime.now(timezone.utc), 'Changed or expired ' + db)
     summary['scanner'] = scanner
-    cdx = REPORTS / 'identity.cdx.json'
-    output = REPORTS / 'identity-scan.json'
+    cdx = REPORTS / (service + '.cdx.json')
+    output = REPORTS / (service + '-scan.json')
     trivy('image', cdx, 'cyclonedx', image['name'])
-    summary['versions'] = check_bom(image, *bom(REPORTS / 'java.json'), read(cdx))
+    summary['versions'] = check_bom(image, *bom(REPORTS / 'java.json'), read(cdx), service)
     trivy('image', output, 'json', image['name'])
-    reports = {s: read(REPORTS / (s + '-scan.json')) for s in (*SERVICES, 'java', 'identity')}
-    require(reports['identity']['Metadata']['ImageID'] == image['id'], 'Scanned a different image')
+    reports = {s: read(REPORTS / (s + '-scan.json')) for s in sources}
+    require(reports[service]['Metadata']['ImageID'] == image['id'], 'Scanned a different image')
     summary['high'] = high_delta(reports)
     for source, report in reports.items():
         result = assess(report, source != 'java')
         summary[source] = result
         require(not result['blocking'], 'Fixable critical vulnerability in ' + source)
-        if source != 'identity':
+        if source != service:
             require(all(gate[source][k] == v for k, v in result.items()), 'Changed scan: ' + source)
 
 

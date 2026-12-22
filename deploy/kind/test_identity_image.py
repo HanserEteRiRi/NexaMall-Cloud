@@ -69,6 +69,29 @@ class IdentityImageTests(unittest.TestCase):
                 patch.object(gate, 'high_delta', return_value=[]), self.assertRaisesRegex(ValueError, 'critical'):
             gate.scan_identity(self.image, {})
 
+    def test_gateway_requires_webflux_and_rejects_database_or_service_implementations(self):
+        parts = dict.fromkeys(gate.GATEWAY_DEPS, "1")
+        items = self.doc['components'] = [dict(name=k, version='1') for k in (*parts, 'libc6')]
+        args = self.image, self.project, parts, self.doc, 'gateway'
+        self.assertEqual(gate.check_bom(*args)['spring-webflux'], '1')
+        for name in ('postgresql', 'identity-service', 'trade-service', 'spring-webmvc'):
+            items.append(dict(name=name, version='1'))
+            with self.assertRaises(ValueError):
+                gate.check_bom(*args)
+            items.pop()
+        items.remove(dict(name='spring-cloud-gateway-server-webflux', version='1'))
+        with self.assertRaises(ValueError):
+            gate.check_bom(*args)
+
+    def test_new_version_is_outside_m7_b_even_for_same_identifier(self):
+        row = gate.read(gate.ROOT / 'docs/evidence/m7-b/summary.json')['gate']['high'][0]
+        vuln = dict(VulnerabilityID=row['vulnerability'], PkgName=row['component'],
+                    InstalledVersion=row['installed'], FixedVersion=row['fixed'], Severity='HIGH')
+        sample = {'Results': [{'Vulnerabilities': [vuln, dict(vuln, InstalledVersion='next')]}]}
+        rows = gate.high_delta({'gateway': sample, 'java': sample})
+        self.assertEqual(sorted(v['in_m7_b'] for v in rows), [False, True])
+        self.assertEqual(len(rows), 2)
+
     def test_incomplete_identity_upgrade_stops_before_serve(self):
         with patch.object(gate, 'container', side_effect=['db', '']) as launch, \
                 patch.object(gate, 'run', return_value='8'), patch.object(gate.subprocess, 'run'), \

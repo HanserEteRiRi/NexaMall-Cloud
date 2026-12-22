@@ -1,5 +1,8 @@
 name: Verify
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: read
 
@@ -76,6 +79,8 @@ jobs:
         shell: bash
       - name: Verify standalone identity runtime and compare HIGH findings
         run: python3 scripts/identity_image.py
+      - name: Verify the isolated gateway and compare all seven reports to M7-B
+        run: python3 scripts/gateway_image.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

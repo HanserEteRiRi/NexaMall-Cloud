@@ -68,6 +68,12 @@ for service, (owner, method) in PROBES.items():
     hits = sum(counters(m)["LINE"][0] for m in child.findall(path))
     if not hits:
         raise SystemExit(f"Missing child process probe for {owner}.{method}")
+    if service == "gateway":
+        for owner_class, function in (("GatewayApplication", "ingress"), ("Transport", "internalClient"),
+                                      ("Buckets", "take")):
+            probe = f"package/class[@name='com/nexamall/gateway/{owner_class}']/method[@name='{function}']"
+            if not sum(counters(m)["LINE"][0] for m in child.findall(probe)):
+                raise SystemExit("Missing gateway process coverage for " + function)
     summary[service] = dict(counters(report(service, merged)), child_method=f"{owner}.{method}",
                             child_lines=hits, snapshots=sum(f.name.endswith("-snapshot.exec") for f in own))
     print(service, summary[service], flush=True)

@@ -87,18 +87,18 @@ final class GatewayIT {
         alternate = ServiceTls.server(pki.dir("trade"),"trade","gateway",0);
         for (var server:List.of(orders,alternate)) {
             server.createContext("/", exchange -> {
-            if (server==alternate) canaryHits.incrementAndGet();
-            calls.incrementAndGet();
-            try (exchange) {
-                if (("/api"+exchange.getRequestURI().getPath().substring("/internal".length())).equals(hold)) {
-                    entered.complete(true);
-                    release.orTimeout(4,TimeUnit.SECONDS).join();
+                if (server==alternate) canaryHits.incrementAndGet();
+                calls.incrementAndGet();
+                try (exchange) {
+                    if (("/api"+exchange.getRequestURI().getPath().substring("/internal".length())).equals(hold)) {
+                        entered.complete(true);
+                        release.orTimeout(4,TimeUnit.SECONDS).join();
+                    }
+                    byte[] path = exchange.getRequestURI().toString().getBytes(UTF_8);
+                    exchange.sendResponseHeaders(200, path.length);
+                    exchange.getResponseBody().write(path);
                 }
-                byte[] path = exchange.getRequestURI().toString().getBytes(UTF_8);
-                exchange.sendResponseHeaders(200, path.length);
-                exchange.getResponseBody().write(path);
-            }
-        });
+            });
         }
         alternate.start();
         orders.start();
