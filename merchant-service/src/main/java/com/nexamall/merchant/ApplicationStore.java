@@ -5,9 +5,6 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 interface ApplicationStore {
-    @Select("SELECT EXISTS(SELECT FROM merchant.proprietor WHERE subject=#{subject}::uuid)")
-    boolean established(String subject);
-
     @Select("SELECT EXISTS(SELECT FROM merchant.application WHERE applicant=#{subject}::uuid AND status='PENDING')")
     boolean pending(String subject);
 

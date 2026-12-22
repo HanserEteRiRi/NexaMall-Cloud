@@ -20,6 +20,9 @@ public record MerchantRoute(String area, String name, boolean write) {
         String operation = null;
         if (parts.length == 4) {
             operation = switch (method + " " + area + "/" + parts[3]) {
+                case "POST merchant/extensions" -> "extend";
+                case "GET merchant/entitlements" -> "entitlements";
+                case "POST merchant/shops" -> "open";
                 case "GET merchant/categories" -> "categories";
                 case "POST merchant/materials" -> "upload";
                 case "GET platform/reviewer" -> "reviewer";
@@ -28,6 +31,7 @@ public record MerchantRoute(String area, String name, boolean write) {
             };
         } else if (parts.length == 5 && ID.matcher(parts[4]).matches() && !write) {
             operation = switch (parts[3]) {
+                case "shops" -> owner ? "shop" : null;
                 case "applications" -> "application";
                 case "materials" -> "material";
                 default -> null;
@@ -37,11 +41,14 @@ public record MerchantRoute(String area, String name, boolean write) {
             operation = "decision";
         } else if (parts.length == 6 && !write && parts[4].equals("page") && PAGE.matcher(parts[5]).matches()) {
             operation = switch (parts[3]) {
+                case "shops" -> owner ? "shops" : null;
                 case "notifications" -> owner ? "inbox" : null;
                 case "applications" -> owner ? "history" : "pending";
                 default -> null;
             };
         }
+        if (parts.length == 7 && owner && !write && parts[3].equals("shops") && ID.matcher(parts[4]).matches()
+                && parts[5].equals("categories") && parts[6].matches("[A-Z]{1,24}")) operation = "allowed";
         return operation == null ? null : new MerchantRoute(area, operation, write);
     }
 

@@ -7,9 +7,13 @@ import org.springframework.stereotype.Component;
 @Component
 final class Reviews {
     private final ReviewStore store;
+    private final ShopStore shops;
+    private final Commands commands;
     private final ApplicationStore applications;
 
-    Reviews(ReviewStore store, ApplicationStore applications) {
+    Reviews(ReviewStore store, ApplicationStore applications, ShopStore shops, Commands commands) {
+        this.shops = shops;
+        this.commands = commands;
         this.store = store;
         this.applications = applications;
     }
@@ -32,10 +36,18 @@ final class Reviews {
         var submission = Objects.requireNonNull(applications.detail(id,actor.id(),true));
         store.audit(id,actor.id(),actor.request().toString());
         if (decision.equals("APPROVED")) {
-            require(submission.purpose().equals("ONBOARD"),409);
-            String business = UUID.randomUUID().toString();
-            store.open(business,submission.legalName());
-            store.link(id,business);
+            // Use the same transaction lock as the owner's open-shop command.
+            commands.lock("MERCHANT"+submission.applicant());
+            String business;
+            if (submission.purpose().equals("ONBOARD")) {
+                business = UUID.randomUUID().toString();
+                store.open(business,submission.legalName());
+                store.link(id,business);
+            } else {
+                var owner = shops.owner(submission.applicant());
+                if (owner == null || !owner.legalName().equals(submission.legalName())) throw new Rejected(409);
+                business = owner.business();
+            }
             require(store.grant(id,business)>0,409);
         }
         store.notifyOwner(id);
