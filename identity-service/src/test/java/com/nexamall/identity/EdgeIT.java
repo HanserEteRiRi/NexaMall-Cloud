@@ -28,6 +28,7 @@ class EdgeIT {
     private HttpClient client;
     private EdgeChild gateway;
     private String idToken;
+    private int reconnectDenials;
 
     private static String port() throws Exception {
         try (var socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))) {
@@ -47,12 +48,20 @@ class EdgeIT {
     }
 
     private HttpResponse<String> get(String path,String token,int expected) throws Exception {
+        return get(path,token,expected,false);
+    }
+
+    private HttpResponse<String> get(String path,String token,int expected,boolean reconnect) throws Exception {
         var req=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+gateway.port()+path))
                 .timeout(Duration.ofSeconds(8)).header("Authorization","Bearer "+token)
                 .header("X-Canary","true").header("X-Buyer-Id","7").GET().build();
         long start=System.nanoTime();
         var response=client.send(req,HttpResponse.BodyHandlers.ofString());
         long elapsed=(System.nanoTime()-start)/1000;
+        if (reconnect && response.statusCode()==503) {
+            reconnectDenials++;
+            expected=503;
+        }
         assertEquals(expected,response.statusCode(),"Unexpected edge status at request "+micros.size());
         String id=response.headers().firstValue("X-Request-Id").orElseThrow();
         assertTrue(requests.add(UUID.fromString(id).toString()));
@@ -67,7 +76,27 @@ class EdgeIT {
     }
 
     private void own(UUID purchase,String raw) throws Exception {
-        var response=get(ORDERS+purchase,raw,200);
+        detail(purchase,get(ORDERS+purchase,raw,200));
+    }
+
+    private long awaitRecovery(UUID purchase,String raw) throws Exception {
+        // Process readiness does not imply that an existing channel has finished reconnecting.
+        long start=System.nanoTime();
+        long limit=TimeUnit.SECONDS.toNanos(15);
+        for (int attempt=0;attempt<12 && System.nanoTime()-start<limit;attempt++) {
+            var response=get(ORDERS+purchase,raw,200,true);
+            if (response.statusCode()==200) {
+                detail(purchase,response);
+                long elapsed=System.nanoTime()-start;
+                assertTrue(elapsed<limit);
+                return elapsed/1000;
+            }
+            TimeUnit.MILLISECONDS.sleep(1000);
+        }
+        throw new AssertionError("No confirmed order read within the recovery budget");
+    }
+
+    private static void detail(UUID purchase,HttpResponse<String> response) throws Exception {
         var json=JSONObjectUtils.parse(response.body());
         assertEquals(Set.of("id","phase","currency","total","shops"),json.keySet());
         assertTrue(purchase.toString().equals(json.get("id")));
@@ -202,9 +231,7 @@ class EdgeIT {
                     assertTrue(unavailable<6_500_000);
                     identity.remove("IDENTITY_BOOTSTRAP_EMAIL");
                     var restored=lab.start(identity);
-                    // gRPC connection backoff may outlive process readiness. Each probe is a new request.
-                    TimeUnit.SECONDS.sleep(2);
-                    own(db.first,alice);
+                    long recovery=awaitRecovery(db.first,alice);
                     assertEquals(202,a.post(restored,"/buyer/forgot",MAIL).statusCode());
                     String reset=mail.take().token();
                     secrets.add(reset);
@@ -223,9 +250,10 @@ class EdgeIT {
                     assertEquals(before,db.snapshot());
                     int reads=primary.count("order-read request=")+alternate.count("order-read request=");
                     int rpc=primary.count("online-rpc request=")+alternate.count("online-rpc request=");
-                    assertEquals(21,reads);
+                    assertEquals(21+reconnectDenials,reads);
                     assertEquals(reads-3,rpc);
-                    assertEquals(29,requests.size());
+                    assertEquals(29+reconnectDenials,requests.size());
+                    assertEquals(1+reconnectDenials,results.get(503));
                     for (var request:requests) {
                         String text="online-rpc request="+request;
                         assertTrue(primary.count(text)+alternate.count(text)<=1);
@@ -235,6 +263,7 @@ class EdgeIT {
                     primary.assertRedacted(forbidden);
                     alternate.assertRedacted(forbidden);
                     lab.assertRedacted(forbidden);
+                    System.out.println("M7-C reconnectDenials="+reconnectDenials+" recoveryUs="+recovery);
                     System.out.println("M7-C edge="+results+" samplesUs="+micros+" unavailableUs="+unavailable);
                     System.out.println("M7-C requests="+requests.size()+" reads="+reads+" rpc="+rpc
                             +" correlation="+marker+" tables=13 rows="+before.size()
