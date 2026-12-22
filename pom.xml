@@ -25,6 +25,7 @@
         <module>payment-service</module>
         <module>trade-service</module>
         <module>identity-service</module>
+        <module>gateway-service</module>
     </modules>
 
     <properties>

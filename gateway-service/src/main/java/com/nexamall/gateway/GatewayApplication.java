@@ -1,0 +1,89 @@
+package com.nexamall.gateway;
+
+import java.io.IOException;
+import java.security.KeyFactory;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.*;
+
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.web.server.reactive.context.ReactiveWebServerApplicationContext;
+import org.springframework.cloud.gateway.route.RouteLocator;
+import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.*;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.web.server.*;
+import reactor.core.publisher.Mono;
+
+@SpringBootApplication
+public class GatewayApplication {
+    static final String ISSUER = "http://127.0.0.1:9081";
+    static final List<String> AREAS = List.of("buyer","merchant","platform");
+
+    public static void main(String[] args) throws IOException {
+        var context = SpringApplication.run(GatewayApplication.class,args);
+        var app = (ReactiveWebServerApplicationContext)context;
+        LoggerFactory.getLogger(GatewayApplication.class).info("gateway-ready port={}",Objects.requireNonNull(app.getWebServer()).getPort());
+        if (Boolean.parseBoolean(System.getenv("GATEWAY_EXIT_ON_EOF"))) {
+            try (context) {
+                System.in.transferTo(java.io.OutputStream.nullOutputStream());
+            }
+        }
+    }
+
+    @Bean
+    ReactiveJwtDecoder decoder() throws Exception {
+        var spec = new X509EncodedKeySpec(Base64.getDecoder().decode(System.getenv("IDENTITY_PUBLIC_KEY")));
+        var key = (RSAPublicKey)KeyFactory.getInstance("RSA").generatePublic(spec);
+        var decoder = NimbusReactiveJwtDecoder.withPublicKey(key).build();
+        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(ISSUER));
+        return decoder;
+    }
+
+    static Mono<Void> stop(ServerWebExchange exchange,int status) {
+        exchange.getResponse().setStatusCode(HttpStatus.valueOf(status));
+        return exchange.getResponse().setComplete();
+    }
+
+    @Bean
+    @Order(-200)
+    WebFilter ingress() {
+        return (exchange,chain)->{
+            var req=exchange.getRequest();
+            String path=req.getURI().getRawPath();
+            if (req.getMethod()!=HttpMethod.GET || req.getURI().getRawQuery()!=null
+                    || AREAS.stream().noneMatch(a->path.equals("/api/"+a+"/status"))) return stop(exchange,404);
+            return chain.filter(exchange);
+        };
+    }
+
+    @Bean
+    SecurityWebFilterChain security(ServerHttpSecurity http) {
+        return http.authorizeExchange(a->a.anyExchange().authenticated())
+                .oauth2ResourceServer(o->o.jwt(Customizer.withDefaults()))
+                .logout(l->l.disable()).requestCache(c->c.disable()).build();
+    }
+
+    @Bean
+    RouteLocator routes(RouteLocatorBuilder builder,@Value("${IDENTITY_PORT:9081}") int port) {
+        var routes=builder.routes();
+        for (String area:AREAS) {
+            routes.route(area+"-status",r->r.path("/api/"+area+"/status").and().method(HttpMethod.GET)
+                    .filters(f->f.filter((e,chain)->e.<org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken>getPrincipal()
+                            .flatMap(p->area.toUpperCase(Locale.ROOT).equals(p.getToken().getClaimAsString("domain"))
+                                    && List.of(area+"-api").equals(p.getToken().getAudience())
+                                    ? chain.filter(e) : stop(e,403)))
+                            .removeRequestHeader("Cookie").setPath("/auth/"+area+"/resource"))
+                    .uri("http://127.0.0.1:"+port));
+        }
+        return routes.build();
+    }
+}

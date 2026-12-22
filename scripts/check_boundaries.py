@@ -12,7 +12,7 @@ version = parent.findtext("{*}version")
 modules = parent.find("{*}modules")
 ET.register_namespace("", "http://maven.apache.org/POM/4.0.0")
 modules.clear()
-names = ["inventory-contract", "inventory-service", "trade-service", "identity-service"]
+names = ["inventory-contract", "inventory-service", "trade-service", "identity-service", "gateway-service"]
 for name in names:
     ET.SubElement(modules, "module").text = name
 
@@ -22,7 +22,8 @@ with tempfile.TemporaryDirectory(prefix="nexamall-boundary-") as directory:
     for name in names:
         (work / name).mkdir()
     for caller, target in [("trade-service", names[0]), ("trade-service", names[1]),
-                           ("trade-service", names[3]), ("identity-service", names[2])]:
+                           ("trade-service", names[3]), ("identity-service", names[2]),
+                           ("gateway-service", names[2]), ("identity-service", names[4])]:
         for name in names:
             dependency = f"""<dependencies><dependency>
                 <groupId>com.nexamall</groupId><artifactId>{target}</artifactId>
