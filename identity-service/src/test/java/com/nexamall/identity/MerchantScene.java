@@ -115,6 +115,21 @@ final class MerchantScene implements AutoCloseable {
                 UUID.fromString(SignedJWT.parse(token).getJWTClaimsSet().getSubject()));
     }
 
+    String inviteReviewer() throws Exception {
+        String email = "reviewer2@example.invalid";
+        assertEquals(202, admin.post(identity, "/auth/platform/invite", Map.of("email", email)).statusCode());
+        String token = platform(email, use(new Browser()));
+        authorize(token);
+        return token;
+    }
+
+    void restartMerchant() throws Exception {
+        gateway.close();
+        server.close();
+        server = instance();
+        gateway = edge(server);
+    }
+
     EdgeChild instance() throws Exception {
         return use(new EdgeChild("merchant",serverOptions));
     }

@@ -32,8 +32,12 @@ public record MerchantRoute(String area, String name, boolean write) {
                 case "materials" -> "material";
                 default -> null;
             };
+        } else if (parts.length == 6 && write && !owner && parts[3].equals("applications")
+                && ID.matcher(parts[4]).matches() && parts[5].equals("decision")) {
+            operation = "decision";
         } else if (parts.length == 6 && !write && parts[4].equals("page") && PAGE.matcher(parts[5]).matches()) {
             operation = switch (parts[3]) {
+                case "notifications" -> owner ? "inbox" : null;
                 case "applications" -> owner ? "history" : "pending";
                 default -> null;
             };

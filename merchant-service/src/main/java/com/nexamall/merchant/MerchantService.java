@@ -18,9 +18,11 @@ class MerchantService {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final CategoryMapper categories;
     private final Applications applications;
+    private final Reviews reviews;
     private final Commands commands;
 
-    MerchantService(CategoryMapper categories, Commands commands, Applications applications) {
+    MerchantService(CategoryMapper categories, Commands commands, Applications applications, Reviews reviews) {
+        this.reviews = reviews;
         this.applications = applications;
         this.categories = categories;
         this.commands = commands;
@@ -47,6 +49,7 @@ class MerchantService {
     private Object read(Actor actor, String name, String path) {
         return switch (name) {
             case "history", "pending", "material", "application" -> applications.read(actor, name, path);
+            case "inbox" -> reviews.inbox(actor,path);
             case "categories" -> categories.selectList(null).stream().map(Category::code).sorted().toList();
             case "reviewer" -> Map.of("authorized", true);
             default -> throw new Rejected(404);
@@ -55,6 +58,7 @@ class MerchantService {
 
     private Object write(Actor actor, String name, String path, Map<String,Object> body) {
         return switch (name) {
+            case "decision" -> reviews.decide(actor,path,body);
             case "apply" -> applications.submit(actor, body);
             case "upload" -> upload(actor, body);
             default -> throw new Rejected(404);
