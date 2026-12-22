@@ -18,9 +18,24 @@ prior = {
         "RuntimeModeIT#separateApiAndWorkerKeepBuyerScopeAndDrainOnTerm",
     )
 }
+prior.update('com.nexamall.identity.' + case for case in (
+    "AccountsIT#competingRegistrationsHaveOneWinner",
+    "AccountsIT#oneAddressThreeIndependentDomainsWithNoClientSelectedRights",
+    "CredentialsIT#buyerResetLeavesMerchantAndPendingPlatformUnchanged",
+    "CredentialsIT#disabledCannotResetEvenWithAnUnexpiredCredential",
+    "EmailTest#aliasesAreDistinctAndMalformedInputsAreRejected",
+    "IdentityIT#packagedServiceUsesIsolatedRuntimeRoleAndCorrelatesErrors",
+    "IdentityRaceIT#auditFailureRollsBackThenCommittedResetSurvivesLostResponseAndRestart",
+    "IdentityRaceIT#rolledBackRegistrationNeverHandsOffMailOrLeaksAnException",
+    "IdentityRaceIT#twoProcessesQueueRegistrationActivationAndResendOnTheSameAccount",
+    "PasswordPolicyTest#adaptiveEncodingUsesIndependentSalts",
+    "VerificationIT#attemptsAndExpiryPersistButWrongDomainAndPurposeNeverChangeThem",
+    "VerificationIT#retryAfterDeliveryFailureResendAndLateMail",
+))
 sensitive = re.compile(
     r"example\.invalid|redaction-probe|isolated audit failure|[a-f0-9-]{36}\.[a-z0-9_-]{43}"
-    r"|\{pbkdf2-sha256-600000\}", re.I)
+    r"|\{pbkdf2-sha256-600000\}|eyJ[\w-]+\.[\w-]+\.[\w-]+|NM_(BUYER|MERCHANT|PLATFORM)="
+    r"|[?&](code|code_verifier|otp|password)=|BEGIN (RSA )?PRIVATE KEY", re.I)
 actual = set()
 for report in root.glob("*/target/*-reports/TEST-*.xml"):
     tree = ElementTree.parse(report)
@@ -36,11 +51,11 @@ for report in root.glob("*/target/*-reports/TEST-*.xml"):
         actual.add(identity)
 missing = (expected | prior) - actual
 if missing:
-    raise SystemExit("Missing M5 or M6 cases: " + ", ".join(sorted(missing)))
+    raise SystemExit("Missing baseline cases: " + ", ".join(sorted(missing)))
 added = sum(name.startswith("com.nexamall.identity.") for name in actual)
-if added < 12:
+if added < 30:
     raise SystemExit("Incomplete identity suite")
-print(f"M7-A prior {len(expected | prior)}, identity {added}, skipped 0, output markers 0")
+print(f"M7-B prior {len(expected | prior)}, new {added-12}, identity {added}, skipped 0, output markers 0")
 print(f"M5 baseline {len(expected)}/{len(expected)}, additional tests {len(actual - expected)}")
 for name in sorted(actual - expected):
     print("+", name)

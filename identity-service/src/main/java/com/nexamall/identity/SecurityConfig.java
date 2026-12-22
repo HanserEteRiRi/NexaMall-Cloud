@@ -90,7 +90,8 @@ class SecurityConfig {
         http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(c -> c.disable()).logout(c -> c.disable())
                 .csrf(c -> c.csrfTokenRepository(new CookieCsrfTokenRepository())
-                        .ignoringRequestMatchers(r -> !r.getRequestURI().startsWith("/auth/") && r.getHeader("Cookie") == null && r.getHeader("Origin") == null
+                        .ignoringRequestMatchers(r -> r.getRequestURI().matches("/(buyer|merchant)/(register|activate|forgot|reset)")
+                                && r.getHeader("Cookie") == null && r.getHeader("Origin") == null
                                 && r.getHeader("Sec-Fetch-Site") == null))
                 .authorizeHttpRequests(a -> a.requestMatchers("/health", "/csrf", "/auth/**",
                         "/buyer/register", "/buyer/activate", "/buyer/forgot", "/buyer/reset",

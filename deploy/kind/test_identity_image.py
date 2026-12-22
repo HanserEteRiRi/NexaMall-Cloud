@@ -69,9 +69,16 @@ class IdentityImageTests(unittest.TestCase):
                 patch.object(gate, 'high_delta', return_value=[]), self.assertRaisesRegex(ValueError, 'critical'):
             gate.scan_identity(self.image, {})
 
+    def test_incomplete_identity_upgrade_stops_before_serve(self):
+        with patch.object(gate, 'container', side_effect=['db', '']) as launch, \
+                patch.object(gate, 'run', return_value='8'), patch.object(gate.subprocess, 'run'), \
+                patch.object(gate, 'wait_for'), self.assertRaisesRegex(ValueError, 'Incomplete migration'):
+            gate.smoke('local')
+        self.assertEqual(launch.call_count, 2)
+
     def test_failed_health_probe_removes_containers_and_keeps_credentials_separate(self):
         with patch.object(gate, 'container', side_effect=['db', '', 'api']) as launch, \
-                patch.object(gate, 'run', return_value='3') as run, patch.object(gate.subprocess, 'run'), \
+                patch.object(gate, 'run', return_value='9') as run, patch.object(gate.subprocess, 'run'), \
                 patch.object(gate, 'wait_for', side_effect=[None, TimeoutError]), self.assertRaises(TimeoutError):
             gate.smoke('local')
         db, migration, api = (call.args for call in launch.call_args_list)

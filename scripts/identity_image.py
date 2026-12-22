@@ -12,7 +12,8 @@ import time
 from scan import REPORTS, ROOT, SERVICES, assess, bom, read, require, run, trivy
 
 BASELINE = '0de940d2d62b644ef0b49c1529b6ff3b5df531d2'
-DEPS = ('identity-service', 'spring-boot', 'spring-security-crypto')
+DEPS = ('identity-service', 'spring-boot', 'spring-security-crypto',
+        'spring-security-oauth2-authorization-server', 'java-otp', 'nimbus-jose-jwt')
 
 
 def build():
@@ -51,6 +52,9 @@ def high_delta(reports):
     keys = ('vulnerability', 'component', 'installed', 'fixed')
     baseline = {tuple(v[k] for k in keys) for v in previous}
     require(len(baseline) == 15, 'Unexpected M6-E baseline')
+    a = read(ROOT / 'docs/evidence/m7-a/summary.json')['gate']['high']
+    prior = {tuple(v[k] for k in keys) for v in a}
+    require(len(prior) == 15, 'Unexpected M7-A baseline')
     sources = {}
     for source, report in reports.items():
         for section in report['Results']:
@@ -58,7 +62,7 @@ def high_delta(reports):
                 if v['Severity'] == 'HIGH':
                     key = (v['VulnerabilityID'], v['PkgName'], v['InstalledVersion'], v.get('FixedVersion', ''))
                     sources.setdefault(key, set()).add(source)
-    return [dict(zip(keys, key), sources=sorted(names), in_m6_e=key in baseline)
+    return [dict(zip(keys, key), sources=sorted(names), in_m6_e=key in baseline, in_m7_a=key in prior)
             for key, names in sorted(sources.items())]
 
 
@@ -130,7 +134,7 @@ def smoke(image_id):
                                           SPRING_DATASOURCE_PASSWORD=owner), '--rm')
         migrations = int(run(*psql, '-d', 'identity', '-c',
                              'SELECT count(*) FROM public.flyway_schema_history WHERE success'))
-        require(migrations > 0, 'No successful migrations')
+        require(migrations >= 9, 'Incomplete migration history')
         cid = container(network, image_id, dict(env, SPRING_DATASOURCE_USERNAME='identity_app',
                                                 SPRING_DATASOURCE_PASSWORD=app), '-d')
         stack.callback(run, 'docker', 'rm', '-fv', cid)
