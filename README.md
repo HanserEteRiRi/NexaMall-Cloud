@@ -7,11 +7,17 @@
 > [!IMPORTANT]
 > **V2 升级版持续开发中。** 下文介绍 V2 完整版的产品设计和目标技术栈。当前可在本地验证跨店下单、库存预留、模拟支付、按店退款和消息恢复，具体进度见[开发记录](docs/PROGRESS.md)。支付只接本地模拟渠道，演练不涉及真实资金或配送。
 
+## 买家本人订单查询
+
+买家通过独立身份服务登录后，可经 Spring Cloud Gateway 查询自己的跨店订单。网关核对令牌和账号域，交易服务再次验签，用可信的 UUID 与数字买家号绑定查订单，并在返回前向身份服务核对会话。另一买家与不存在的订单都返回 404，身份服务中断时拒绝读取。网关不提供下单、支付、退款或运维入口。
+
+[复现、信任边界和故障实测](docs/M7-C-RESULTS.md) · [脱敏证据](docs/evidence/m7-c/summary.json)
+
 ## 独立身份服务实验
 
-同一合成邮箱可以分别登录买家、商家与平台。平台账号仅限受控开通并强制绑定 TOTP。使用 `./mvnw -B -ntp -pl identity-service -Pcoverage clean verify` 复现，Windows 使用 `.\mvnw.cmd`。测试会启动临时 PostgreSQL 和独立身份服务进程，模拟收信，执行授权码加 PKCE、设备撤销与跨进程重放测试。无需本机 Docker。
+同一合成邮箱可以分别登录买家、商家与平台。平台账号仅限受控开通并强制绑定 TOTP。使用 `./mvnw -B -ntp -Pcoverage clean verify` 复现，Windows 使用 `.\mvnw.cmd`。测试会启动临时 PostgreSQL 和独立身份服务进程，模拟收信，执行授权码加 PKCE、设备撤销与跨进程重放测试。无需本机 Docker。
 
-[账号生命周期与密码找回](docs/M7-A-RESULTS.md)记录首版约束。[三端登录与撤销实测](docs/M7-B-RESULTS.md)给出当前密钥注入、回调、会话状态和复算步骤。身份服务只监听回环地址。未接入真实邮件、交易入口、商户经营权或网关。
+[账号生命周期与密码找回](docs/M7-A-RESULTS.md)记录首版约束。[三端登录与撤销实测](docs/M7-B-RESULTS.md)给出当前密钥注入、回调、会话状态和复算步骤。身份服务只监听回环地址。未接入真实邮件、交易写入口、正式经营授权或公网部署。
 
 ## 一次付款，两家店铺
 
@@ -127,9 +133,10 @@ trivy image --disable-telemetry --download-java-db-only
 python scripts/scan.py --self-test
 python scripts/scan.py
 python scripts/identity_image.py
+python scripts/gateway_image.py
 ```
 
-target/supply 保存 Java 聚合 CycloneDX 清单、原四个镜像清单、Trivy JSON 与 gate.json。身份镜像单独构建、扫描和启动，结果见 identity.cdx.json、identity-scan.json、identity-gate.json。原四服务交付清单不含身份镜像。扫描按每份报告统计，包含重复出现的共享组件。已有修复版本的 CRITICAL 阻断，其他等级及暂无修复的发现均保留报告，依赖升级、基础镜像变更或数据库更新后复查。没有按漏洞编号设置豁免。扫描结果用于筛查，仍需核实实际可达性。缺库、库超期、组件不完整、镜像错配或命令失败都不能判为通过。离线样例只验证判定逻辑。
+target/supply 保存 Java 聚合 CycloneDX 清单、原四个镜像清单、Trivy JSON 与 gate.json。身份镜像单独构建、扫描和启动，结果见 identity.cdx.json、identity-scan.json、identity-gate.json。随后独立验证网关镜像，见 gateway.cdx.json、gateway-scan.json 和 gateway-gate.json。旧四服务的签名交付清单没有扩展到身份和网关。扫描按每份报告统计，包含重复出现的共享组件。已有修复版本的 CRITICAL 阻断，其他等级及暂无修复的发现均保留报告，依赖升级、基础镜像变更或数据库更新后复查。没有按漏洞编号设置豁免。扫描结果用于筛查，仍需核实实际可达性。缺库、库超期、组件不完整、镜像错配或命令失败都不能判为通过。离线样例只验证判定逻辑。
 
 [Verify](.github/workflows/verify.yml) 在推送、拉取请求或手动触发时执行。quality 作业上传 SpotBugs 与覆盖率，images 作业上传同一批镜像的元数据、运行采样、场景摘要和清单扫描。产物名称含提交 SHA。没有发布镜像、部署或签名步骤。
 
