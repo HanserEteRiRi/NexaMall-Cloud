@@ -90,7 +90,7 @@
                         <phase>generate-test-sources</phase>
                         <goals><goal>add-test-source</goal></goals>
                         <configuration>
-                            <sources><source>${project.basedir}/../quality/fixtures</source></sources>
+                            <sources><source>${project.basedir}/../quality/fixtures</source><source>${project.basedir}/../quality/merchant-fixtures</source></sources>
                         </configuration>
                     </execution>
                 </executions>
@@ -105,6 +105,7 @@
                 <configuration>
                     <systemPropertyVariables>
                         <trade.jar>${project.basedir}/../trade-service/target/trade-service-${project.version}.jar</trade.jar>
+                        <merchant.jar>${project.basedir}/../merchant-service/target/merchant-service-${project.version}.jar</merchant.jar>
                         <gateway.jar>${project.basedir}/../gateway-service/target/gateway-service-${project.version}.jar</gateway.jar>
                         <identity.jar>${project.build.directory}/${project.build.finalName}.jar</identity.jar>
                     </systemPropertyVariables>

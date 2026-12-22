@@ -66,7 +66,8 @@ class SecurityConfig {
         values.put("response_types_supported",java.util.List.of("code"));
         values.put("token_endpoint_auth_methods_supported",java.util.List.of("none"));
         values.put("code_challenge_methods_supported",java.util.List.of("S256"));
-        values.put("scopes_supported",java.util.List.of("openid","buyer.read","merchant.read","platform.read"));
+        values.put("scopes_supported",java.util.List.of("openid","buyer.read","merchant.read","platform.read",
+                "merchant.write","platform.review"));
     }
 
     @Bean

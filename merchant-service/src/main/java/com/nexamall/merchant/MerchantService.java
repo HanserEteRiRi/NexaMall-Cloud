@@ -1,0 +1,77 @@
+package com.nexamall.merchant;
+
+import static com.nexamall.merchant.Rejected.require;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+
+import com.nexamall.access.MerchantRoute;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+class MerchantService {
+    static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+    private final CategoryMapper categories;
+    private final Commands commands;
+
+    MerchantService(CategoryMapper categories, Commands commands) {
+        this.categories = categories;
+        this.commands = commands;
+    }
+
+    @Transactional(timeout = 3)
+    public String execute(Actor actor, MerchantRoute route, String path, String key, Map<String,Object> body) {
+        if (route.write()) commands.lock(actor.domain() + actor.id());
+        if (route.area().equals("platform")) require(commands.reviewer(actor.id()), 403);
+        if (!route.write()) return JSON.writeValueAsString(read(actor, route.name(), path));
+
+        byte[] fingerprint = fingerprint(path, body);
+        var stored = commands.find(actor.domain(), actor.id(), route.name(), key, fingerprint);
+        if (stored != null) {
+            require(stored.matches(), 409);
+            return stored.reply();
+        }
+        String reply = JSON.writeValueAsString(write(actor, route.name(), path, body));
+        commands.remember(actor.domain(), actor.id(), route.name(), key, fingerprint, reply);
+        return reply;
+    }
+
+    private Object read(Actor actor, String name, String path) {
+        return switch (name) {
+            case "categories" -> categories.selectList(null).stream().map(Category::code).sorted().toList();
+            case "reviewer" -> Map.of("authorized", true);
+            default -> throw new Rejected(404);
+        };
+    }
+
+    private Object write(Actor actor, String name, String path, Map<String,Object> body) {
+        return switch (name) {
+            case "upload" -> upload(actor, body);
+            default -> throw new Rejected(404);
+        };
+    }
+
+    private Object upload(Actor actor, Map<String,Object> fields) {
+        require(fields.keySet().equals(Set.of("type","content")) && "text/plain".equals(fields.get("type")), 400);
+        if (!(fields.get("content") instanceof String s) || !s.matches("SYNTHETIC-[A-Za-z0-9 _-]{1,4086}"))
+            throw new Rejected(400);
+        require(commands.materials(actor.id()) < 16, 409);
+        String id = UUID.randomUUID().toString();
+        commands.upload(id, actor.id(), s.getBytes(StandardCharsets.US_ASCII));
+        return Map.of("id", id);
+    }
+
+    private static byte[] fingerprint(String path, Map<String,Object> body) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(
+                    JSON.writeValueAsBytes(List.of(path, new TreeMap<>(body))));
+        } catch (NoSuchAlgorithmException unsupported) {
+            throw new IllegalStateException(unsupported);
+        }
+    }
+}

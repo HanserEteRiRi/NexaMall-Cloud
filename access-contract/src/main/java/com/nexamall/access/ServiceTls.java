@@ -56,7 +56,7 @@ public final class ServiceTls {
 
     private static void checkRole(X509Certificate leaf, String role) throws CertificateException {
         var names = leaf.getSubjectAlternativeNames();
-        if (role == null || !Set.of("identity", "trade", "gateway").contains(role)
+        if (role == null || !Set.of("identity", "trade", "gateway", "merchant").contains(role)
                 || leaf.getBasicConstraints() >= 0 || names == null) {
             throw new CertificateException("Invalid service identity");
         }

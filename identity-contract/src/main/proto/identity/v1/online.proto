@@ -20,3 +20,14 @@ message OnlineRequest {
 message OnlineReply {
   optional bool active = 1;
 }
+
+// Dedicated merchant mTLS listener. Never log this message.
+service MerchantOnline {
+  rpc Check(MerchantOnlineRequest) returns (OnlineReply);
+}
+
+message MerchantOnlineRequest {
+  string request_id = 1;
+  string access_token = 2;
+  string area = 3; // Exactly "merchant" or "platform".
+}

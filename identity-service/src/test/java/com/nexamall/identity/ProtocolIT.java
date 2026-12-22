@@ -38,6 +38,8 @@ class ProtocolIT {
         assertEquals(ISSUER + "/oauth2/authorize", metadata.get("authorization_endpoint"));
         assertEquals(ISSUER + "/oauth2/token", metadata.get("token_endpoint"));
         assertEquals(ISSUER + "/oauth2/jwks", metadata.get("jwks_uri"));
+        assertEquals(List.of("openid", "buyer.read", "merchant.read", "platform.read",
+                "merchant.write", "platform.review"), metadata.get("scopes_supported"));
         var keys = app.get("/oauth2/jwks");
         assertEquals(200, keys.statusCode());
         var jwks = JWKSet.parse(keys.body());
@@ -92,6 +94,7 @@ class ProtocolIT {
             var db = lab.db();
             String subject = db.queryForObject("SELECT id::text FROM identity.account WHERE domain='BUYER'", String.class);
             String sid = db.queryForObject("SELECT id::text FROM identity.browser", String.class);
+            assertEquals("buyer.read openid", db.queryForObject("SELECT scopes FROM identity.grant_code", String.class));
             verify(access, keys, subject, sid, "access", "buyer-api", null);
             verify(id, keys, subject, sid, "id", "buyer-pc", client.nonce);
             refused(client.exchange(browser, app, code));
@@ -111,6 +114,25 @@ class ProtocolIT {
             login(lab, app, browser);
             assertEquals(401, new Oidc("merchant").request(browser, app).statusCode());
             assertEquals(401, new Oidc("platform").request(browser, app).statusCode());
+            for (String area : List.of("merchant", "platform")) {
+                assertEquals(401, new Oidc(area, true).request(browser, app).statusCode());
+            }
+            for (var entry : Map.of(
+                    "buyer", List.of("openid buyer.read merchant.write", "openid buyer.read platform.review",
+                            "openid buyer.read buyer.write"),
+                    "merchant", List.of("openid merchant.read platform.review", "openid merchant.write",
+                            "merchant.read merchant.write", "openid merchant.read merchant.write merchant.write"),
+                    "platform", List.of("openid platform.read merchant.write", "openid platform.review",
+                            "platform.read platform.review")).entrySet()) {
+                var attempt = new Oidc(entry.getKey());
+                for (String scope : entry.getValue()) {
+                    var request = attempt.parameters();
+                    request.put("scope", scope);
+                    var denied = attempt.request(browser, app, request);
+                    assertEquals(400, denied.statusCode());
+                    refused(denied);
+                }
+            }
             for (String name : List.of("state", "nonce", "code_challenge", "code_challenge_method")) {
                 var fields = client.parameters();
                 fields.remove(name);
@@ -132,7 +154,7 @@ class ProtocolIT {
     void exchangeBindsCodeToClientCallbackAndVerifierAndRequiresSupportedGrant() throws Exception {
         try (var lab = new IdentityLab(); var app = lab.start(); var browser = new Browser()) {
             login(lab, app, browser);
-            for (String field : List.of("code_verifier", "client_id", "redirect_uri", "password", "refresh_token")) {
+            for (String field : List.of("code_verifier", "client_id", "redirect_uri", "password", "refresh_token", "scope")) {
                 var client = new Oidc("buyer");
                 String code = client.authorize(browser, app);
                 var form = client.form(code);
@@ -144,6 +166,7 @@ class ProtocolIT {
                         form.put("redirect_uri", other.callback);
                     }
                     case "redirect_uri" -> form.put(field, other.callback);
+                    case "scope" -> form.put(field, "openid buyer.read merchant.write");
                     default -> form.put("grant_type", field);
                 }
                 refused(browser.postWithoutCsrf(app, "/oauth2/token", form));

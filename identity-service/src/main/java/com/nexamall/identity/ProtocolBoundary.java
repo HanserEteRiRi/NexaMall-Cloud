@@ -30,7 +30,7 @@ final class ProtocolBoundary extends OncePerRequestFilter {
                 && r.getParameter("nonce").matches("[a-zA-Z0-9._~-]{24,128}")
                 && "S256".equals(r.getParameter("code_challenge_method"))
                 && r.getParameter("code_challenge").matches("[a-zA-Z0-9_-]{43}")
-                && Set.of("openid "+pc.scope(),pc.scope()+" openid").contains(r.getParameter("scope"));
+                && pc.accepts(r.getParameter("scope"));
     }
 
     private static boolean exchange(HttpServletRequest r) {

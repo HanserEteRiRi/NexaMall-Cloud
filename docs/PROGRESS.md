@@ -627,3 +627,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 基线 fa3f21f，新增 merchant-service，Java 25、Boot、MyBatis-Plus、PostgreSQL 与 Flyway 复用父工程。V1 初始化合成类目 COMPUTER、DIGITAL、FOOD，不初始化审核员和负责人。商户 UUID 与身份主体分开，负责人关系限定可信 issuer、MERCHANT 与 sub。
 - merchant_migrate 与 merchant_app 使用不同 SCRAM 凭据，应用通过 MyBatis-Plus 读取类目，不能授权审核员、改变既有材料、读取迁移历史、执行 DDL 或跨库连接。进程覆盖纳入原 JaCoCo 合并。材料只允许插入编号、归属和 1 至 4096 字节内容。
 - 离线运行 scripts/check_boundaries.py 8 个正反场景通过。限内存 -pl merchant-service -am -Pcoverage verify，架构 1 项与独立 JVM、真实 PostgreSQL 2 项通过，含重复迁移和互换角色拒绝，SpotBugs 零报告。无 Docker 或 WSL。
+
+## M7-D.2 受保护的商户读写
+
+- V10 保存实际授权范围，旧码回填 openid 与本域 read。商家显式申请 merchant.write，平台显式申请 platform.review 且另查受控 reviewer 表。最小写入口为合成材料，网关按方法、路径、来源、长度、类型及幂等键放行，清除 Cookie 和外部身份头。保留旧买家 GET 限制。
+- 商户仅接受 gateway 证书，自验 JWT，独立 mTLS gRPC 只允许 merchant 证书核对商家或平台。在线检查 1.5 秒、无重试，成功后才开始本地事务。撤销先于检查则拒绝，检查后开始的写入可能先于撤销完成或在撤销后提交，两个库无原子性。重放也重新校验。按域和 sub 的事务锁串行同主体命令，键含操作，指纹含路径与有序业务字段。
+- 分批 verify，商户架构及数据库 3 项、身份单测 4 项、迁移和协议 5 项、网关 23 项、MerchantAccessIT 1 项通过，SpotBugs 零报告。真实 PKCE 和平台 TOTP，网关前置拒绝 4 次，未授权审核员 403，授权后 200，材料同键重放仍 1 行，参数冲突 409，退出后新写及重放 401，身份中断 503。

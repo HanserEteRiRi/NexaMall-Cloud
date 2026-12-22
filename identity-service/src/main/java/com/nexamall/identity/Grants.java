@@ -56,13 +56,15 @@ class Grants implements OAuth2AuthorizationService {
         var access=auth.getAccessToken();
         if (access==null && !issued.isInvalidated()) {
             OAuth2AuthorizationRequest r=auth.getAttribute(OAuth2AuthorizationRequest.class.getName());
-            if (r==null) throw invalid();
+            var granted=auth.getAuthorizedScopes();
+            if (r==null || !pc.accepts(granted) || !granted.equals(r.getScopes())) throw invalid();
             db.update("""
-                    INSERT INTO identity.grant_code(id,selector,browser,client,nonce,challenge,issued,expires)
-                    VALUES(?,?,?,?,?,?,?,?)
+                    INSERT INTO identity.grant_code(id,selector,browser,client,nonce,challenge,issued,expires,scopes)
+                    VALUES(?,?,?,?,?,?,?,?,?)
                     """,auth.getId(),Login.digest(code.getTokenValue()),user.id(),pc.id(),
                     r.getAdditionalParameters().get("nonce"),r.getAdditionalParameters().get("code_challenge"),
-                    java.sql.Timestamp.from(code.getIssuedAt()),java.sql.Timestamp.from(code.getExpiresAt()));
+                    java.sql.Timestamp.from(code.getIssuedAt()),java.sql.Timestamp.from(code.getExpiresAt()),
+                    String.join(" ",new TreeSet<>(granted)));
             db.update("UPDATE identity.browser SET seen=clock_timestamp() WHERE id=?",user.id());
             audit(user,"AUTHORIZED");
         } else {
@@ -88,7 +90,9 @@ class Grants implements OAuth2AuthorizationService {
             var pc=clients.pc(rs.getString("client"));
             var user=sessions.active(rs.getObject("browser",UUID.class),pc.domain());
             if (user==null) return null;
-            var scopes=Set.of("openid",pc.scope());
+            String saved=rs.getString("scopes");
+            if (!pc.accepts(saved)) return null;
+            var scopes=Set.of(saved.split(" "));
             var request=OAuth2AuthorizationRequest.authorizationCode().clientId(pc.id())
                     .authorizationUri(SecurityConfig.ISSUER+"/oauth2/authorize").redirectUri(pc.callback())
                     .scopes(scopes).additionalParameters(Map.of("nonce",rs.getString("nonce"),

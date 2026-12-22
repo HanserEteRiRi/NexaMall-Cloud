@@ -38,8 +38,19 @@ final class Oidc {
     final String callback;
     private final String area;
 
+    private final String scopes;
+
     Oidc(String area) {
+        this(area, false);
+    }
+
+    Oidc(String area, boolean write) {
         this.area = area;
+        scopes = "openid " + area + ".read" + (write ? switch (area) {
+            case "merchant" -> " merchant.write";
+            case "platform" -> " platform.review";
+            default -> throw new IllegalArgumentException("No write scope");
+        } : "");
         int port = switch (area) {
             case "buyer" -> 9101;
             case "merchant" -> 9102;
@@ -65,7 +76,7 @@ final class Oidc {
 
     Map<String, String> parameters() {
         return new HashMap<>(Map.of("client_id", area + "-pc", "response_type", "code", "redirect_uri", callback,
-                "scope", "openid " + area + ".read", "state", state, "nonce", nonce,
+                "scope", scopes, "state", state, "nonce", nonce,
                 "code_challenge", challenge(), "code_challenge_method", "S256"));
     }
 

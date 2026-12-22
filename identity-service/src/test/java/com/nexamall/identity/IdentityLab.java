@@ -132,7 +132,7 @@ final class IdentityLab implements AutoCloseable {
         }
         var builder = new ProcessBuilder(command).redirectErrorStream(true);
         var env = builder.environment();
-        env.keySet().removeIf(key -> key.startsWith("SPRING_") || key.startsWith("IDENTITY_"));
+        env.keySet().removeIf(key -> key.startsWith("SPRING_") || key.startsWith("IDENTITY_") || key.startsWith("NM_"));
         env.put("IDENTITY_SIGNING_KEY", signingKey);
         env.put("IDENTITY_WRAP_KEY", wrapKey);
         env.putAll(options);

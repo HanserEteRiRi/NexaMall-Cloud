@@ -18,7 +18,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 
 final class EdgeChild implements AutoCloseable {
-    private static final List<String> PREFIXES = List.of("SPRING_", "IDENTITY_", "TRADE_", "ORDER_", "GATEWAY_", "NM_");
+    private static final List<String> PREFIXES = List.of("SPRING_", "IDENTITY_", "TRADE_", "ORDER_", "GATEWAY_", "NM_", "MERCHANT_");
     private final Process process;
     private final Thread reader;
     private final StringBuffer output = new StringBuffer();
@@ -29,6 +29,7 @@ final class EdgeChild implements AutoCloseable {
 
     EdgeChild(String service, Map<String, String> options) throws Exception {
         String marker = switch (service) {
+            case "merchant" -> "merchant-http";
             case "trade" -> "orders";
             case "gateway" -> "gateway";
             default -> throw new IllegalArgumentException("Unknown edge service");
@@ -48,7 +49,7 @@ final class EdgeChild implements AutoCloseable {
         var env = builder.environment();
         env.keySet().removeIf(key -> PREFIXES.stream().anyMatch(key.toUpperCase(Locale.ROOT)::startsWith));
         env.putAll(options);
-        env.put(service.equals("trade") ? "ORDER_EXIT_ON_EOF" : "GATEWAY_EXIT_ON_EOF", "true");
+        env.put((service.equals("trade") ? "ORDER" : service.toUpperCase(Locale.ROOT)) + "_EXIT_ON_EOF", "true");
         process = builder.start();
         try {
             reader = Thread.startVirtualThread(() -> capture(pattern));

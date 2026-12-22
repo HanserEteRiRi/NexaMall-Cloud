@@ -65,7 +65,9 @@ final class GatewayIT {
     private volatile String expectedBearer;
     private volatile String upstreamId;
     private volatile List<String> upstreamNames;
-    private HttpServer identity, orders, alternate;
+    private HttpServer identity, orders, alternate, merchant;
+    private static final String MATERIALS="/api/merchant/materials";
+    private static final String PROBE="{\"sample\":\"redaction-probe\"}";
     private final AtomicInteger canaryHits=new AtomicInteger();
     private TestPki pki;
     private RSAKey key;
@@ -83,6 +85,9 @@ final class GatewayIT {
         identity = ServiceTls.server(pki.dir("identity"), "identity", "gateway", 0);
         identity.createContext("/", this::status);
         identity.start();
+        merchant=ServiceTls.server(pki.dir("merchant"),"merchant","gateway",0);
+        merchant.createContext("/",this::merchantRequest);
+        merchant.start();
         orders = ServiceTls.server(pki.dir("trade"), "trade", "gateway", 0);
         alternate = ServiceTls.server(pki.dir("trade"),"trade","gateway",0);
         for (var server:List.of(orders,alternate)) {
@@ -125,6 +130,7 @@ final class GatewayIT {
         env.put("ORDER_ALT_PORT",String.valueOf(alternate.getAddress().getPort()));
         env.put("ORDER_PORT", String.valueOf(orders.getAddress().getPort()));
         env.put("IDENTITY_PORT", String.valueOf(identity.getAddress().getPort()));
+        env.put("MERCHANT_PORT", String.valueOf(merchant.getAddress().getPort()));
         env.put("IDENTITY_PUBLIC_KEY", Base64.getEncoder().encodeToString(key.toRSAPublicKey().getEncoded()));
         gateway = builder.start();
         var ready = new CompletableFuture<Integer>();
@@ -222,6 +228,74 @@ final class GatewayIT {
             assertEquals(200,response.statusCode());
         }
         assertEquals(2,canaryHits.get()-before);
+    }
+
+    private void merchantRequest(HttpExchange exchange) throws IOException {
+        calls.incrementAndGet();
+        try (exchange) {
+            var headers=exchange.getRequestHeaders();
+            upstreamId=headers.getFirst("X-Request-Id");
+            boolean valid=List.of(expectedBearer).equals(headers.get("Authorization"))
+                    && !headers.containsKey("X-User-Id") && !headers.containsKey("Cookie");
+            if ("POST".equals(exchange.getRequestMethod())) {
+                valid=valid && MATERIALS.equals(exchange.getRequestURI().toString())
+                        && List.of("submit_1").equals(headers.get("Idempotency-Key"))
+                        && List.of("application/json").equals(headers.get("Content-Type"))
+                        && PROBE.equals(new String(exchange.getRequestBody().readAllBytes(),UTF_8));
+            } else {
+                valid=valid && List.of("/api/merchant/categories","/api/platform/reviewer")
+                        .contains(exchange.getRequestURI().toString());
+            }
+            exchange.sendResponseHeaders(valid?204:400,-1);
+        }
+    }
+
+    @Test
+    void merchantAndReviewerReadsRequireTheirOwnScopes() throws Exception {
+        String categories="/api/merchant/categories", reviewer="/api/platform/reviewer";
+        denied(403,"GET",categories,sign(claims("buyer")));
+        denied(403,"GET",reviewer,sign(claims("platform")));
+        denied(404,"GET",MATERIALS,sign(claims("merchant")));
+        denied(404,"POST",categories,sign(claims("merchant")));
+        assertEquals(204,request("GET",categories,sign(claims("merchant"))).statusCode());
+        String auth=sign(claims("platform").claim("scope",List.of("openid","platform.read","platform.review")));
+        assertEquals(204,request("GET",reviewer,auth).statusCode());
+    }
+
+    private HttpResponse<String> submit(String token,HttpRequest.BodyPublisher body,String... headers) throws Exception {
+        expectedBearer=token;
+        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+MATERIALS))
+                .timeout(Duration.ofSeconds(10)).POST(body).header("Authorization",token)
+                .header("Content-Type","application/json").header("Idempotency-Key","submit_1")
+                .header("X-User-Id","fake").header("X-Request-Id","fake");
+        if (headers.length>0) request.headers(headers);
+        return http.send(request.build(),HttpResponse.BodyHandlers.ofString(UTF_8));
+    }
+
+    @Test
+    void onlyBoundedMerchantWritesReachMutualTlsUpstreamWithoutCookies() throws Exception {
+        String origin="http://127.0.0.1:9102";
+        String method="Access-Control-Request-Method", fields="Access-Control-Request-Headers";
+        String allowed="idempotency-key, Authorization, Content-Type";
+        assertEquals(204,request("OPTIONS",MATERIALS,null,"Origin",origin,method,"POST",fields,allowed).statusCode());
+        denied(403,"OPTIONS",MATERIALS,null,"Origin",origin,method,"POST",fields,allowed+",Cookie");
+        denied(403,"OPTIONS",MATERIALS,null,"Origin","http://127.0.0.1:9103",method,"POST",fields,allowed);
+        String token=sign(claims("merchant").claim("scope",List.of("openid","merchant.read","merchant.write")));
+        int before=calls.get();
+        var body=HttpRequest.BodyPublishers.ofString(PROBE);
+        assertEquals(403,submit(sign(claims("merchant")),body).statusCode());
+        assertEquals(403,submit(sign(claims("buyer")),body).statusCode());
+        assertEquals(400,submit(token,body,"Idempotency-Key","second").statusCode());
+        assertEquals(400,submit(token,body,"Content-Encoding","gzip").statusCode());
+        assertEquals(400,submit(token,HttpRequest.BodyPublishers.ofInputStream(
+                ()->new java.io.ByteArrayInputStream(PROBE.getBytes(UTF_8)))).statusCode());
+        assertEquals(400,submit(token,HttpRequest.BodyPublishers.ofString("x".repeat(16385))).statusCode());
+        assertEquals(before,calls.get());
+        var response=submit(token,body,"Origin",origin,"Cookie","session=test");
+        assertEquals(204,response.statusCode());
+        assertEquals(List.of(origin),response.headers().allValues("Access-Control-Allow-Origin"));
+        assertEquals(requestId(response),upstreamId);
+        assertEquals(before+1,calls.get());
     }
 
     private void status(HttpExchange exchange) throws IOException {
@@ -441,6 +515,7 @@ final class GatewayIT {
             if (alternate != null) alternate.stop(0);
             if (orders != null) orders.stop(0);
             if (identity != null) identity.stop(0);
+            if (merchant != null) merchant.stop(0);
         }
     }
 }

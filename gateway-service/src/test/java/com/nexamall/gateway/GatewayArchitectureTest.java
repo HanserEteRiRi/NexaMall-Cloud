@@ -14,6 +14,6 @@ class GatewayArchitectureTest {
         noClasses().should().dependOnClassesThat().resideInAnyPackage(
                 "java.sql..","javax.sql..","org.springframework.jdbc..","org.postgresql..","io.r2dbc..",
                 "com.nexamall.identity..","com.nexamall.trade..","com.nexamall.inventory..",
-                "com.nexamall.payment..","com.nexamall.channel..").check(output);
+                "com.nexamall.merchant..","com.nexamall.payment..","com.nexamall.channel..").check(output);
     }
 }

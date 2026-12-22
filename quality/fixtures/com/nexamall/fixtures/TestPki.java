@@ -39,7 +39,7 @@ public final class TestPki {
                 .addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.keyCertSign))
                 .build(signer.build(ca.getPrivate()));
         int serial = 2;
-        for (String role : List.of("identity", "trade", "gateway")) {
+        for (String role : List.of("identity", "trade", "gateway", "merchant")) {
             var keys = generator.generateKeyPair();
             var names = new GeneralNames(new GeneralName[] {
                     new GeneralName(GeneralName.dNSName, role + ".test"),

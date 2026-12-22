@@ -6,6 +6,7 @@ import org.springframework.cloud.gateway.filter.RouteToRequestUrlFilter;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import com.nexamall.access.AccessPolicy;
+import com.nexamall.access.MerchantRoute;
 import java.util.*;
 
 import org.slf4j.LoggerFactory;
@@ -22,6 +23,9 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.csrf.CsrfWebFilter;
+import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
 import org.springframework.web.server.*;
 import reactor.core.publisher.Mono;
 
@@ -62,7 +66,9 @@ public class GatewayApplication {
     }
 
     private final Buckets addresses=new Buckets(2048,160,80,System::nanoTime);
-    private final Buckets paths=new Buckets(4,100,50,System::nanoTime);
+    private final Buckets paths=new Buckets(64,100,50,System::nanoTime);
+    private static final String MERCHANT_ROUTE=MerchantRoute.class.getName();
+    private static final String KEY="Idempotency-Key";
     private final java.util.concurrent.ConcurrentMap<String,java.util.concurrent.atomic.LongAdder> counts=
             new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -78,7 +84,7 @@ public class GatewayApplication {
 
     @Bean
     @Order(-200)
-    WebFilter ingress() {
+    WebFilter ingress(@Value("${MERCHANT_PORT:0}") int merchantPort) {
         return (exchange,chain)->{
             long start=System.nanoTime();
             var req=exchange.getRequest();
@@ -87,22 +93,26 @@ public class GatewayApplication {
             headers.set("X-Request-Id",id);
             headers.setCacheControl("no-store");
             String path=req.getURI().getRawPath();
+            var input=req.getHeaders();
+            boolean preflight=req.getMethod()==HttpMethod.OPTIONS;
+            String method=preflight ? Objects.toString(input.getFirst(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD),"")
+                    : req.getMethod().name();
+            MerchantRoute merchant=merchantPort>0 ? MerchantRoute.match(method,path) : null;
+            boolean write=merchant!=null && merchant.write();
             boolean orders=ORDER.matcher(path).matches();
-            String area=orders ? "buyer" : AREAS.stream().filter(a->path.equals("/api/"+a+"/status"))
+            String area=merchant!=null ? merchant.area() : orders ? "buyer" : AREAS.stream().filter(a->path.equals("/api/"+a+"/status"))
                     .findFirst().orElse("unknown");
-            String route=orders ? "buyer-orders" : area+"-status";
+            String route=merchant!=null ? merchant.name() : orders ? "buyer-orders" : area+"-status";
             exchange.getResponse().beforeCommit(()->{
                 record(exchange,id,route,start);
                 return Mono.empty();
             });
             var socket=req.getRemoteAddress();
             if (socket==null || !addresses.take(socket.getAddress().getHostAddress())) return stop(exchange,429);
-            boolean preflight=req.getMethod()==HttpMethod.OPTIONS;
-            if ((!preflight && req.getMethod()!=HttpMethod.GET) || req.getURI().getRawQuery()!=null
+            if ((!preflight && !write && req.getMethod()!=HttpMethod.GET) || req.getURI().getRawQuery()!=null
                     || area.equals("unknown")) return stop(exchange,404);
             if (!paths.take(route)) return stop(exchange,429);
 
-            var input=req.getHeaders();
             var origins=input.getOrEmpty(HttpHeaders.ORIGIN);
             headers.setVary(List.of("Origin","Access-Control-Request-Method","Access-Control-Request-Headers"));
             if (preflight || !origins.isEmpty()) {
@@ -111,10 +121,13 @@ public class GatewayApplication {
                 if (preflight) {
                     var methods=input.getOrEmpty(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD);
                     var requested=input.getOrEmpty(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS);
-                    if (!methods.equals(List.of("GET")) || requested.size()!=1
-                            || !"authorization".equalsIgnoreCase(requested.getFirst().trim())) return stop(exchange,403);
-                    headers.setAccessControlAllowMethods(List.of(HttpMethod.GET));
-                    headers.setAccessControlAllowHeaders(List.of("Authorization"));
+                    var expected=write ? HttpMethod.POST : HttpMethod.GET;
+                    var fields=write ? List.of(HttpHeaders.AUTHORIZATION,HttpHeaders.CONTENT_TYPE,KEY)
+                            : List.of(HttpHeaders.AUTHORIZATION);
+                    if (!methods.equals(List.of(expected.name())) || requested.size()!=1
+                            || !exactHeaders(requested.getFirst(),fields)) return stop(exchange,403);
+                    headers.setAccessControlAllowMethods(List.of(expected));
+                    headers.setAccessControlAllowHeaders(fields);
                     headers.setAccessControlAllowOrigin(allowed);
                     exchange.getResponse().setStatusCode(HttpStatus.NO_CONTENT);
                     return exchange.getResponse().setComplete();
@@ -124,19 +137,54 @@ public class GatewayApplication {
             }
             var auth=input.getOrEmpty(HttpHeaders.AUTHORIZATION);
             if (auth.size()!=1 || !auth.getFirst().matches("(?i)Bearer [A-Za-z0-9_.-]+")) return stop(exchange,401);
+            if (merchant!=null) {
+                if (!validPayload(input,write)) return stop(exchange,400);
+                exchange.getAttributes().put(MERCHANT_ROUTE,merchant);
+            }
             var clean=req.mutate().headers(h->{
                 h.clear();
                 h.set(HttpHeaders.AUTHORIZATION,"Bearer "+auth.getFirst().substring(7));
                 h.set("X-Request-Id",id);
+                if (write) {
+                    h.setContentType(MediaType.APPLICATION_JSON);
+                    h.setContentLength(input.getContentLength());
+                    h.set(KEY,input.getFirst(KEY));
+                }
             }).build();
             return chain.filter(exchange.mutate().request(clean).build()).timeout(java.time.Duration.ofSeconds(6))
                     .onErrorResume(e->stop(exchange,503));
         };
     }
 
+    private static boolean exactHeaders(String requested,List<String> allowed) {
+        var remaining=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        remaining.addAll(allowed);
+        for (String field:requested.split(",",-1)) if (!remaining.remove(field.trim())) return false;
+        return remaining.isEmpty();
+    }
+
+    private static boolean validPayload(HttpHeaders input,boolean write) {
+        if (input.containsHeader(HttpHeaders.TRANSFER_ENCODING) || input.containsHeader(HttpHeaders.CONTENT_ENCODING))
+            return false;
+        var lengths=input.getOrEmpty(HttpHeaders.CONTENT_LENGTH);
+        if (!write) return lengths.isEmpty() || lengths.equals(List.of("0"));
+        var types=input.getOrEmpty(HttpHeaders.CONTENT_TYPE);
+        var keys=input.getOrEmpty(KEY);
+        return types.size()==1 && MediaType.APPLICATION_JSON_VALUE.equalsIgnoreCase(types.getFirst())
+                && keys.size()==1 && keys.getFirst().matches("[A-Za-z0-9_-]{1,64}")
+                && lengths.size()==1 && lengths.getFirst().matches("[1-9][0-9]{0,4}") && input.getContentLength()<=16384;
+    }
+
     @Bean
     SecurityWebFilterChain security(ServerHttpSecurity http) {
         return http.authorizeExchange(a->a.anyExchange().authenticated())
+                .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
+                .csrf(c->c.requireCsrfProtectionMatcher(exchange->{
+                    // Ingress strips cookies and requires an explicit Bearer token on these writes.
+                    MerchantRoute route=exchange.getAttribute(MERCHANT_ROUTE);
+                    return route!=null && route.write() ? ServerWebExchangeMatcher.MatchResult.notMatch()
+                            : CsrfWebFilter.DEFAULT_CSRF_MATCHER.matches(exchange);
+                }))
                 .oauth2ResourceServer(o->o.jwt(Customizer.withDefaults())
                         .authenticationEntryPoint((e,x)->stop(e,401)))
                 .logout(l->l.disable()).requestCache(c->c.disable()).build();
@@ -144,6 +192,7 @@ public class GatewayApplication {
 
     @Bean
     RouteLocator routes(RouteLocatorBuilder builder,@Value("${IDENTITY_PORT:9081}") int port,
+            @Value("${MERCHANT_PORT:0}") int merchantPort,
             @Value("${ORDER_PORT:0}") int orderPort,@Value("${ORDER_ALT_PORT:0}") int alternate,
             @Value("${ORDER_CANARY:false}") boolean canary,@Value("${ORDER_CONCURRENCY:8}") int concurrency,
             @Value("${USER_BURST:32}") int burst,@Value("${USER_REFILL:16}") int refill) {
@@ -157,6 +206,17 @@ public class GatewayApplication {
             routes.route(area+"-status",r->r.path("/api/"+area+"/status").and().method(HttpMethod.GET)
                     .filters(f->f.filter(permission(area,users,null)).setPath("/internal/"+area+"/status"))
                     .uri("https://127.0.0.1:"+port));
+        }
+        if (merchantPort>0) {
+            routes.route("merchant-service",r->r.predicate(e->e.getAttribute(MERCHANT_ROUTE)!=null)
+                    .filters(f->f.filter((e,chain)->e.<JwtAuthenticationToken>getPrincipal().flatMap(p->{
+                        MerchantRoute route=e.getRequiredAttribute(MERCHANT_ROUTE);
+                        var jwt=p.getToken();
+                        if (!route.permits(jwt)) return stop(e,403);
+                        if (!users.take(route.area()+"."+jwt.getSubject())) return stop(e,429);
+                        return chain.filter(e);
+                    })))
+                    .uri("https://127.0.0.1:"+merchantPort));
         }
         if (orderPort>0) {
             routes.route("buyer-orders",r->r.path("/api/buyer/orders/{id}").and().method(HttpMethod.GET)
