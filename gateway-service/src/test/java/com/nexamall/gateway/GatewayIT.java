@@ -64,7 +64,7 @@ final class GatewayIT {
     private volatile String expectedBearer;
     private volatile String upstreamId;
     private volatile List<String> upstreamNames;
-    private HttpServer identity;
+    private HttpServer identity, orders;
     private TestPki pki;
     private RSAKey key;
     private Process gateway;
@@ -78,6 +78,16 @@ final class GatewayIT {
         identity = ServiceTls.server(pki.dir("identity"), "identity", "gateway", 0);
         identity.createContext("/", this::status);
         identity.start();
+        orders = ServiceTls.server(pki.dir("trade"), "trade", "gateway", 0);
+        orders.createContext("/", exchange -> {
+            calls.incrementAndGet();
+            try (exchange) {
+                byte[] path = exchange.getRequestURI().toString().getBytes(UTF_8);
+                exchange.sendResponseHeaders(200, path.length);
+                exchange.getResponseBody().write(path);
+            }
+        });
+        orders.start();
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Xmx160m", "-XX:ActiveProcessorCount=2", "-jar", System.getProperty("gateway.jar")));
         String target = System.getProperty("coverage.target");
@@ -94,6 +104,7 @@ final class GatewayIT {
         env.put("GATEWAY_PORT", "0");
         env.put("GATEWAY_EXIT_ON_EOF", "true");
         env.put("NM_TLS_DIR", pki.dir("gateway").toString());
+        env.put("ORDER_PORT", String.valueOf(orders.getAddress().getPort()));
         env.put("IDENTITY_PORT", String.valueOf(identity.getAddress().getPort()));
         env.put("IDENTITY_PUBLIC_KEY", Base64.getEncoder().encodeToString(key.toRSAPublicKey().getEncoded()));
         gateway = builder.start();
@@ -112,6 +123,22 @@ final class GatewayIT {
             }
         });
         port = ready.get(60, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void onlyGetByPurchaseIdWithBuyerScopeReachesTrade() throws Exception {
+        var id = UUID.randomUUID();
+        String path = "/api/buyer/orders/" + id;
+        String auth = sign(claims("buyer"));
+        denied(404,"GET", path + "?buyer=1", auth);
+        denied(404,"GET", path + "/", auth);
+        denied(404,"GET", "/api/buyer/orders/7", auth);
+        denied(404,"POST", path, auth);
+        denied(403,"GET", path, sign(claims("merchant")));
+        denied(403,"GET", path, sign(claims("buyer").claim("scope",List.of("openid"))));
+        var response=request("GET",path,auth);
+        assertEquals(200,response.statusCode());
+        assertEquals("/internal/buyer/orders/" + id,response.body());
     }
 
     private void status(HttpExchange exchange) throws IOException {
@@ -328,6 +355,7 @@ final class GatewayIT {
             }
         } finally {
             if (gateway != null && gateway.isAlive()) gateway.destroyForcibly().waitFor();
+            if (orders != null) orders.stop(0);
             if (identity != null) identity.stop(0);
         }
     }

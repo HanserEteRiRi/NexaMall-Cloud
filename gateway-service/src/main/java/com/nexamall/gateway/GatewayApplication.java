@@ -25,6 +25,9 @@ import reactor.core.publisher.Mono;
 public class GatewayApplication {
     static final List<String> AREAS = List.of("buyer","merchant","platform");
 
+    private static final java.util.regex.Pattern ORDER = java.util.regex.Pattern.compile(
+            "/api/buyer/orders/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+
     public static void main(String[] args) throws IOException {
         var context = SpringApplication.run(GatewayApplication.class,args);
         var app = (ReactiveWebServerApplicationContext)context;
@@ -65,12 +68,12 @@ public class GatewayApplication {
             headers.setCacheControl("no-store");
             String path=req.getURI().getRawPath();
             if (req.getMethod()!=HttpMethod.GET || req.getURI().getRawQuery()!=null
-                    || AREAS.stream().noneMatch(a->path.equals("/api/"+a+"/status"))) return stop(exchange,404);
+                    || !ORDER.matcher(path).matches() && AREAS.stream().noneMatch(a->path.equals("/api/"+a+"/status"))) return stop(exchange,404);
             var auth=req.getHeaders().getOrEmpty(HttpHeaders.AUTHORIZATION);
             if (auth.size()!=1 || !auth.getFirst().matches("(?i)Bearer [A-Za-z0-9_.-]+")) return stop(exchange,401);
             var clean=req.mutate().headers(h->{
                 h.clear();
-                h.set(HttpHeaders.AUTHORIZATION,auth.getFirst());
+                h.set(HttpHeaders.AUTHORIZATION,"Bearer "+auth.getFirst().substring(7));
                 h.set("X-Request-Id",id);
             }).build();
             return chain.filter(exchange.mutate().request(clean).build()).onErrorResume(e->stop(exchange,503));
@@ -86,7 +89,7 @@ public class GatewayApplication {
     }
 
     @Bean
-    RouteLocator routes(RouteLocatorBuilder builder,@Value("${IDENTITY_PORT:9081}") int port) {
+    RouteLocator routes(RouteLocatorBuilder builder,@Value("${IDENTITY_PORT:9081}") int port,@Value("${ORDER_PORT:0}") int orderPort) {
         var routes=builder.routes();
         for (String area:AREAS) {
             routes.route(area+"-status",r->r.path("/api/"+area+"/status").and().method(HttpMethod.GET)
@@ -95,6 +98,14 @@ public class GatewayApplication {
                                     ? chain.filter(e) : stop(e,403)))
                             .removeRequestHeader("Cookie").setPath("/internal/"+area+"/status"))
                     .uri("https://127.0.0.1:"+port));
+        }
+        if (orderPort>0) {
+            routes.route("buyer-orders",r->r.path("/api/buyer/orders/{id}").and().method(HttpMethod.GET)
+                    .filters(f->f.filter((e,chain)->e.<org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken>getPrincipal()
+                            .flatMap(p->AccessPolicy.permits(p.getToken(),"buyer")
+                                    ? chain.filter(e) : stop(e,403)))
+                            .setPath("/internal/buyer/orders/{id}"))
+                    .uri("https://127.0.0.1:"+orderPort));
         }
         return routes.build();
     }

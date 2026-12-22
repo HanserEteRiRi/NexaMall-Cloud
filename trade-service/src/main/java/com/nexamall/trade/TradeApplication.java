@@ -5,7 +5,13 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
 public class TradeApplication {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        if ("orders".equals(System.getenv("TRADE_ROLE"))) {
+            if (args.length!=0 || System.getenv("SPRING_PROFILES_ACTIVE")!=null || System.getenv("TRADE_ACTION")!=null)
+                throw new IllegalArgumentException("Standalone order reader does not accept local actions or profiles");
+            OrderServer.run();
+            return;
+        }
         var application = new SpringApplication(TradeApplication.class);
         application.addInitializers(ctx -> {
             var env = ctx.getEnvironment();

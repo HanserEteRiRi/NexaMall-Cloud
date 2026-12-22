@@ -586,3 +586,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 新增三种独立进程证书，私有测试 CA、回环 IP 与唯一角色 SAN 同时校验。网关只用 HTTPS，身份状态只接受 gateway，独立 gRPC 只接受 trade。依赖的端口由进程配置指定。旧 M6 链路未改。
 - 复用 Devices.online 的签名、会话、账号版本和兑换摘要检查，交易客户端限 1.5 秒、禁重试、无成功缓存。仅显式 active 可以放行。离线验签仍有 300 秒窗口，在线判定以身份事务读到的状态为准，已放行的响应不追溯。
 - 修正测试临时目录重名和文件行尾。分批 -Pcoverage verify，GatewayIT 10 项含无证书、错误 CA、错误两端角色，DeviceIT 2 项及身份单测 4 项，ModuleBoundaryIT 2 项与协议单测 2 项通过，SpotBugs 零报告。真实 RPC 与并发撤销在 C.6 贯通。
+
+## M7-C.4 订单详情与买家归属
+
+- GET /api/buyer/orders/{purchaseId} 仅接受小写规范 UUID，其他域 403。TRADE_ROLE=orders 是独立进程，拒绝 local 参数，不启动旧入口、迁移或后台任务。交易独立验签，以单条 SQL 查询主子单快照，返回前对命中与未命中统一执行一次在线核对，未知结果 503。
+- Flyway V15 新建 trade_access，避开旧 trade 模式的整库应用授权。绑定只由受控夹具写入，不按邮箱匹配。trade_reader 按列 SELECT，启动检查身份、敏感列和写权限。历史数据不自动绑定。
+- GatewayIT 11 项、OrderReaderIT 2 项、ModuleBoundaryIT 2 项、协议 2 项通过。真实 PG 验证 V14 升级、同键不同买家、双向越权、绑定唯一性及 xmin 不变。修复 SpotBugs 的可空返回值告警，复跑零报告。C.1 Verify 50940700725 镜像任务获取 Boot 父 POM 遇到 Central 429，保留原版本与门禁，后续复验。

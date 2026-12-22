@@ -13,11 +13,11 @@ import org.springframework.context.annotation.*;
 @Configuration(proxyBeanMethods=false)
 class Transport {
     @Bean
-    HttpClientCustomizer internalClient(@Value("${IDENTITY_PORT:9081}") int identity) throws Exception {
+    HttpClientCustomizer internalClient(@Value("${IDENTITY_PORT:9081}") int identity, @Value("${ORDER_PORT:0}") int orderPort) throws Exception {
         var path=Path.of(System.getenv("NM_TLS_DIR"));
         var context=SslContextBuilder.forClient().sslProvider(SslProvider.JDK)
                 .keyManager(ServiceTls.keys(path,"gateway"))
-                .trustManager(ServiceTls.upstream(path,Map.of(identity,"identity")))
+                .trustManager(ServiceTls.upstream(path,orderPort==0 ? Map.of(identity,"identity") : Map.of(identity,"identity",orderPort,"trade")))
                 .protocols("TLSv1.3").build();
         return client->client.disableRetry(true).secure(spec->spec.sslContext(context)
                 .handshakeTimeout(java.time.Duration.ofSeconds(2)).handlerConfigurator(handler->{
