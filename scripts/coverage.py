@@ -9,6 +9,7 @@ TRADE = ROOT / "trade-service/target"
 OUTPUT = TRADE / "coverage-report"
 OUTPUT.mkdir(exist_ok=True)
 PROBES = {
+    "merchant": ("MerchantApplication", "main"),
     "gateway": ("GatewayApplication", "main"),
     "identity": ("IdentityHttp", "handle"),
     "trade": ("TradeSaga", "run"),

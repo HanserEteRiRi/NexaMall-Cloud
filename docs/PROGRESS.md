@@ -621,3 +621,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - [ff3d656 的 Verify](https://github.com/HanserEteRiRi/NexaMall-Cloud/actions/runs/50947266312) 通过。Java 原 99 + 新 24 共 123，Python 124，四组 Compose 通过。网关行 155/157、分支 76/94。7,697 行输出敏感标记命中 0。29 请求、21 次交易 HTTP、18 次在线 RPC，停服 18,352 微秒拒绝，恢复探测 120,226 微秒成功。13 表 14 行改动 0。
 - 已从同一提交的两份 GitHub 产物[复算](evidence/m7-c/recheck.py) 22 份文件，网关镜像 UID 10001、PID 1 为 Java、无挂载。七份报告 HIGH 去重 15、相对 B 新增 0。网关仍有 11 条可修复 HIGH，未做可达性验证或新增豁免。本机复跑 Python 124 全过，文档链接与[归档](evidence/m7-c/summary.json)已核对。
 - [复验方法、故障时序、历史异常及未测边界](M7-C-RESULTS.md)。只读回环实验，无外部镜像发布、生产操作或系统配置改动，本机 Docker 与 WSL 保持关闭。停在 M7-C，等待独立验收。
+
+## M7-D.1 商户进程与专库
+
+- 基线 fa3f21f，新增 merchant-service，Java 25、Boot、MyBatis-Plus、PostgreSQL 与 Flyway 复用父工程。V1 初始化合成类目 COMPUTER、DIGITAL、FOOD，不初始化审核员和负责人。商户 UUID 与身份主体分开，负责人关系限定可信 issuer、MERCHANT 与 sub。
+- merchant_migrate 与 merchant_app 使用不同 SCRAM 凭据，应用通过 MyBatis-Plus 读取类目，不能授权审核员、改变既有材料、读取迁移历史、执行 DDL 或跨库连接。进程覆盖纳入原 JaCoCo 合并。材料只允许插入编号、归属和 1 至 4096 字节内容。
+- 离线运行 scripts/check_boundaries.py 8 个正反场景通过。限内存 -pl merchant-service -am -Pcoverage verify，架构 1 项与独立 JVM、真实 PostgreSQL 2 项通过，含重复迁移和互换角色拒绝，SpotBugs 零报告。无 Docker 或 WSL。

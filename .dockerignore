@@ -43,3 +43,8 @@
 
 !identity-contract/pom.xml
 !identity-contract/src/main/proto/**
+
+!merchant-service/pom.xml
+!merchant-service/src/main/java/**
+!merchant-service/src/main/resources/application.properties
+!merchant-service/src/main/resources/db/migration/*.sql
