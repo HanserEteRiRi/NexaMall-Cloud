@@ -63,6 +63,7 @@ class Grants implements OAuth2AuthorizationService {
                     """,auth.getId(),Login.digest(code.getTokenValue()),user.id(),pc.id(),
                     r.getAdditionalParameters().get("nonce"),r.getAdditionalParameters().get("code_challenge"),
                     java.sql.Timestamp.from(code.getIssuedAt()),java.sql.Timestamp.from(code.getExpiresAt()));
+            db.update("UPDATE identity.browser SET seen=clock_timestamp() WHERE id=?",user.id());
             audit(user,"AUTHORIZED");
         } else {
             int n=db.update("""

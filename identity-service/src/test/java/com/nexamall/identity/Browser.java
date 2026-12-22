@@ -41,6 +41,11 @@ final class Browser implements AutoCloseable {
         return client.send(request(app, path).GET().build(), HttpResponse.BodyHandlers.ofString(UTF_8));
     }
 
+    int resource(IdentityLab.Child app, String area, String access) throws Exception {
+        return client.send(request(app,"/auth/"+area+"/resource").header("Authorization","Bearer "+access)
+                .GET().build(),HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
     HttpResponse<String> post(IdentityLab.Child app, String path, Map<String, String> fields)
             throws IOException, InterruptedException {
         var csrf = get(app, "/csrf");

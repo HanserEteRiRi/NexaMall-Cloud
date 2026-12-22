@@ -72,7 +72,6 @@ class Factors {
                 UPDATE identity.account SET totp=CASE WHEN ? THEN pending END,pending=NULL,pending_until=NULL,
                  credential_version=credential_version+1,status='ACTIVE',failures=0,blocked_until=NULL WHERE id=?
                 """,bind,user.id());
-        db.update("UPDATE identity.browser SET revoked=clock_timestamp() WHERE account_id=? AND revoked IS NULL",user.id());
         login.audit(request,domain,user,bind?"BOUND":"UNBOUND");
         return "OK";
     }
