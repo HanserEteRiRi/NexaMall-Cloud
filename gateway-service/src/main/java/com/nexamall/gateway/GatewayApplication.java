@@ -1,9 +1,7 @@
 package com.nexamall.gateway;
 
 import java.io.IOException;
-import java.security.KeyFactory;
-import java.security.interfaces.RSAPublicKey;
-import java.security.spec.X509EncodedKeySpec;
+import com.nexamall.access.AccessPolicy;
 import java.util.*;
 
 import org.slf4j.LoggerFactory;
@@ -25,7 +23,6 @@ import reactor.core.publisher.Mono;
 
 @SpringBootApplication
 public class GatewayApplication {
-    static final String ISSUER = "http://127.0.0.1:9081";
     static final List<String> AREAS = List.of("buyer","merchant","platform");
 
     public static void main(String[] args) throws IOException {
@@ -41,16 +38,20 @@ public class GatewayApplication {
 
     @Bean
     ReactiveJwtDecoder decoder() throws Exception {
-        var spec = new X509EncodedKeySpec(Base64.getDecoder().decode(System.getenv("IDENTITY_PUBLIC_KEY")));
-        var key = (RSAPublicKey)KeyFactory.getInstance("RSA").generatePublic(spec);
+        var key = AccessPolicy.trustedKey();
         var decoder = NimbusReactiveJwtDecoder.withPublicKey(key).build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(ISSUER));
+        decoder.setJwtValidator(new AccessPolicy(key));
         return decoder;
     }
 
     static Mono<Void> stop(ServerWebExchange exchange,int status) {
-        exchange.getResponse().setStatusCode(HttpStatus.valueOf(status));
-        return exchange.getResponse().setComplete();
+        var response=exchange.getResponse();
+        if (response.isCommitted()) return Mono.empty();
+        var code=HttpStatus.valueOf(status);
+        response.setStatusCode(code);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        byte[] body=("{\"error\":\""+code.name()+"\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(body)));
     }
 
     @Bean
@@ -58,17 +59,29 @@ public class GatewayApplication {
     WebFilter ingress() {
         return (exchange,chain)->{
             var req=exchange.getRequest();
+            var headers=exchange.getResponse().getHeaders();
+            String id=UUID.randomUUID().toString();
+            headers.set("X-Request-Id",id);
+            headers.setCacheControl("no-store");
             String path=req.getURI().getRawPath();
             if (req.getMethod()!=HttpMethod.GET || req.getURI().getRawQuery()!=null
                     || AREAS.stream().noneMatch(a->path.equals("/api/"+a+"/status"))) return stop(exchange,404);
-            return chain.filter(exchange);
+            var auth=req.getHeaders().getOrEmpty(HttpHeaders.AUTHORIZATION);
+            if (auth.size()!=1 || !auth.getFirst().matches("(?i)Bearer [A-Za-z0-9_.-]+")) return stop(exchange,401);
+            var clean=req.mutate().headers(h->{
+                h.clear();
+                h.set(HttpHeaders.AUTHORIZATION,auth.getFirst());
+                h.set("X-Request-Id",id);
+            }).build();
+            return chain.filter(exchange.mutate().request(clean).build()).onErrorResume(e->stop(exchange,503));
         };
     }
 
     @Bean
     SecurityWebFilterChain security(ServerHttpSecurity http) {
         return http.authorizeExchange(a->a.anyExchange().authenticated())
-                .oauth2ResourceServer(o->o.jwt(Customizer.withDefaults()))
+                .oauth2ResourceServer(o->o.jwt(Customizer.withDefaults())
+                        .authenticationEntryPoint((e,x)->stop(e,401)))
                 .logout(l->l.disable()).requestCache(c->c.disable()).build();
     }
 
@@ -78,8 +91,7 @@ public class GatewayApplication {
         for (String area:AREAS) {
             routes.route(area+"-status",r->r.path("/api/"+area+"/status").and().method(HttpMethod.GET)
                     .filters(f->f.filter((e,chain)->e.<org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken>getPrincipal()
-                            .flatMap(p->area.toUpperCase(Locale.ROOT).equals(p.getToken().getClaimAsString("domain"))
-                                    && List.of(area+"-api").equals(p.getToken().getAudience())
+                            .flatMap(p->AccessPolicy.permits(p.getToken(),area)
                                     ? chain.filter(e) : stop(e,403)))
                             .removeRequestHeader("Cookie").setPath("/auth/"+area+"/resource"))
                     .uri("http://127.0.0.1:"+port));

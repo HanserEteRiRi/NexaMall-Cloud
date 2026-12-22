@@ -40,17 +40,21 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.springframework.http.HttpStatus;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 final class GatewayIT {
     private static final Pattern READY = Pattern.compile("gateway-ready port=(\\d+)");
     private static final List<String> DOMAINS = List.of("buyer", "merchant", "platform");
+    private static final String BUYER = "/api/buyer/status";
     private final HttpClient http = HttpClient.newBuilder().proxy(ProxySelector.of(null))
             .connectTimeout(Duration.ofSeconds(5)).build();
     private final AtomicInteger calls = new AtomicInteger();
     private final StringBuffer logs = new StringBuffer();
     private final List<String> tokens = new ArrayList<>();
     private volatile String expectedBearer;
+    private volatile String upstreamId;
+    private volatile List<String> upstreamNames;
     private HttpServer identity;
     private RSAKey key;
     private Process gateway;
@@ -101,6 +105,9 @@ final class GatewayIT {
     private void status(HttpExchange exchange) throws IOException {
         calls.incrementAndGet();
         try (exchange) {
+            upstreamNames = exchange.getRequestHeaders().keySet().stream()
+                    .map(s -> s.toLowerCase(Locale.ROOT)).toList();
+            upstreamId = exchange.getRequestHeaders().getFirst("X-Request-Id");
             for (String domain : DOMAINS) {
                 if ("GET".equals(exchange.getRequestMethod())
                         && ("/auth/" + domain + "/resource").equals(exchange.getRequestURI().toString())
@@ -126,26 +133,97 @@ final class GatewayIT {
     }
 
     private String sign(JWTClaimsSet.Builder claims) throws Exception {
-        var header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.computeThumbprint().toString()).build();
+        return sign(claims, key, JWSAlgorithm.RS256, key.computeThumbprint().toString());
+    }
+
+    private String sign(JWTClaimsSet.Builder claims, RSAKey signer, JWSAlgorithm algorithm, String kid) throws Exception {
+        var header = new JWSHeader.Builder(algorithm).keyID(kid).build();
         var jwt = new SignedJWT(header, claims.build());
-        jwt.sign(new RSASSASigner(key));
+        jwt.sign(new RSASSASigner(signer));
         String token = jwt.serialize();
         tokens.add(token);
         return "Bearer " + token;
     }
 
-    private HttpResponse<String> request(String method, String path, String bearer) throws Exception {
+    private HttpResponse<String> request(String method, String path, String bearer, String... headers) throws Exception {
         expectedBearer = bearer;
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .method(method, HttpRequest.BodyPublishers.noBody()).timeout(Duration.ofSeconds(10));
         if (bearer != null) request.header("Authorization", bearer);
+        if (headers.length > 0) request.headers(headers);
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString(UTF_8));
     }
 
-    private void denied(int status, String method, String path, String bearer) throws Exception {
+    private static String requestId(HttpResponse<String> response) {
+        var ids = response.headers().allValues("X-Request-Id");
+        assertEquals(1, ids.size());
+        String id = ids.getFirst();
+        assertTrue(id.matches("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"), "Expected UUID request ID");
+        return id;
+    }
+
+    private void denied(int status, String method, String path, String bearer, String... headers) throws Exception {
         int before = calls.get();
-        assertEquals(status, request(method, path, bearer).statusCode(), method + " " + path);
+        var response = request(method, path, bearer, headers);
+        assertEquals(status, response.statusCode(), method + " " + path);
         assertEquals(before, calls.get(), "Rejected request reached identity");
+        requestId(response);
+        assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+        String expected = method.equals("HEAD") ? "" : "{\"error\":\"" + HttpStatus.valueOf(status).name() + "\"}";
+        assertTrue(expected.equals(response.body()), "Unexpected error body");
+    }
+
+    @Test
+    void rejectsUntrustedSignaturesAlgorithmsAndKeyIds() throws Exception {
+        String kid = key.computeThumbprint().toString();
+        denied(401, "GET", BUYER, sign(claims("buyer"), new RSAKeyGenerator(2048).generate(), JWSAlgorithm.RS256, kid));
+        denied(401, "GET", BUYER, sign(claims("buyer"), key, JWSAlgorithm.RS512, kid));
+        denied(401, "GET", BUYER, sign(claims("buyer"), key, JWSAlgorithm.RS256, "unknown"));
+        denied(401, "GET", BUYER, sign(claims("buyer"), key, JWSAlgorithm.RS256, null));
+    }
+
+    @Test
+    void rejectsInvalidAccessClaimsBeforeCheckingPermissions() throws Exception {
+        denied(401, "GET", BUYER, sign(claims("buyer").issuer("http://127.0.0.1:9082")));
+        denied(401, "GET", BUYER, sign(claims("buyer").audience("merchant-api")));
+        denied(401, "GET", BUYER, sign(claims("buyer").audience(List.of("buyer-api", "merchant-api"))));
+        denied(401, "GET", BUYER, sign(claims("buyer").claim("token_use", "id")));
+        denied(401, "GET", BUYER, sign(claims("buyer").claim("domain", "UNKNOWN")));
+        denied(401, "GET", BUYER, sign(claims("buyer").subject("123")));
+        denied(401, "GET", BUYER, sign(claims("buyer").claim("sid", "123")));
+        denied(401, "GET", BUYER, sign(claims("buyer").claim("ver", 0)));
+        denied(401, "GET", BUYER, sign(claims("buyer").claim("ver", "1")));
+        var now = Instant.now();
+        denied(401, "GET", BUYER, sign(claims("buyer").issueTime(Date.from(now.minusSeconds(420)))
+                .expirationTime(Date.from(now.minusSeconds(120)))));
+        denied(401, "GET", BUYER, sign(claims("buyer").expirationTime(null)));
+        denied(403, "GET", BUYER, sign(claims("buyer").claim("scope", List.of("openid"))));
+    }
+
+    @Test
+    void rejectsDuplicateOrMalformedCredentials() throws Exception {
+        String bearer = sign(claims("buyer"));
+        denied(401, "GET", BUYER, bearer, "Authorization", bearer);
+        denied(401, "GET", BUYER, "Bearer malformed");
+        denied(401, "GET", BUYER, "Basic invalid");
+    }
+
+    @Test
+    void stripsUntrustedHeadersAndGeneratesFreshCorrelation() throws Exception {
+        String supplied = UUID.randomUUID().toString();
+        var response = request("GET", BUYER, sign(claims("buyer")),
+                "X-Request-Id", supplied, "Cookie", "session=redaction-probe", "X-Debug", "true",
+                "X-User-Id", "123", "X-Internal-Identity", "gateway", "X-Route-Id", "alternate",
+                "X-Forwarded-For", "192.0.2.10", "X-Forwarded-Host", "example.invalid",
+                "Forwarded", "for=192.0.2.10", "X-Real-IP", "192.0.2.10", "X-Custom", "probe");
+        assertEquals(200, response.statusCode());
+        String id = requestId(response);
+        assertFalse(id.equals(supplied));
+        assertTrue(id.equals(upstreamId), "Missing or mismatched upstream correlation");
+        for (String name : upstreamNames) {
+            assertFalse(name.equals("cookie") || name.equals("forwarded")
+                    || (name.startsWith("x-") && !name.equals("x-request-id")), "Unexpected upstream header " + name);
+        }
     }
 
     @Test
@@ -196,6 +274,7 @@ final class GatewayIT {
                 if (!gateway.waitFor(15, TimeUnit.SECONDS)) throw new AssertionError("Gateway did not exit on EOF");
                 reader.join();
                 assertEquals(0, gateway.exitValue());
+                assertFalse(logs.toString().contains("redaction-probe"), "Cookie in gateway output");
                 for (String token : tokens) assertFalse(logs.indexOf(token) >= 0, "Token in gateway output");
             }
         } finally {

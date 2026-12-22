@@ -37,3 +37,6 @@
 !gateway-service/pom.xml
 !gateway-service/src/main/java/**
 !gateway-service/src/main/resources/application.properties
+
+!access-contract/pom.xml
+!access-contract/src/main/java/**

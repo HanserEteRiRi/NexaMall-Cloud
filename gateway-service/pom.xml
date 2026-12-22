@@ -23,6 +23,11 @@
     </dependencyManagement>
     <dependencies>
         <dependency>
+            <groupId>com.nexamall</groupId>
+            <artifactId>access-contract</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-gateway-server-webflux</artifactId>
         </dependency>

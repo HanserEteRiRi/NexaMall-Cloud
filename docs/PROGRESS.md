@@ -575,3 +575,8 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 
 - 基线 aab219e。仅 gateway-service 使用 Cloud BOM 2025.1.3，Gateway WebFlux 5.0.3，Boot 4.1.3 保留兼容性校验。独立回环进程只接受三端精确 GET 状态路径。使用固定上游和部署公钥，不依赖业务库。旧写路径、运维、未知路径均不可代理。
 - 本机限内存 -pl gateway-service -Pcoverage verify 3 项独立进程 IT 通过，模拟上游按域核对转发，拒绝路径上游计数不变。首次静态检查提示启动事件服务器可能为空，显式校验后 SpotBugs 零告警。六组依赖边界正反检查通过。签名负例、服务身份与真实三端令牌在后续子步复验。
+
+## M7-C.2 两层令牌校验
+
+- 独立 access-contract 提供一致的声明策略。网关和身份服务分别以部署公钥和本地签名公钥验签，固定 RS256、kid、issuer、时限、用途、域与目标对应关系、UUID 主体和会话、正整数版本。无效或重复凭证 401，完整有效但无本路由域或 scope 为 403。入口重建请求头和 UUID，错误统一 JSON、no-store。
+- -pl gateway-service,identity-service -am -Pcoverage "-Dit.test=DeviceIT,GatewayIT" verify 通过。身份 4 单测和 2 IT、网关 7 IT，含真实签发后在线访问和撤销、错误算法与签名、跨域、重复头及未信任头清除。拒绝时上游计数不变。SpotBugs 零告警。模块定向构建需带 -am。

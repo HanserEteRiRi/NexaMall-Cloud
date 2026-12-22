@@ -20,14 +20,14 @@ class AccessTokensTest {
                 .claim("ver",1).claim("scope",List.of("openid",BUYER.scope()))
                 .claim("domain",BUYER.domain()).claim("token_use","access")
                 .issueTime(Date.from(end.minusSeconds(300))).expirationTime(Date.from(end)).build();
-        var jwt=new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test").build(),claims);
+        var jwt=new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),claims);
         jwt.sign(new RSASSASigner(key));
         return jwt.serialize();
     }
 
     @Test
     void rejectsUntrustedSignatureUnexpectedIssuerAndExpiry() throws Exception {
-        var generator=new RSAKeyGenerator(2048).keyID("test");
+        var generator=new RSAKeyGenerator(2048).keyIDFromThumbprint(true);
         var key=generator.generate();
         var keys=new JWKSet(key.toPublicJWK());
         var check=new AccessTokens((selector,ctx)->selector.select(keys));

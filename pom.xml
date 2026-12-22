@@ -17,6 +17,7 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>access-contract</module>
         <module>telemetry</module>
         <module>inventory-contract</module>
         <module>inventory-service</module>
