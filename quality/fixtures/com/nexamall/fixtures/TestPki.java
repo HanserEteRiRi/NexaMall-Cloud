@@ -1,4 +1,4 @@
-package com.nexamall.gateway;
+package com.nexamall.fixtures;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -24,10 +24,10 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.bouncycastle.util.io.pem.PemObject;
 import org.bouncycastle.util.io.pem.PemWriter;
 
-final class TestPki {
+public final class TestPki {
     private final Path directory;
 
-    TestPki(Path directory) throws Exception {
+    public TestPki(Path directory) throws Exception {
         this.directory = directory;
         var generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
@@ -59,7 +59,7 @@ final class TestPki {
         }
     }
 
-    Path dir(String role) {
+    public Path dir(String role) {
         return directory.resolve(role);
     }
 

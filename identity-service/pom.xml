@@ -12,6 +12,12 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>1.83</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>com.nexamall</groupId>
             <artifactId>identity-contract</artifactId>
             <version>${project.version}</version>
@@ -75,6 +81,21 @@
     <build>
         <plugins>
             <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.6.2</version>
+                <executions>
+                    <execution>
+                        <id>test-pki</id>
+                        <phase>generate-test-sources</phase>
+                        <goals><goal>add-test-source</goal></goals>
+                        <configuration>
+                            <sources><source>${project.basedir}/../quality/fixtures</source></sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
@@ -83,6 +104,8 @@
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <configuration>
                     <systemPropertyVariables>
+                        <trade.jar>${project.basedir}/../trade-service/target/trade-service-${project.version}.jar</trade.jar>
+                        <gateway.jar>${project.basedir}/../gateway-service/target/gateway-service-${project.version}.jar</gateway.jar>
                         <identity.jar>${project.build.directory}/${project.build.finalName}.jar</identity.jar>
                     </systemPropertyVariables>
                 </configuration>

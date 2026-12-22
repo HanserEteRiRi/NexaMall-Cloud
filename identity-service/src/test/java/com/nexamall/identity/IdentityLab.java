@@ -210,6 +210,10 @@ final class IdentityLab implements AutoCloseable {
             return type;
         }
 
+        boolean contains(String literal) {
+            return output.indexOf(literal)>=0;
+        }
+
         int port() {
             return port;
         }
