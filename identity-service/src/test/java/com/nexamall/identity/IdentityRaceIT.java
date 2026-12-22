@@ -139,7 +139,7 @@ class IdentityRaceIT {
         }
     }
 
-    private static List<HttpResponse<String>> race(JdbcTemplate db, String lock,
+    static List<HttpResponse<String>> race(JdbcTemplate db, String lock,
             Callable<HttpResponse<String>> first, Callable<HttpResponse<String>> second) throws Exception {
         try (var pool = Executors.newFixedThreadPool(2);
                 var holder = db.getDataSource().getConnection();

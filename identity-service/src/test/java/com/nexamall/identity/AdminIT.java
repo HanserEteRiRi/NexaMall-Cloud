@@ -87,7 +87,7 @@ class AdminIT {
         assertEquals(401, browser.post(peer, AUTH + "password", credentials).statusCode());
     }
 
-    private static void login(IdentityLab lab, Browser browser, IdentityLab.Child app,
+    static void login(IdentityLab lab, Browser browser, IdentityLab.Child app,
                               Map<String, String> credentials) throws Exception {
         var enrollment = browser.post(app, AUTH + "enroll", credentials);
         assertEquals(200, enrollment.statusCode());
