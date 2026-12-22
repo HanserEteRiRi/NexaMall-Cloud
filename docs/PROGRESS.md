@@ -651,3 +651,8 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - V5 由商户授权和店铺双重外键约束店铺类目。新增类目复用申请版本和审核，批准只追加授权，已有店铺范围保持不变。开店和扩类批准以负责人为单位串行。
 - Java 25 离线 -Pcoverage -pl merchant-service -am "-Dit.test=ShopIT,ReviewIT,ApplicationIT" "-Dfailsafe.failIfNoSpecifiedTests=false" verify 通过，架构 1、真实 PostgreSQL 7，零跳过。覆盖混合越权、跨商户隔离、同键竞争及开店和审批相反次序。
 - D.1 Verify 50954313128 质量通过，镜像门禁因既有库存 Tomcat 11.0.27 的 CVE-2026-118028 阻断，待修复复扫。D.2、D.3 排队作业被较新提交替代，不计通过。
+
+## M7-D 安全修补 · Tomcat 11.0.29
+
+- 经规划确认，仅覆盖 Boot 4.1.3 的 tomcat.version。D.1 的 Trivy 对 CVE-2026-118028 评级 CRITICAL，[Apache 公告](https://tomcat.apache.org/security-11.html)为 Important。按原门禁修补，不据评级推测线上可利用性。无独立版本约束、策略或豁免调整。
+- Java 25 -pl inventory-service -am -Psbom -DskipTests package 成功。核对聚合 CycloneDX、库存 JAR 内 SBOM 和 BOOT-INF/lib，core、el、websocket 均为 11.0.29，旧版 11.0.27 为零。完整回归与正常更新数据库的镜像复扫另记。
