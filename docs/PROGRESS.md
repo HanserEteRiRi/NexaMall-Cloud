@@ -564,3 +564,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 0ee815f 的 Verify 50931212990 锁观察超时两项，ac762ca 的 Verify 50931736786 原路径 404 被 403 替代两项。两次镜像作业通过，质量作业失败，保留历史结果。
 - 收信和异步投递审计提交是两个时刻。先查证 MAIL_DELIVERED 可见再拿锁，隔离可能参与排队的外键检查。CI 没有当时的锁快照。未放宽等待、竞争或审计断言。对未开放路径恢复 404，受保护写操作缺少 CSRF 仍为 403。
 - 本机限内存 AccountsIT、CredentialsIT、LoginIT、CompeteIT、CommitOrderIT 共 8 IT 及 4 单测通过，无跳过，SpotBugs 零告警，用时 2 分 22 秒。
+
+## M7-B.7 全量复验与交接
+
+- [修复版 a28dadc 的 Verify](https://github.com/HanserEteRiRi/NexaMall-Cloud/actions/runs/50934208002) 质量与镜像均通过。Java 99（新增 18），Python 117（新增 1），零跳过。身份覆盖行 682/736，分支 406/533，独立 JVM 入口命中 12 行。6,753 行 CI 输出敏感标记零命中。四组 Compose 均通过。
+- [实测与复现](M7-B-RESULTS.md) 和[脱敏数据](evidence/m7-b/summary.json) 已核对链接、提交和复算命令。本地再跑 Python 117 通过。身份镜像 146,244,822 字节，UID 10001，零挂载，迁移 9，健康 200。六份报告 15 个去重 HIGH，新增 0，身份镜像 11 项可修复 HIGH 仍待升级复扫。
+- 仅在受信回环使用模拟邮件与合成数据。未验证图形浏览器、全局反滥用、外部部署或跨机漂移。未改系统配置，本机 Docker、WSL 未启动。停在 M7-B，等待独立验收。

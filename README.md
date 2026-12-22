@@ -9,7 +9,9 @@
 
 ## 独立身份服务实验
 
-同一合成邮箱可分别开通买家和商户负责人账号。平台账号只保留待绑定夹具。用 `./mvnw -B -ntp -pl identity-service -Pcoverage clean verify` 验证模拟收信、激活、密码找回、重发竞争与重启重放，Windows 使用 `.\mvnw.cmd`。详见 [M7-A 复现、状态图与实测记录](docs/M7-A-RESULTS.md)。此入口仅在回环地址运行，未接交易服务、真实邮件、登录态或商家经营授权。
+同一合成邮箱可以分别登录买家、商家与平台。平台账号仅限受控开通并强制绑定 TOTP。使用 `./mvnw -B -ntp -pl identity-service -Pcoverage clean verify` 复现，Windows 使用 `.\mvnw.cmd`。测试会启动临时 PostgreSQL 和独立身份服务进程，模拟收信，执行授权码加 PKCE、设备撤销与跨进程重放测试。无需本机 Docker。
+
+[账号生命周期与密码找回](docs/M7-A-RESULTS.md)记录首版约束。[三端登录与撤销实测](docs/M7-B-RESULTS.md)给出当前密钥注入、回调、会话状态和复算步骤。身份服务只监听回环地址。未接入真实邮件、交易入口、商户经营权或网关。
 
 ## 一次付款，两家店铺
 
@@ -98,7 +100,7 @@ python scripts/check_tests.py
 python scripts/coverage.py
 ```
 
-原 69 项按完整方法标识核对，另检查身份模块至少 12 项和测试输出脱敏。JaCoCo 合并本次构建的测试与服务 JVM 数据，报告位于 `trade-service/target/coverage-report`。服务侧单独核对五个关键方法，包括身份独立进程的 IdentityHttp.handle。强杀之前通过 JDK Attach 采集本机子进程，快照后到退出之间可能有遗漏。查看 summary.json 的 missing 和日志中的 coverage-missing。契约无手写生产类，分母按五个服务分别统计。Compose 未带代理。此轮记录基线，不设统一百分比。
+原 81 项按完整方法标识核对，另检查身份模块新增至少 18 项和测试输出脱敏。JaCoCo 合并本次构建的测试与服务 JVM 数据，报告位于 `trade-service/target/coverage-report`。服务侧单独核对五个关键方法，包括身份独立进程的 IdentityHttp.handle。强杀之前通过 JDK Attach 采集本机子进程，快照后到退出之间可能有遗漏。查看 summary.json 的 missing 和日志中的 coverage-missing。契约无手写生产类，分母按五个服务分别统计。Compose 未带代理。此轮记录基线，不设统一百分比。
 
 ## 独立镜像与供应链验证
 
