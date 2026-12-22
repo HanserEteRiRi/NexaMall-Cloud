@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package nexamall.identity.v1;
+
+option java_package = "com.nexamall.identity.v1";
+option java_multiple_files = true;
+option java_outer_classname = "OnlineProtocol";
+
+// Only authenticated trade instances may check a buyer token. Never log the message.
+// A missing result or RPC error is indeterminate and must fail closed.
+service BuyerOnline {
+  rpc Check(OnlineRequest) returns (OnlineReply);
+}
+
+message OnlineRequest {
+  string request_id = 1;
+  string access_token = 2;
+}
+
+message OnlineReply {
+  optional bool active = 1;
+}

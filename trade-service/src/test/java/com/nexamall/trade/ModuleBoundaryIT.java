@@ -36,7 +36,9 @@ class ModuleBoundaryIT {
         String telemetry = PREFIX + "telemetry";
         check(root, "telemetry", telemetry);
         check(root, "inventory-service", PREFIX + "inventory", STOCK, telemetry);
-        check(root, "trade-service", PREFIX + "trade", STOCK, PAYMENT, telemetry);
+        check(root, "trade-service", PREFIX + "trade", STOCK, PAYMENT, telemetry, PREFIX + "identity.v1", PREFIX + "access");
+        check(root, "access-contract", PREFIX + "access");
+        check(root, "identity-contract", PREFIX + "identity.v1");
         check(root, "payment-service", PREFIX + "payment", PAYMENT, telemetry);
         check(root, "channel-service", PREFIX + "channel", PAYMENT, telemetry);
         check(root, "inventory-contract", STOCK);

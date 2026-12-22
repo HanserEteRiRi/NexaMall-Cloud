@@ -580,3 +580,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 
 - 独立 access-contract 提供一致的声明策略。网关和身份服务分别以部署公钥和本地签名公钥验签，固定 RS256、kid、issuer、时限、用途、域与目标对应关系、UUID 主体和会话、正整数版本。无效或重复凭证 401，完整有效但无本路由域或 scope 为 403。入口重建请求头和 UUID，错误统一 JSON、no-store。
 - -pl gateway-service,identity-service -am -Pcoverage "-Dit.test=DeviceIT,GatewayIT" verify 通过。身份 4 单测和 2 IT、网关 7 IT，含真实签发后在线访问和撤销、错误算法与签名、跨域、重复头及未信任头清除。拒绝时上游计数不变。SpotBugs 零告警。模块定向构建需带 -am。
+
+## M7-C.3 服务身份与在线状态
+
+- 新增三种独立进程证书，私有测试 CA、回环 IP 与唯一角色 SAN 同时校验。网关只用 HTTPS，身份状态只接受 gateway，独立 gRPC 只接受 trade。依赖的端口由进程配置指定。旧 M6 链路未改。
+- 复用 Devices.online 的签名、会话、账号版本和兑换摘要检查，交易客户端限 1.5 秒、禁重试、无成功缓存。仅显式 active 可以放行。离线验签仍有 300 秒窗口，在线判定以身份事务读到的状态为准，已放行的响应不追溯。
+- 修正测试临时目录重名和文件行尾。分批 -Pcoverage verify，GatewayIT 10 项含无证书、错误 CA、错误两端角色，DeviceIT 2 项及身份单测 4 项，ModuleBoundaryIT 2 项与协议单测 2 项通过，SpotBugs 零报告。真实 RPC 与并发撤销在 C.6 贯通。

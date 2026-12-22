@@ -72,21 +72,25 @@ class Devices {
     public ResponseEntity<String> resource(@PathVariable String area, HttpServletRequest req) {
         String header=req.getHeader("Authorization");
         if (header==null || !header.startsWith("Bearer ")) return denied();
+        return online(area,header.substring(7)) ? ResponseEntity.ok("OK") : denied();
+    }
+
+    @Transactional(timeout=2)
+    public boolean online(String area,String raw) {
         var pc=clients.pc(area+"-pc");
-        String raw=header.substring(7);
         try {
             var jwt=tokens.verify(raw,pc);
             String sid=jwt.getClaimAsString("sid");
-            if (sid==null) return denied();
+            if (sid==null) return false;
             var user=sessions.active(UUID.fromString(sid),pc.domain());
             if (user==null || !user.account().toString().equals(jwt.getSubject())
                     || ((Number)jwt.getClaims().get("ver")).longValue()!=user.version()
                     || !Boolean.TRUE.equals(db.queryForObject("""
                          SELECT EXISTS(SELECT FROM identity.grant_code WHERE browser=? AND access_digest=? AND client=?)
-                         """,Boolean.class,user.id(),Login.digest(raw),pc.id()))) return denied();
-            return ResponseEntity.ok("OK");
+                         """,Boolean.class,user.id(),Login.digest(raw),pc.id()))) return false;
+            return true;
         } catch (JwtException | IllegalArgumentException rejected) {
-            return denied();
+            return false;
         }
     }
 }

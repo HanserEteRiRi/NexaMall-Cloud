@@ -13,6 +13,15 @@
     <dependencies>
         <dependency>
             <groupId>com.nexamall</groupId>
+            <artifactId>identity-contract</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-netty-shaded</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.nexamall</groupId>
             <artifactId>access-contract</artifactId>
             <version>${project.version}</version>
         </dependency>

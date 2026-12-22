@@ -40,3 +40,6 @@
 
 !access-contract/pom.xml
 !access-contract/src/main/java/**
+
+!identity-contract/pom.xml
+!identity-contract/src/main/proto/**

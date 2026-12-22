@@ -93,8 +93,8 @@ public class GatewayApplication {
                     .filters(f->f.filter((e,chain)->e.<org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken>getPrincipal()
                             .flatMap(p->AccessPolicy.permits(p.getToken(),area)
                                     ? chain.filter(e) : stop(e,403)))
-                            .removeRequestHeader("Cookie").setPath("/auth/"+area+"/resource"))
-                    .uri("http://127.0.0.1:"+port));
+                            .removeRequestHeader("Cookie").setPath("/internal/"+area+"/status"))
+                    .uri("https://127.0.0.1:"+port));
         }
         return routes.build();
     }

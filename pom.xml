@@ -19,6 +19,7 @@
     <modules>
         <module>access-contract</module>
         <module>telemetry</module>
+        <module>identity-contract</module>
         <module>inventory-contract</module>
         <module>inventory-service</module>
         <module>payment-contract</module>

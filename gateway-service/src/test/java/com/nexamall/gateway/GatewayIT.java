@@ -3,17 +3,20 @@ package com.nexamall.gateway;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyStore;
+import java.security.cert.CertificateFactory;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +30,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
+import javax.net.ssl.KeyManager;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
+
+import com.nexamall.access.ServiceTls;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -40,6 +48,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -56,15 +65,17 @@ final class GatewayIT {
     private volatile String upstreamId;
     private volatile List<String> upstreamNames;
     private HttpServer identity;
+    private TestPki pki;
     private RSAKey key;
     private Process gateway;
     private Thread reader;
     private int port;
 
     @BeforeAll
-    void start() throws Exception {
+    void start(@TempDir Path tlsDir) throws Exception {
         key = new RSAKeyGenerator(2048).generate();
-        identity = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        pki = new TestPki(tlsDir);
+        identity = ServiceTls.server(pki.dir("identity"), "identity", "gateway", 0);
         identity.createContext("/", this::status);
         identity.start();
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
@@ -82,6 +93,7 @@ final class GatewayIT {
         env.keySet().removeIf(k -> k.startsWith("SPRING_") || k.startsWith("IDENTITY_") || k.startsWith("GATEWAY_"));
         env.put("GATEWAY_PORT", "0");
         env.put("GATEWAY_EXIT_ON_EOF", "true");
+        env.put("NM_TLS_DIR", pki.dir("gateway").toString());
         env.put("IDENTITY_PORT", String.valueOf(identity.getAddress().getPort()));
         env.put("IDENTITY_PUBLIC_KEY", Base64.getEncoder().encodeToString(key.toRSAPublicKey().getEncoded()));
         gateway = builder.start();
@@ -110,7 +122,7 @@ final class GatewayIT {
             upstreamId = exchange.getRequestHeaders().getFirst("X-Request-Id");
             for (String domain : DOMAINS) {
                 if ("GET".equals(exchange.getRequestMethod())
-                        && ("/auth/" + domain + "/resource").equals(exchange.getRequestURI().toString())
+                        && ("/internal/" + domain + "/status").equals(exchange.getRequestURI().toString())
                         && expectedBearer != null
                         && List.of(expectedBearer).equals(exchange.getRequestHeaders().get("Authorization"))) {
                     byte[] body = domain.getBytes(UTF_8);
@@ -121,6 +133,43 @@ final class GatewayIT {
             }
             exchange.sendResponseHeaders(400, -1);
         }
+    }
+
+    private void refused(SSLContext context) throws Exception {
+        int before = calls.get();
+        var uri = URI.create("https://127.0.0.1:" + identity.getAddress().getPort() + "/internal/buyer/status");
+        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).build();
+        try (var client = HttpClient.newBuilder().proxy(ProxySelector.of(null)).sslContext(context).build()) {
+            var failure = assertThrows(IOException.class, () -> client.send(request, HttpResponse.BodyHandlers.discarding()));
+            assertFalse(failure instanceof HttpTimeoutException, "Expected handshake rejection, not timeout");
+            assertEquals(before, calls.get(), "TLS rejection must precede HTTP dispatch");
+        }
+    }
+
+    @Test
+    void rejectsMissingClientCertificateEvenWhenServerIsTrusted() throws Exception {
+        var trust = KeyStore.getInstance("PKCS12");
+        trust.load(null, null);
+        try (var input = Files.newInputStream(pki.dir("gateway").resolve("ca.pem"))) {
+            trust.setCertificateEntry("ca", CertificateFactory.getInstance("X.509").generateCertificate(input));
+        }
+        var factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        factory.init(trust);
+        var context = SSLContext.getInstance("TLS");
+        context.init(new KeyManager[0], factory.getTrustManagers(), null);
+        refused(context);
+    }
+
+    @Test
+    void rejectsIndependentTrustRoot(@TempDir Path otherDirectory) throws Exception {
+        var other = new TestPki(otherDirectory);
+        refused(ServiceTls.context(other.dir("gateway"), "gateway", "identity"));
+    }
+
+    @Test
+    void rejectsWrongCallerAndWrongServerDespiteSharedCaAndLoopbackAddress() throws Exception {
+        refused(ServiceTls.context(pki.dir("trade"), "trade", "identity"));
+        refused(ServiceTls.context(pki.dir("gateway"), "gateway", "trade"));
     }
 
     private JWTClaimsSet.Builder claims(String domain) {
