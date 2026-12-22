@@ -17,15 +17,18 @@ class MerchantService {
     static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final CategoryMapper categories;
+    private final Applications applications;
     private final Commands commands;
 
-    MerchantService(CategoryMapper categories, Commands commands) {
+    MerchantService(CategoryMapper categories, Commands commands, Applications applications) {
+        this.applications = applications;
         this.categories = categories;
         this.commands = commands;
     }
 
     @Transactional(timeout = 3)
     public String execute(Actor actor, MerchantRoute route, String path, String key, Map<String,Object> body) {
+        require(route.area().toUpperCase(Locale.ROOT).equals(actor.domain()),403);
         if (route.write()) commands.lock(actor.domain() + actor.id());
         if (route.area().equals("platform")) require(commands.reviewer(actor.id()), 403);
         if (!route.write()) return JSON.writeValueAsString(read(actor, route.name(), path));
@@ -43,6 +46,7 @@ class MerchantService {
 
     private Object read(Actor actor, String name, String path) {
         return switch (name) {
+            case "history", "pending", "material", "application" -> applications.read(actor, name, path);
             case "categories" -> categories.selectList(null).stream().map(Category::code).sorted().toList();
             case "reviewer" -> Map.of("authorized", true);
             default -> throw new Rejected(404);
@@ -51,6 +55,7 @@ class MerchantService {
 
     private Object write(Actor actor, String name, String path, Map<String,Object> body) {
         return switch (name) {
+            case "apply" -> applications.submit(actor, body);
             case "upload" -> upload(actor, body);
             default -> throw new Rejected(404);
         };
@@ -68,8 +73,11 @@ class MerchantService {
 
     private static byte[] fingerprint(String path, Map<String,Object> body) {
         try {
-            return MessageDigest.getInstance("SHA-256").digest(
-                    JSON.writeValueAsBytes(List.of(path, new TreeMap<>(body))));
+            var canonical = new TreeMap<>(body);
+            for (String field : List.of("materials", "categories")) {
+                if (body.containsKey(field)) canonical.put(field, Applications.entries(body.get(field), 3));
+            }
+            return MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(List.of(path, canonical)));
         } catch (NoSuchAlgorithmException unsupported) {
             throw new IllegalStateException(unsupported);
         }

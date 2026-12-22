@@ -1,17 +1,44 @@
 package com.nexamall.access;
 
 import java.util.*;
+import java.util.regex.Pattern;
 import org.springframework.security.oauth2.jwt.Jwt;
 
-/** Only explicit external methods and raw paths have a matching merchant operation. */
+/** Only explicit external methods and canonical paths have a merchant operation. */
 public record MerchantRoute(String area, String name, boolean write) {
+    private static final Pattern ID = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+    private static final Pattern PAGE = Pattern.compile("0|[1-9][0-9]{0,3}");
+
     public static MerchantRoute match(String method, String path) {
-        return switch (method + " " + path) {
-            case "GET /api/merchant/categories" -> new MerchantRoute("merchant", "categories", false);
-            case "POST /api/merchant/materials" -> new MerchantRoute("merchant", "upload", true);
-            case "GET /api/platform/reviewer" -> new MerchantRoute("platform", "reviewer", false);
-            default -> null;
-        };
+        if (!method.equals("GET") && !method.equals("POST")) return null;
+        var parts = path.split("/", -1);
+        if (parts.length < 4 || !parts[0].isEmpty() || !parts[1].equals("api")
+                || !(parts[2].equals("merchant") || parts[2].equals("platform"))) return null;
+        boolean write = method.equals("POST");
+        String area = parts[2];
+        boolean owner = area.equals("merchant");
+        String operation = null;
+        if (parts.length == 4) {
+            operation = switch (method + " " + area + "/" + parts[3]) {
+                case "GET merchant/categories" -> "categories";
+                case "POST merchant/materials" -> "upload";
+                case "GET platform/reviewer" -> "reviewer";
+                case "POST merchant/applications" -> "apply";
+                default -> null;
+            };
+        } else if (parts.length == 5 && ID.matcher(parts[4]).matches() && !write) {
+            operation = switch (parts[3]) {
+                case "applications" -> "application";
+                case "materials" -> "material";
+                default -> null;
+            };
+        } else if (parts.length == 6 && !write && parts[4].equals("page") && PAGE.matcher(parts[5]).matches()) {
+            operation = switch (parts[3]) {
+                case "applications" -> owner ? "history" : "pending";
+                default -> null;
+            };
+        }
+        return operation == null ? null : new MerchantRoute(area, operation, write);
     }
 
     public boolean permits(Jwt jwt) {
