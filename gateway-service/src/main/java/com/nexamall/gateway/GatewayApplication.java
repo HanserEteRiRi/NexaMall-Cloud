@@ -1,6 +1,10 @@
 package com.nexamall.gateway;
 
 import java.io.IOException;
+import org.springframework.cloud.gateway.filter.GatewayFilter;
+import org.springframework.cloud.gateway.filter.RouteToRequestUrlFilter;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import com.nexamall.access.AccessPolicy;
 import java.util.*;
 
@@ -57,26 +61,76 @@ public class GatewayApplication {
         return response.writeWith(Mono.just(response.bufferFactory().wrap(body)));
     }
 
+    private final Buckets addresses=new Buckets(2048,160,80,System::nanoTime);
+    private final Buckets paths=new Buckets(4,100,50,System::nanoTime);
+    private final java.util.concurrent.ConcurrentMap<String,java.util.concurrent.atomic.LongAdder> counts=
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void record(ServerWebExchange exchange,String id,String route,long start) {
+        var status=exchange.getResponse().getStatusCode();
+        int code=status==null ? 503 : status.value();
+        var counter=counts.computeIfAbsent(route+"."+code,k->new java.util.concurrent.atomic.LongAdder());
+        counter.increment();
+        LoggerFactory.getLogger(GatewayApplication.class).info(
+                "ingress request={} route={} result={} count={} elapsedUs={}",id,route,code,counter.sum(),
+                (System.nanoTime()-start)/1000);
+    }
+
     @Bean
     @Order(-200)
     WebFilter ingress() {
         return (exchange,chain)->{
+            long start=System.nanoTime();
             var req=exchange.getRequest();
             var headers=exchange.getResponse().getHeaders();
             String id=UUID.randomUUID().toString();
             headers.set("X-Request-Id",id);
             headers.setCacheControl("no-store");
             String path=req.getURI().getRawPath();
-            if (req.getMethod()!=HttpMethod.GET || req.getURI().getRawQuery()!=null
-                    || !ORDER.matcher(path).matches() && AREAS.stream().noneMatch(a->path.equals("/api/"+a+"/status"))) return stop(exchange,404);
-            var auth=req.getHeaders().getOrEmpty(HttpHeaders.AUTHORIZATION);
+            boolean orders=ORDER.matcher(path).matches();
+            String area=orders ? "buyer" : AREAS.stream().filter(a->path.equals("/api/"+a+"/status"))
+                    .findFirst().orElse("unknown");
+            String route=orders ? "buyer-orders" : area+"-status";
+            exchange.getResponse().beforeCommit(()->{
+                record(exchange,id,route,start);
+                return Mono.empty();
+            });
+            var socket=req.getRemoteAddress();
+            if (socket==null || !addresses.take(socket.getAddress().getHostAddress())) return stop(exchange,429);
+            boolean preflight=req.getMethod()==HttpMethod.OPTIONS;
+            if ((!preflight && req.getMethod()!=HttpMethod.GET) || req.getURI().getRawQuery()!=null
+                    || area.equals("unknown")) return stop(exchange,404);
+            if (!paths.take(route)) return stop(exchange,429);
+
+            var input=req.getHeaders();
+            var origins=input.getOrEmpty(HttpHeaders.ORIGIN);
+            headers.setVary(List.of("Origin","Access-Control-Request-Method","Access-Control-Request-Headers"));
+            if (preflight || !origins.isEmpty()) {
+                String allowed="http://127.0.0.1:"+(9101+AREAS.indexOf(area));
+                if (!origins.equals(List.of(allowed))) return stop(exchange,403);
+                if (preflight) {
+                    var methods=input.getOrEmpty(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD);
+                    var requested=input.getOrEmpty(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS);
+                    if (!methods.equals(List.of("GET")) || requested.size()!=1
+                            || !"authorization".equalsIgnoreCase(requested.getFirst().trim())) return stop(exchange,403);
+                    headers.setAccessControlAllowMethods(List.of(HttpMethod.GET));
+                    headers.setAccessControlAllowHeaders(List.of("Authorization"));
+                    headers.setAccessControlAllowOrigin(allowed);
+                    exchange.getResponse().setStatusCode(HttpStatus.NO_CONTENT);
+                    return exchange.getResponse().setComplete();
+                }
+                headers.setAccessControlAllowOrigin(allowed);
+                headers.setAccessControlExposeHeaders(List.of("X-Request-Id"));
+            }
+            var auth=input.getOrEmpty(HttpHeaders.AUTHORIZATION);
             if (auth.size()!=1 || !auth.getFirst().matches("(?i)Bearer [A-Za-z0-9_.-]+")) return stop(exchange,401);
             var clean=req.mutate().headers(h->{
                 h.clear();
                 h.set(HttpHeaders.AUTHORIZATION,"Bearer "+auth.getFirst().substring(7));
                 h.set("X-Request-Id",id);
             }).build();
-            return chain.filter(exchange.mutate().request(clean).build()).onErrorResume(e->stop(exchange,503));
+            return chain.filter(exchange.mutate().request(clean).build()).timeout(java.time.Duration.ofSeconds(6))
+                    .onErrorResume(e->stop(exchange,503));
         };
     }
 
@@ -89,24 +143,45 @@ public class GatewayApplication {
     }
 
     @Bean
-    RouteLocator routes(RouteLocatorBuilder builder,@Value("${IDENTITY_PORT:9081}") int port,@Value("${ORDER_PORT:0}") int orderPort) {
+    RouteLocator routes(RouteLocatorBuilder builder,@Value("${IDENTITY_PORT:9081}") int port,
+            @Value("${ORDER_PORT:0}") int orderPort,@Value("${ORDER_ALT_PORT:0}") int alternate,
+            @Value("${ORDER_CANARY:false}") boolean canary,@Value("${ORDER_CONCURRENCY:8}") int concurrency,
+            @Value("${USER_BURST:32}") int burst,@Value("${USER_REFILL:16}") int refill) {
         var routes=builder.routes();
+        if (concurrency<1 || concurrency>8 || canary && (orderPort<=0 || alternate<=0))
+            throw new IllegalArgumentException("Invalid route configuration");
+        var slots=new java.util.concurrent.Semaphore(concurrency);
+        var users=new Buckets(4096,burst,refill,System::nanoTime);
+        var sequence=new java.util.concurrent.atomic.AtomicInteger();
         for (String area:AREAS) {
             routes.route(area+"-status",r->r.path("/api/"+area+"/status").and().method(HttpMethod.GET)
-                    .filters(f->f.filter((e,chain)->e.<org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken>getPrincipal()
-                            .flatMap(p->AccessPolicy.permits(p.getToken(),area)
-                                    ? chain.filter(e) : stop(e,403)))
-                            .removeRequestHeader("Cookie").setPath("/internal/"+area+"/status"))
+                    .filters(f->f.filter(permission(area,users,null)).setPath("/internal/"+area+"/status"))
                     .uri("https://127.0.0.1:"+port));
         }
         if (orderPort>0) {
             routes.route("buyer-orders",r->r.path("/api/buyer/orders/{id}").and().method(HttpMethod.GET)
-                    .filters(f->f.filter((e,chain)->e.<org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken>getPrincipal()
-                            .flatMap(p->AccessPolicy.permits(p.getToken(),"buyer")
-                                    ? chain.filter(e) : stop(e,403)))
-                            .setPath("/internal/buyer/orders/{id}"))
+                    .filters(f->f.filter(permission("buyer",users,slots))
+                            .setPath("/internal/buyer/orders/{id}")
+                            .filter((e,chain)->{
+                                if (canary && (sequence.getAndIncrement() & 1)==1) {
+                                    var uri=java.net.URI.create("https://127.0.0.1:"+alternate+e.getRequest().getURI().getRawPath());
+                                    e.getAttributes().put(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR,uri);
+                                }
+                                return chain.filter(e);
+                            },RouteToRequestUrlFilter.ROUTE_TO_URL_FILTER_ORDER+1))
                     .uri("https://127.0.0.1:"+orderPort));
         }
         return routes.build();
+    }
+
+    private static GatewayFilter permission(String area,Buckets users,java.util.concurrent.Semaphore slots) {
+        return (e,chain)->e.<JwtAuthenticationToken>getPrincipal().flatMap(p->{
+            var jwt=p.getToken();
+            if (!AccessPolicy.permits(jwt,area)) return stop(e,403);
+            if (!users.take(area+"."+jwt.getSubject())) return stop(e,429);
+            if (slots==null) return chain.filter(e);
+            if (!slots.tryAcquire()) return stop(e,429);
+            return Mono.defer(()->chain.filter(e)).doFinally(done->slots.release());
+        });
     }
 }

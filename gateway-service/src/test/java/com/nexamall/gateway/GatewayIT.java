@@ -64,12 +64,16 @@ final class GatewayIT {
     private volatile String expectedBearer;
     private volatile String upstreamId;
     private volatile List<String> upstreamNames;
-    private HttpServer identity, orders;
+    private HttpServer identity, orders, alternate;
+    private final AtomicInteger canaryHits=new AtomicInteger();
     private TestPki pki;
     private RSAKey key;
     private Process gateway;
     private Thread reader;
     private int port;
+    private volatile String hold;
+    private final CompletableFuture<Boolean> entered=new CompletableFuture<>();
+    private final CompletableFuture<Boolean> release=new CompletableFuture<>();
 
     @BeforeAll
     void start(@TempDir Path tlsDir) throws Exception {
@@ -79,14 +83,23 @@ final class GatewayIT {
         identity.createContext("/", this::status);
         identity.start();
         orders = ServiceTls.server(pki.dir("trade"), "trade", "gateway", 0);
-        orders.createContext("/", exchange -> {
+        alternate = ServiceTls.server(pki.dir("trade"),"trade","gateway",0);
+        for (var server:List.of(orders,alternate)) {
+            server.createContext("/", exchange -> {
+            if (server==alternate) canaryHits.incrementAndGet();
             calls.incrementAndGet();
             try (exchange) {
+                if (("/api"+exchange.getRequestURI().getPath().substring("/internal".length())).equals(hold)) {
+                    entered.complete(true);
+                    release.orTimeout(4,TimeUnit.SECONDS).join();
+                }
                 byte[] path = exchange.getRequestURI().toString().getBytes(UTF_8);
                 exchange.sendResponseHeaders(200, path.length);
                 exchange.getResponseBody().write(path);
             }
         });
+        }
+        alternate.start();
         orders.start();
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Xmx160m", "-XX:ActiveProcessorCount=2", "-jar", System.getProperty("gateway.jar")));
@@ -104,6 +117,11 @@ final class GatewayIT {
         env.put("GATEWAY_PORT", "0");
         env.put("GATEWAY_EXIT_ON_EOF", "true");
         env.put("NM_TLS_DIR", pki.dir("gateway").toString());
+        env.put("USER_BURST","2");
+        env.put("USER_REFILL","1");
+        env.put("ORDER_CONCURRENCY","1");
+        env.put("ORDER_CANARY","true");
+        env.put("ORDER_ALT_PORT",String.valueOf(alternate.getAddress().getPort()));
         env.put("ORDER_PORT", String.valueOf(orders.getAddress().getPort()));
         env.put("IDENTITY_PORT", String.valueOf(identity.getAddress().getPort()));
         env.put("IDENTITY_PUBLIC_KEY", Base64.getEncoder().encodeToString(key.toRSAPublicKey().getEncoded()));
@@ -139,6 +157,70 @@ final class GatewayIT {
         var response=request("GET",path,auth);
         assertEquals(200,response.statusCode());
         assertEquals("/internal/buyer/orders/" + id,response.body());
+    }
+
+    @Test
+    void pcPreflightAndActualOriginAreAreaBound() throws Exception {
+        for (String area : DOMAINS) {
+            String path="/api/"+area+"/status";
+            String origin="http://127.0.0.1:"+(9101+DOMAINS.indexOf(area));
+            String other="http://127.0.0.1:"+(9101+(DOMAINS.indexOf(area)+1)%3);
+            String method="Access-Control-Request-Method", headers="Access-Control-Request-Headers";
+            var result=request("OPTIONS",path,null,"Origin",origin,method,"GET",headers,"authorization");
+            assertEquals(204,result.statusCode());
+            assertEquals(List.of(origin),result.headers().allValues("Access-Control-Allow-Origin"));
+            assertTrue(result.headers().allValues("Access-Control-Allow-Credentials").isEmpty());
+            denied(403,"OPTIONS",path,null,"Origin",other,method,"GET",headers,"Authorization");
+            denied(403,"OPTIONS",path,null,"Origin",origin,method,"PUT",headers,"Authorization");
+            denied(403,"OPTIONS",path,null,"Origin",origin,method,"GET",headers,"Authorization,X-User");
+            String token=sign(claims(area));
+            denied(403,"GET",path,token,"Origin",other);
+            denied(403,"GET",path,token,"Origin",origin,"Origin",origin);
+            var response=request("GET",path,token,"Origin",origin);
+            assertEquals(200,response.statusCode());
+            assertEquals(List.of(origin),response.headers().allValues("Access-Control-Allow-Origin"));
+        }
+    }
+
+    @Test
+    void burstIsPerVerifiedSubjectAndRefills() throws Exception {
+        var id=UUID.randomUUID().toString();
+        String path="/api/buyer/orders/"+UUID.randomUUID();
+        String bearer=sign(claims("buyer").subject(id));
+        assertEquals(200,request("GET",path,bearer).statusCode());
+        assertEquals(200,request("GET",path,bearer).statusCode());
+        denied(429,"GET",path,sign(claims("buyer").subject(id)),"X-Forwarded-For","192.0.2.11");
+        assertEquals(200,request("GET",path,sign(claims("buyer"))).statusCode());
+        TimeUnit.MILLISECONDS.sleep(1100);
+        assertEquals(200,request("GET",path,bearer).statusCode());
+    }
+
+    @Test
+    void queryConcurrencyIsReleasedAfterResponse() throws Exception {
+        hold="/api/buyer/orders/"+UUID.randomUUID();
+        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+hold))
+                .header("Authorization",sign(claims("buyer"))).GET().build();
+        var pending=http.sendAsync(request,HttpResponse.BodyHandlers.discarding());
+        String path="/api/buyer/orders/"+UUID.randomUUID();
+        try {
+            entered.get(4,TimeUnit.SECONDS);
+            denied(429,"GET",path,sign(claims("buyer")));
+        } finally {
+            release.complete(true);
+        }
+        assertEquals(200,pending.get(5,TimeUnit.SECONDS).statusCode());
+        assertEquals(200,request("GET",path,sign(claims("buyer"))).statusCode());
+    }
+
+    @Test
+    void routingControlsFromOutsideCannotPinAlternate() throws Exception {
+        int before=canaryHits.get();
+        for (int i=0;i<4;i++) {
+            String path="/api/buyer/orders/"+UUID.randomUUID();
+            var response=request("GET",path,sign(claims("buyer")),"X-Route-Id","alternate","X-Canary","true");
+            assertEquals(200,response.statusCode());
+        }
+        assertEquals(2,canaryHits.get()-before);
     }
 
     private void status(HttpExchange exchange) throws IOException {
@@ -355,6 +437,7 @@ final class GatewayIT {
             }
         } finally {
             if (gateway != null && gateway.isAlive()) gateway.destroyForcibly().waitFor();
+            if (alternate != null) alternate.stop(0);
             if (orders != null) orders.stop(0);
             if (identity != null) identity.stop(0);
         }
