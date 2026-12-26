@@ -78,6 +78,7 @@ class MerchantService {
         return switch (name) {
             case "history", "pending", "material", "application" -> applications.read(actor, name, path);
             case "delegable" -> roles.delegable(actor,path);
+            case "invitations" -> invitations.page(actor,path);
             case "sources" -> roles.sources(actor,path);
             case "staffGrants" -> roles.staffGrants(actor,path);
             case "roles" -> roles.page(actor,path);

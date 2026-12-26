@@ -5,6 +5,7 @@ import static com.nexamall.identity.StaffScene.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -13,6 +14,8 @@ import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class StaffAccessIT {
     private static final String NEW = "new.staff+one@example.invalid";
@@ -54,12 +57,88 @@ class StaffAccessIT {
             counts(s, 1);
             join(s, f, known, valid, f.c, f.a);
             counts(s, 2);
+            var page = invitations(s, s.merchant, f.c);
+            assertEquals(3, page.size());
+            checkOffer(page.get(0), valid, "ACCEPTED", 2, false, false);
+            checkOffer(page.get(1), cancelled, "REVOKED", 2, false, false);
+            checkOffer(page.get(2), expired, "EXPIRED", 1, true, true);
+            assertEquals("k***", page.get(2).get("recipient").asString());
+            assertEquals("[]", s.get(s.merchant, M + "shops/" + f.c + "/invitations/page/1", 200));
+            s.get(known.second(), M + "shops/" + f.c + "/invitations/page/0", 403);
+            s.get(known.second(), M + "shops/" + f.a + "/invitations/page/0", 404);
+            var renewed = f.delivered(EXISTING, s.call(s.merchant, M + "invitations/" + expired.id() + "/resend",
+                    "expired-resend", Map.of("version", 1), 200), 2);
+            checkOffer(invitations(s, s.merchant, f.c).get(0), renewed, "PENDING", 2, true, true);
             assertTrue(original.equals(account(s, EXISTING)), "Existing account or password changed");
             assertEquals(2, s.accounts.db().queryForObject("""
                     SELECT count(*) FROM identity.account WHERE domain='MERCHANT' AND delivery_email IN (?,?)
                     """, Integer.class, EXISTING, NEW));
             System.out.println("M7-E access new=1 existing=1 devices=4 wrongRecipient=2 late=1"
                     + " revoked=1 expired=1 accept=2 sameKey=2 otherKeyConflicts=2 employments=2 grants=2");
+        }
+    }
+
+    private static JsonNode invitations(MerchantScene s, String token, String shop) throws Exception {
+        String reply = s.get(token, M + "shops/" + shop + "/invitations/page/0", 200);
+        assertFalse(reply.contains("@") || reply.contains("digest") || reply.contains("token"));
+        return JsonMapper.builder().build().readTree(reply);
+    }
+
+    private static void checkOffer(JsonNode item, Invitation expected, String status, int version,
+                                   boolean cancel, boolean resend) {
+        assertEquals(9, item.size());
+        assertEquals(expected.id(), item.get("id").asString());
+        assertEquals(status, item.get("status").asString());
+        assertEquals(version, item.get("version").asInt());
+        assertEquals(cancel, item.get("canCancel").asBoolean());
+        assertEquals(resend, item.get("canResend").asBoolean());
+        Instant.parse(item.get("expiresAt").asString());
+        UUID.fromString(item.get("business").asString());
+        assertFalse(item.toString().contains(expected.token()));
+    }
+
+    @Test
+    void delegateHistoryRequiresCurrentStintAndEveryTarget(@TempDir Path dir) throws Exception {
+        try (var s = new MerchantScene(dir)) {
+            var f = new StaffScene(s);
+            var staff = f.register(EXISTING);
+            var admin = List.of(grant(f.a, f.admin, 1), grant(f.c, f.admin, 1));
+            var hired = f.invite(s.merchant, EXISTING, admin);
+            String member = id(f.accept(staff.first(), hired, "hire", 200));
+            var both = f.invite(staff.first(), NEW, List.of(grant(f.a, f.reader, 1), grant(f.c, f.reader, 1)));
+            var sent = invitations(s, staff.second(), f.a);
+            assertEquals(1, sent.size());
+            assertEquals(sent, invitations(s, staff.first(), f.c));
+            checkOffer(sent.get(0), both, "PENDING", 1, true, true);
+            var grants = sent.get(0).get("grants");
+            assertEquals(2, grants.size());
+            for (var grant : grants) {
+                assertEquals(6, grant.size());
+                assertEquals(f.reader, grant.get("role").asString());
+                assertEquals("READER", grant.get("roleName").asString());
+                assertEquals(1, grant.get("version").asInt());
+                assertTrue(grant.get("template").asBoolean());
+                assertEquals(grant.get("shop").asString().equals(f.a) ? "Alpha" : "Charlie",
+                        grant.get("shopName").asString());
+            }
+            checkOffer(invitations(s, s.merchant, f.a).get(0), both, "PENDING", 1, true, false);
+            String custom = id(s.call(s.merchant, M + "roles", "custom",
+                    Map.of("name", "Limited", "actions", List.of("VIEW")), 200));
+            var target = List.of(grant(f.a, custom, 1));
+            var delegated = f.invite(staff.first(), NEW, target);
+            var direct = f.invite(s.merchant, NEW, target);
+            checkOffer(invitations(s, staff.second(), f.a).get(0), delegated, "PENDING", 1, true, true);
+            s.call(s.merchant, M + "roles/" + custom, "edit",
+                    Map.of("version", 1, "enabled", true, "actions", List.of("VIEW", "PAUSE")), 200);
+            assertEquals(sent, invitations(s, staff.first(), f.a));
+            checkOffer(invitations(s, s.merchant, f.a).get(0), direct, "PENDING", 1, true, false);
+
+            String command = M + "staff/" + member + "/";
+            s.call(s.merchant, command + "remove", "remove", grant(f.c, f.admin, 1), 200);
+            assertEquals(0, invitations(s, staff.second(), f.a).size());
+            s.call(s.merchant, command + "leave", "leave", Map.of("generation", 1), 200);
+            f.accept(staff.first(), f.invite(s.merchant, EXISTING, admin), "rehire", 200);
+            assertEquals(0, invitations(s, staff.first(), f.a).size());
         }
     }
 

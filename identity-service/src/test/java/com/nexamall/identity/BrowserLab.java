@@ -73,7 +73,7 @@ final class BrowserLab {
                 try (gateway) {
                     assertEquals(Integer.parseInt(gatewayPort), gateway.port());
                     runBrowser(web, mode, lab, app, mail, secrets, service, shops);
-                    if (mode.equals("staff")) shops.assertTeam();
+                    if (mode.equals("staff")) shops.assertInvitations();
                     else if (shops != null) {
                         shops.assertApplications(mode.equals("review"));
                         if (mode.equals("review")) shops.assertOperating();
@@ -149,6 +149,9 @@ final class BrowserLab {
                         secrets.add(message.token());
                     }
                     replies.write(json.writeValueAsString(message));
+                } else if (shops != null && mode.equals("staff") && command.equals("check-team")) {
+                    shops.assertTeam();
+                    replies.write("checked");
                 } else if (shops != null && mode.equals("review") && command.equals("second-reviewer")) {
                     shops.secondReviewer(lab);
                     replies.write("assigned");

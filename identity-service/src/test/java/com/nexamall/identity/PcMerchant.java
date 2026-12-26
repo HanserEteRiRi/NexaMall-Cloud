@@ -110,6 +110,29 @@ final class PcMerchant implements AutoCloseable {
         }
     }
 
+    void assertInvitations() {
+        var sql = db.db();
+        assertEquals(List.of("ACCEPTED:4","REVOKED:4"),sql.queryForList(
+                "SELECT status||':'||count(*) FROM merchant.invitation GROUP BY status ORDER BY status",String.class));
+        assertEquals(List.of("1:false","1:true","2:true"),sql.queryForList("""
+                SELECT generation||':'||(ended_at IS NULL)::text FROM merchant.employment ORDER BY 1
+                """,String.class));
+        assertEquals(List.of("Sample A:Observer:2", "Sample C:READER:1"),sql.queryForList("""
+                SELECT s.name||':'||r.name||':'||e.generation FROM merchant.shop_grant g
+                JOIN merchant.employment e ON e.id=g.employment_id
+                JOIN merchant.shop s ON s.id=g.shop_id JOIN merchant.staff_role r ON r.id=g.role_id
+                WHERE g.revoked_at IS NULL ORDER BY 1
+                """,String.class));
+        assertEquals(List.of("VIEW","VIEW"),sql.queryForList("SELECT action FROM merchant.active_action",String.class));
+        assertEquals(3,sql.queryForObject("SELECT count(*) FROM merchant.shop_grant WHERE revoked_at IS NOT NULL",Integer.class));
+        assertEquals(2,sql.queryForObject("SELECT count(*) FROM merchant.shop_audit",Integer.class));
+        assertEquals(List.of("Sample A:OPEN:1","Sample A:OPEN:3","Sample C:OPEN:1"),sql.queryForList(
+                "SELECT name||':'||intent||':'||version FROM merchant.shop ORDER BY 1", String.class));
+        System.out.println("pc count accepted-offers=4");
+        System.out.println("pc count revoked-offers=4");
+        System.out.println("pc count retained-readers=2");
+    }
+
     void assertTeam() {
         var sql = db.db();
         assertEquals(2, sql.queryForObject("SELECT count(*) FROM merchant.decision WHERE decision='APPROVED'", Integer.class));

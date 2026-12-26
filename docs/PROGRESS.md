@@ -817,3 +817,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 团队页显示商户、店铺稳定编号与身份，支持复制预置、共享和专属角色、版本化修改及停用。负责人分页选成员并核对、授予或移除角色，解除任职明确影响整家商户。员工只读本人有效来源。两个按店读取入口分别校验当前本人可见性、负责人和在职归属，负责人可见未撤回的停用来源。
 - 为经真实流程建立任职，先接入单店邀请与已激活账号接受。模拟凭据输入后立即清空，重试仅在内存保留摘要和请求键。多店、代邀和回执在 F2.5 继续。
 - 本机 9082，npm run check 共 74 项、四构建及 smoke 通过。离线 -Pcoverage -pl gateway-service,merchant-service,identity-service -am -Dit.test=StaffRightsIT -Dfailsafe.failIfNoSpecifiedTests=false verify 两项通过，另以 PC_MODE=staff 和 -pl identity-service -am -Dit.test=BrowserLab 复测通过。两名商户各由页面开设 Sample A，一人同时在对方任职，先只读再增加专属权限。数据库核对角色版本 1/2/2、两条生效授权和两次操作来源，目标店暂停恢复至 OPEN V3，自有店 OPEN V1。员工上下文无角色修改、解除任职和关店操作。F2.3 的 Web 51988483637 通过，Verify 51988483671 排队被后续提交替换，按后续完整运行核验。
+
+## M7-F2.5 · 多店邀请、撤权与回执
+
+- 同一商户最多选 12 项逐店角色。按店分页查授权范围内的邀请，收件人仅投影首字符和掩码，过期依据服务端时间。发起、重发与取消均保留版本和独立意图，按真实结果重新读取。代邀者仅见当前任职期间自己发出且全项仍可授权的记录。初次实测接受后留在原页看不到新增可代邀店铺，已改为成功后清除旧选择并重读。
+- 本机 9082，npm run check 81 项、四构建与 smoke 通过。Java 25 -Pcoverage -pl gateway-service,merchant-service,identity-service -am -Dit.test=StaffAccessIT -Dfailsafe.failIfNoSpecifiedTests=false verify 两项通过，含过期（隔离数据库时钟条件模拟）、重发、版本及多店隔离。PC_MODE=staff -pl identity-service -am -Dit.test=BrowserLab 通过，浏览器未等待真实 24 小时。
+- 真实窗口验证双店同邀、代邀后新员工注册，重发旧凭据与错收件人 404，重复接受、取消、失效角色、撤权前旧邀请、代邀人离职后未接受邀请 409。另一台设备撤专属角色，旧页面 PAUSE 403，保留查看权。解除任职后两设备重读不再可见，独立商户及同邮箱买家状态正常。新任职代次 2。数据库 4 份接受、4 份撤销、3 条授权撤回，仅两条只读来源，原操作审计 2 条，三家店版本 1/3/1。

@@ -25,6 +25,9 @@ final class Invitations {
     }
 
     record Target(String shop,String role,int version) {}
+    record Grant(String shop,String shopName,String role,String roleName,int version,boolean template) {}
+    record Summary(String id,String business,int version,String status,String recipient,String expiresAt,
+                   boolean canCancel,boolean canResend,List<Grant> grants) {}
     record Invite(String id,String business,String inviter,String delegate,String recipient,int version,String status) {
         @Override public String toString() { return "[invitation]"; }
     }
@@ -107,6 +110,74 @@ final class Invitations {
         return member;
     }
 
+    private static boolean requiresRecheck(boolean owner,boolean resend) {
+        return resend || !owner;
+    }
+
+    List<Summary> page(Actor actor,String path) {
+        var fields = path.split("/");
+        String shop = fields[4];
+        String business = rights.business(shop);
+        rights.lock(business,false);
+        boolean owner = rights.owner(business,actor.id());
+        String member = owner ? null : rights.member(business,actor.id());
+        if (!owner) {
+            var actions = rights.actions(actor.id(),shop);
+            require(member!=null && actions.contains("VIEW"),404);
+            require(actions.contains("INVITE"),403);
+        }
+        // Check every target before paging. Expand the selected invitations only after the limit.
+        return db.query("""
+                WITH permissions AS (
+                    SELECT shop_id,array_agg(DISTINCT action) AS actions FROM merchant.active_action
+                    WHERE employment_id=?::uuid GROUP BY shop_id
+                ), candidates AS (
+                    SELECT i.id,i.version,i.status,i.expires_at,left(i.recipient,1)||'***' AS masked,
+                        i.inviter=? AND i.delegated_by IS NOT DISTINCT FROM ?::uuid AND NOT EXISTS (
+                            SELECT FROM merchant.invitation prev
+                            WHERE prev.accepted_by=?::uuid AND prev.recipient=i.recipient
+                        ) AND NOT EXISTS (
+                            SELECT FROM merchant.invite_role t
+                            JOIN merchant.staff_role r ON r.id=t.role_id
+                            JOIN merchant.role_revision v ON v.role_id=r.id AND v.version=r.version
+                            LEFT JOIN permissions p ON p.shop_id=t.shop_id
+                            WHERE t.invitation_id=i.id AND (r.version<>t.role_version OR NOT v.enabled
+                                OR (NOT ? AND (p.actions IS NULL OR NOT ('INVITE'=ANY(p.actions))
+                                    OR 'INVITE'=ANY(v.actions) OR NOT (v.actions <@ p.actions))))
+                        ) AS eligible
+                    FROM merchant.invitation i WHERE i.business_id=?::uuid AND EXISTS (
+                        SELECT FROM merchant.invite_role t WHERE t.invitation_id=i.id AND t.shop_id=?::uuid)
+                ), page AS (
+                    SELECT * FROM candidates WHERE ? OR eligible
+                    ORDER BY expires_at DESC,id LIMIT 20 OFFSET ?
+                )
+                SELECT p.*,p.expires_at<=statement_timestamp() AS expired,
+                       t.shop_id,s.name AS shop_name,t.role_id,r.name AS role_name,t.role_version,r.template
+                FROM page p JOIN merchant.invite_role t ON t.invitation_id=p.id
+                JOIN merchant.shop s ON s.id=t.shop_id JOIN merchant.staff_role r ON r.id=t.role_id
+                ORDER BY p.expires_at DESC,p.id,t.shop_id,t.role_id
+                """,rs -> {
+            var results = new ArrayList<Summary>();
+            while (rs.next()) {
+                String id = rs.getString("id");
+                if (results.isEmpty() || !results.getLast().id().equals(id)) {
+                    boolean eligible = rs.getBoolean("eligible");
+                    String status = rs.getString("status");
+                    boolean pending = status.equals("PENDING");
+                    if (pending && rs.getBoolean("expired")) status = "EXPIRED";
+                    results.add(new Summary(id,business,rs.getInt("version"),status,rs.getString("masked"),
+                            rs.getTimestamp("expires_at").toInstant().toString(),
+                            pending && (!requiresRecheck(owner,false) || eligible),
+                            pending && eligible,new ArrayList<>()));
+                }
+                results.getLast().grants().add(new Grant(rs.getString("shop_id"),rs.getString("shop_name"),
+                        rs.getString("role_id"),rs.getString("role_name"),rs.getInt("role_version"),
+                        rs.getBoolean("template")));
+            }
+            return results;
+        },member,actor.subject(),member,member,owner,business,shop,owner,20*Integer.parseInt(fields[7]));
+    }
+
     void authorize(Actor actor,String action,String path,Map<String,Object> body) {
         if (action.equals("invite")) {
             var items = parse(body.get("grants"));
@@ -120,7 +191,7 @@ final class Invitations {
         var invite = get(id);
         boolean owner = rights.owner(invite.business(),actor.id());
         require(owner || invite.inviter().equals(actor.id()),404);
-        if (action.equals("resend") || !owner) {
+        if (requiresRecheck(owner,action.equals("resend"))) {
             require(invite.inviter().equals(actor.id()),403);
             recheck(invite);
         }

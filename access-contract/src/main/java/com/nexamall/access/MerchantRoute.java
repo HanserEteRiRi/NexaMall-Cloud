@@ -76,6 +76,7 @@ public record MerchantRoute(String area, String name, boolean write) {
                 && parts[6].equals("page") && PAGE.matcher(parts[7]).matches()) {
             operation = switch (area + "/" + parts[3] + "/" + parts[5]) {
                 case "merchant/shops/roles" -> "delegable";
+                case "merchant/shops/invitations" -> "invitations";
                 case "merchant/shops/sources" -> "sources";
                 case "platform/applications/history" -> "applicantHistory";
                 case "platform/businesses/shops" -> "businessShops";
