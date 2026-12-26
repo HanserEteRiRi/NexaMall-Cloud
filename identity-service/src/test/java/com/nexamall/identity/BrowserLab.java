@@ -41,25 +41,32 @@ final class BrowserLab {
             options.put("NM_TLS_DIR", pki.dir("identity").toString());
             options.put("NM_ACCOUNT_DIST", dist.toString());
             if (List.of("accounts", "full", "manual").contains(mode)) options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
+            boolean orders = mode.equals("orders");
+            if (orders) options.put("NM_GRPC_PORT", PcOrders.freePort());
             var app = lab.start(options);
             assertEquals(9081, app.port());
             if (mode.equals("identity")) {
                 try (app) {
-                    runBrowser(web, mode, app, mail, secrets);
+                    runBrowser(web, mode, app, mail, secrets, null);
                 }
                 lab.assertRedacted(secrets.toArray(String[]::new));
                 return;
             }
             var key = JWKSet.parse(app.get("/oauth2/jwks").body()).getKeys().getFirst().toRSAKey().toRSAPublicKey();
-            var optionsEdge = Map.of("GATEWAY_PORT", gatewayPort, "NM_TLS_DIR", pki.dir("gateway").toString(),
-                    "IDENTITY_PORT", app.statusPort(), "IDENTITY_PUBLIC_KEY", Base64.getEncoder().encodeToString(key.getEncoded()));
-            var gateway = new EdgeChild("gateway", optionsEdge);
-            try (gateway) {
-                assertEquals(Integer.parseInt(gatewayPort), gateway.port());
-                runBrowser(web, mode, app, mail, secrets);
+            String publicKey = Base64.getEncoder().encodeToString(key.getEncoded());
+            try (var service = orders ? new PcOrders(lab, pki, publicKey, options.get("NM_GRPC_PORT")) : null) {
+                var optionsEdge = new HashMap<>(Map.of("GATEWAY_PORT", gatewayPort, "NM_TLS_DIR", pki.dir("gateway").toString(),
+                        "IDENTITY_PORT", app.statusPort(), "IDENTITY_PUBLIC_KEY", publicKey));
+                if (service != null) optionsEdge.put("ORDER_PORT", service.port());
+                var gateway = new EdgeChild("gateway", optionsEdge);
+                try (gateway) {
+                    assertEquals(Integer.parseInt(gatewayPort), gateway.port());
+                    runBrowser(web, mode, app, mail, secrets, service);
+                } finally {
+                    gateway.assertRedacted(secrets.toArray(String[]::new));
+                }
             } finally {
                 app.close();
-                gateway.assertRedacted(secrets.toArray(String[]::new));
                 lab.assertRedacted(secrets.toArray(String[]::new));
             }
         }
@@ -93,7 +100,7 @@ final class BrowserLab {
     }
 
     private static void runBrowser(Path web, String mode, IdentityLab.Child app, TestMailbox mail,
-                                   List<String> secrets) throws Exception {
+                                   List<String> secrets, PcOrders orders) throws Exception {
         var builder = new ProcessBuilder("node", "tests/lab.mjs").directory(web.toFile())
                 .redirectError(ProcessBuilder.Redirect.DISCARD);
         builder.environment().put("PC_MODE", mode);
@@ -106,6 +113,12 @@ final class BrowserLab {
                     return child;
                 });
         try (var commands = child.inputReader(UTF_8); var replies = child.outputWriter(UTF_8)) {
+            if (orders != null && mode.equals("orders")) {
+                secrets.add(orders.password);
+                replies.write(orders.password);
+                replies.newLine();
+                replies.flush();
+            }
             String command;
             while ((command = commands.readLine()) != null && !command.equals("done")) {
                 if (command.matches("count [a-z][a-z_-]{0,39}=[0-9]{1,5}")) {
@@ -120,6 +133,12 @@ final class BrowserLab {
                         secrets.add(message.token());
                     }
                     replies.write(json.writeValueAsString(message));
+                } else if (orders != null && "stop-orders".equals(command)) {
+                    orders.stop();
+                    replies.write("stopped");
+                } else if (orders != null && "start-orders".equals(command)) {
+                    orders.start();
+                    replies.write("started");
                 } else if ("stop-identity".equals(command)) {
                     app.close();
                     replies.write("stopped");

@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Separate process. Never starts the local command API, migrations or workers. */
 final class OrderServer {
     private static final String UUID_PATTERN="[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-    private static final Pattern ORDER=Pattern.compile("/internal/buyer/orders/("+UUID_PATTERN+")");
+    private static final Pattern ORDER=Pattern.compile("/internal/buyer/orders(?:/(before/)?("+UUID_PATTERN+"))?");
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private final AtomicLong calls=new AtomicLong();
     private final OnlineClient online;
@@ -84,11 +84,15 @@ final class OrderServer {
             return invalid;
         }
         if (!AccessPolicy.permits(jwt,"buyer")) return new Reply(403,Map.of("error","FORBIDDEN"));
-        var order=reader.read(jwt.getClaimAsString("iss"),jwt.getClaimAsString("domain"),
-                UUID.fromString(Objects.requireNonNull(jwt.getSubject())),UUID.fromString(Objects.requireNonNull(path.group(1))));
+        String issuer=jwt.getClaimAsString("iss"), domain=jwt.getClaimAsString("domain");
+        UUID subject=UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
+        String key=path.group(2);
+        UUID id=key==null ? null : UUID.fromString(key);
+        Object result=id==null || path.group(1)!=null
+                ? reader.page(issuer,domain,subject,id) : reader.read(issuer,domain,subject,id);
         // Recheck immediately before disclosure, even for an absent row.
         if (!online.check(raw,request)) return invalid;
-        return order==null ? new Reply(404,Map.of("error","NOT_FOUND")) : new Reply(200,order);
+        return result==null ? new Reply(404,Map.of("error","NOT_FOUND")) : new Reply(200,result);
     }
 
     private void handle(HttpExchange e) throws IOException {

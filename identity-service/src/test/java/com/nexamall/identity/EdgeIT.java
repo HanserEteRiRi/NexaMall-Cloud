@@ -20,7 +20,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 class EdgeIT {
     private static final String OTHER="second@example.invalid";
-    private static final String ORDERS="/api/buyer/orders/";
+    private static final String LIST="/api/buyer/orders";
+    private static final String ORDERS=LIST+"/";
     private final List<String> secrets=new ArrayList<>();
     private final Map<Integer,Integer> results=new TreeMap<>();
     private final List<Long> micros=new ArrayList<>();
@@ -73,6 +74,18 @@ class EdgeIT {
             assertTrue(response.body().equals("{\"error\":\""+error+"\"}"),"Unexpected error payload");
         }
         return response;
+    }
+
+    private void page(String path, String token, UUID expected) throws Exception {
+        var json = JSONObjectUtils.parse(get(path, token, 200).body());
+        assertEquals(Set.of("items", "next"), json.keySet());
+        assertNull(json.get("next"));
+        var rows = JSONObjectUtils.getJSONObjectArray(json, "items");
+        assertEquals(expected == null ? 0 : 1, rows.length);
+        if (expected != null) {
+            assertTrue(Map.of("id", expected.toString(), "phase", "PREPARING", "currency", "JPY", "total", "19500")
+                    .equals(rows[0]));
+        }
     }
 
     private void own(UUID purchase,String raw) throws Exception {
@@ -218,20 +231,25 @@ class EdgeIT {
                     assertTrue(get(path,bob,404).body().equals(get(ORDERS+UUID.randomUUID(),bob,404).body()));
                     get(ORDERS+db.second,alice,404);
                     own(db.first,old);
+                    page(LIST,old,db.first);
+                    page(ORDERS+"before/"+db.first,alice,null);
                     var target=Map.of("id",DeviceIT.sid(lab,device).toString());
                     var race=IdentityRaceIT.race(lab.db(),"SELECT id FROM identity.account WHERE domain='BUYER' FOR UPDATE",
                             ()->a.post(app,"/auth/buyer/revoke",target),()->get(path,old,401));
                     assertEquals(200,race.getFirst().statusCode());
                     get(path,old,401);
+                    get(LIST,old,401);
                     own(db.first,alice);
                     own(db.second,bob);
                     app.close();
                     get(path,alice,503);
                     long unavailable=micros.getLast();
                     assertTrue(unavailable<6_500_000);
+                    get(LIST,alice,503);
                     identity.remove("IDENTITY_BOOTSTRAP_EMAIL");
                     var restored=lab.start(identity);
                     long recovery=awaitRecovery(db.first,alice);
+                    page(LIST,alice,db.first);
                     assertEquals(202,a.post(restored,"/buyer/forgot",MAIL).statusCode());
                     String reset=mail.take().token();
                     secrets.add(reset);
@@ -250,10 +268,10 @@ class EdgeIT {
                     assertEquals(before,db.snapshot());
                     int reads=primary.count("order-read request=")+alternate.count("order-read request=");
                     int rpc=primary.count("online-rpc request=")+alternate.count("online-rpc request=");
-                    assertEquals(21+reconnectDenials,reads);
+                    assertEquals(26+reconnectDenials,reads);
                     assertEquals(reads-3,rpc);
-                    assertEquals(29+reconnectDenials,requests.size());
-                    assertEquals(1+reconnectDenials,results.get(503));
+                    assertEquals(34+reconnectDenials,requests.size());
+                    assertEquals(2+reconnectDenials,results.get(503));
                     for (var request:requests) {
                         String text="online-rpc request="+request;
                         assertTrue(primary.count(text)+alternate.count(text)<=1);

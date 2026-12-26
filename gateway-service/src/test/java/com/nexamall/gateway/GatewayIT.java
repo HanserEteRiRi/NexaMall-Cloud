@@ -151,6 +151,24 @@ final class GatewayIT {
     }
 
     @Test
+    void listAndCursorUseTheSameBuyerBoundaryAsDetails() throws Exception {
+        String root = "/api/buyer/orders";
+        String auth = sign(claims("buyer"));
+        for (String suffix : List.of("/", "/before", "/before/", "/before/7", "?buyer=1")) {
+            denied(404, "GET", root + suffix, auth);
+        }
+        for (String path : List.of(root, root + "/before/" + UUID.randomUUID())) {
+            denied(404, "POST", path, auth);
+            denied(403, "GET", path, sign(claims("merchant")));
+            denied(403, "GET", path, sign(claims("buyer").claim("scope", List.of("openid"))));
+            denied(403, "GET", path, auth, "Origin", "http://127.0.0.1:9102");
+            var response = request("GET", path, auth, "Origin", "http://127.0.0.1:9101");
+            assertEquals(200, response.statusCode());
+            assertEquals(path.replace("/api/", "/internal/"), response.body());
+        }
+    }
+
+    @Test
     void onlyGetByPurchaseIdWithBuyerScopeReachesTrade() throws Exception {
         var id = UUID.randomUUID();
         String path = "/api/buyer/orders/" + id;

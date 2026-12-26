@@ -9,6 +9,14 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 public final class OrderReader {
+    public record Summary(UUID id, String phase, String currency, String total) {}
+
+    public record Page(List<Summary> items, UUID next) {
+        public Page {
+            items = List.copyOf(items);
+        }
+    }
+
     public record Shop(long shopId, long total, String fulfillment) {}
 
     public record Order(UUID id, String phase, String currency, long total, List<Shop> shops) {
@@ -16,6 +24,16 @@ public final class OrderReader {
             shops = List.copyOf(shops);
         }
     }
+
+    private static final int PAGE_SIZE = 5;
+    private static final String PAGE = """
+            SELECT p.id, p.phase, p.currency, p.total
+              FROM trade_access.buyer_binding b
+              JOIN trade.purchase p ON p.buyer_id = b.buyer_id
+             WHERE b.issuer = ? AND b.domain = ? AND b.subject = ?
+               AND (CAST(? AS uuid) IS NULL OR p.id < ?)
+             ORDER BY p.id DESC LIMIT ?
+            """;
 
     private static final String DETAIL = """
             SELECT p.id, p.phase, p.currency, p.total, s.shop_id, s.total AS shop_total, s.fulfillment
@@ -47,6 +65,16 @@ public final class OrderReader {
         }
         // PostgreSQL checks the full projection and joins even with an empty result.
         db.query(DETAIL + " LIMIT 0", rs -> false, null, null, null, null);
+    }
+
+    /** Use only verified claims. Online authorization must succeed before disclosing this snapshot. */
+    public Page page(String issuer, String domain, UUID subject, UUID before) {
+        var rows = db.query(PAGE, (rs, index) -> new Summary(rs.getObject("id", UUID.class),
+                rs.getString("phase"), rs.getString("currency"), Long.toString(rs.getLong("total"))),
+                issuer, domain, subject, before, before, PAGE_SIZE + 1);
+        if (rows.size() <= PAGE_SIZE) return new Page(rows, null);
+        var items = rows.subList(0, PAGE_SIZE);
+        return new Page(items, items.getLast().id());
     }
 
     /** Use only verified claims. Online authorization must succeed before disclosing this snapshot. */

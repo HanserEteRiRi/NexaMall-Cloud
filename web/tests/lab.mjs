@@ -10,6 +10,10 @@ const issuer = 'http://127.0.0.1:9081'
 const email = 'dev@example.invalid'
 const password = randomBytes(24).toString('base64url')
 const count = (name, value) => console.log('count ' + name + '=' + value)
+async function control(command, expected) {
+  console.log(command)
+  assert.equal((await input.next()).value, expected)
+}
 async function stopIdentity() {
   console.log('stop-identity')
   assert.equal((await input.next()).value, 'stopped')
@@ -160,6 +164,10 @@ async function smoke(browser, origins) {
 async function exercise(sites) {
   const browser = await chromium.launch()
   try {
+    if (process.env.PC_MODE === 'orders') {
+      const { orderJourney } = await import('./orderJourney.mjs')
+      return await orderJourney({ browser, origins: sites.origins, mail, password, count, control, devicePassword: (await input.next()).value })
+    }
     if (['visual', 'full'].includes(process.env.PC_MODE)) {
       const { visual } = await import('./visual.mjs')
       await visual(browser, sites.origins, count)
@@ -169,8 +177,8 @@ async function exercise(sites) {
       await accounts({ browser, origins: sites.origins, issuer, email, password, mail, count, stopIdentity })
     } else if (process.env.PC_MODE !== 'visual') await smoke(browser, sites.origins)
   } catch (failure) {
-    const source = failure.stack?.match(/(lab|accounts|journey|visual|privacy)\.mjs:(\d+)/)
-    count('failure-' + (source?.[1] || 'unknown'), source?.[2] || 0)
+    const source = failure.stack?.match(/(lab|accounts|journey|visual|privacy|orderJourney)\.mjs:(\d+)/)
+    count('failure-' + (source?.[1] || 'unknown').toLowerCase(), source?.[2] || 0)
     throw new Error('Browser assertion failed')
   } finally { await browser.close() }
 }

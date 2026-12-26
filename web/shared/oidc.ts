@@ -28,7 +28,7 @@ export function discard(pc: Pc): void {
   }
 }
 
-export async function begin(pc: Pc): Promise<URL> {
+export async function begin(pc: Pc, target = '/session'): Promise<URL> {
   try {
     const redirect = callback(pc)
     const state = oauth.generateRandomState()
@@ -36,7 +36,7 @@ export async function begin(pc: Pc): Promise<URL> {
     const verifier = oauth.generateRandomCodeVerifier()
     const url = new URL(issuer + '/oauth2/authorize')
     // Save before yielding so a later discard or begin supersedes this attempt.
-    sessionStorage.setItem(key(pc), JSON.stringify({ state, nonce, verifier, started: Date.now() }))
+    sessionStorage.setItem(key(pc), JSON.stringify({ state, nonce, verifier, started: Date.now(), target }))
     const challenge = await oauth.calculatePKCECodeChallenge(verifier)
     url.search = new URLSearchParams({
       client_id: pc.client, redirect_uri: redirect, response_type: 'code', scope: pc.scope,
@@ -53,7 +53,7 @@ function consume(pc: Pc) {
   const raw = sessionStorage.getItem(key(pc))
   sessionStorage.removeItem(key(pc))
   check(raw)
-  const context: { state: string, nonce: string, verifier: string, started: number } = JSON.parse(raw)
+  const context: { state: string, nonce: string, verifier: string, started: number, target?: string } = JSON.parse(raw)
   const age = Date.now() - context.started
   check(Number.isSafeInteger(context.started) && age >= 0 && age < lifetime)
   for (const field of [context.state, context.nonce, context.verifier]) {
@@ -88,7 +88,7 @@ function validateClaims(pc: Pc, claims: JWTPayload, use: 'access' | 'id') {
   return claims.exp * 1000
 }
 
-export async function finish(pc: Pc, url: URL): Promise<{ access: string, expires: number }> {
+export async function finish(pc: Pc, url: URL, resume?: (target?: string) => void): Promise<{ access: string, expires: number }> {
   try {
     const context = consume(pc)
     const redirect = callback(pc)
@@ -124,6 +124,7 @@ export async function finish(pc: Pc, url: URL): Promise<{ access: string, expire
     const scopes = typeof payload.scope === 'string' ? payload.scope.split(' ') : payload.scope
     const required = pc.scope.split(' ')
     check(Array.isArray(scopes) && scopes.length === required.length && required.every(s => scopes.includes(s)))
+    resume?.(context.target)
     return { access: tokens.access_token, expires }
   } catch {
     // Library exceptions can include complete protocol messages in their cause.

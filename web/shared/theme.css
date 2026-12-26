@@ -63,3 +63,9 @@ footer { text-align: center; color: var(--muted); padding: 12px 24px 30px; font-
   footer { padding-block: 6px 18px }
   .copy.account { padding-block: 32px }
 }
+
+.workspace { width: min(1130px, 100%); min-width: 0; align-self: start }
+main:has(.workspace) { grid-template-columns: minmax(0,1fr); padding-block: 26px 44px }
+.workspace-nav { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 28px; font-size: 14px }
+.workspace-nav a { display: inline-flex; align-items: center; gap: 8px; font-weight: 550 }
+.workspace :disabled { cursor: not-allowed; opacity: .65 }

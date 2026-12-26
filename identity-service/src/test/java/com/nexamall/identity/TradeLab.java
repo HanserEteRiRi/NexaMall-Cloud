@@ -103,6 +103,23 @@ final class TradeLab implements AutoCloseable {
                 """, UUID.class, buyer, KEY);
     }
 
+    void pageExamples() {
+        // Synthetic snapshots for pagination and the JavaScript integer boundary.
+        for (int i = 1; i <= 5; i++) {
+            var id = new UUID(0, i);
+            long value = i == 1 ? 9_007_199_254_740_993L : i * 100L;
+            admin.update("""
+                    INSERT INTO trade.purchase(id,buyer_id,submit_key,request,currency,total,phase)
+                    VALUES (?,7,?,'fixture','JPY',?,'PREPARING')
+                    """, id, "fixture-" + i, value);
+            admin.update("INSERT INTO trade.shop_order(purchase_id,shop_id,total) VALUES (?,?,?)", id, value, value);
+            admin.update("""
+                    INSERT INTO trade.line(purchase_id,shop_id,sku_id,quantity,unit_price,reservation_id,state)
+                    VALUES (?,?,1,1,?,gen_random_uuid(),'NEW')
+                    """, id, value, value);
+        }
+    }
+
     void bind(UUID subject, long buyer) {
         admin.update("INSERT INTO trade_access.buyer_binding (issuer,domain,subject,buyer_id) VALUES (?,'BUYER',?,?)",
                 AccessPolicy.ISSUER, subject, buyer);

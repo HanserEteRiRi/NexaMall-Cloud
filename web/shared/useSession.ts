@@ -1,12 +1,13 @@
 import { onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { begin, discard, finish } from './oidc'
+import { destination, type BusinessApi } from './business'
 import type { Pc } from './types'
 
 type Status = 'idle' | 'loading' | 'active' | 'denied' | 'interrupted' | 'unavailable' | 'limited'
 const gateway: string = import.meta.env.VITE_GATEWAY_ORIGIN
 
-export function useSession(pc: Pc, takeResponse: () => URL | undefined) {
+export function useSession(pc: Pc, takeResponse: () => URL | undefined, base = '') {
   const status = ref<Status>('idle')
   const route = useRoute()
   const router = useRouter()
@@ -46,15 +47,38 @@ export function useSession(pc: Pc, takeResponse: () => URL | undefined) {
     }
   }
 
+  const api: BusinessApi = async (path, write) => {
+    if (!token || token.expires <= Date.now() || status.value !== 'active' || !pending) {
+      throw new Error('Session unavailable')
+    }
+    if (!/^([/][A-Za-z0-9_-]+)+$/.test(path) || (write && pc.area === 'buyer')) {
+      throw new Error('Unsupported operation')
+    }
+    const attempt = current
+    const headers = new Headers({ Authorization: 'Bearer ' + token.access })
+    if (write) {
+      headers.set('Content-Type', 'application/json')
+      headers.set('Idempotency-Key', write.key)
+    }
+    const response = await fetch(gateway + '/api/' + pc.area + path, {
+      headers, method: write ? 'POST' : 'GET', body: write ? JSON.stringify(write.body) : undefined,
+      signal: AbortSignal.any([pending.signal, AbortSignal.timeout(12000)]),
+      credentials: 'omit', redirect: 'error', mode: 'cors', cache: 'no-store', referrerPolicy: 'no-referrer',
+    })
+    if (attempt !== current) throw new Error('Session changed')
+    if (response.status === 401 || (pc.area === 'buyer' && response.status === 403)) reset('denied')
+    return response
+  }
+
   async function enter() {
-    if (route.name === 'session' && token) return check()
+    if ((route.name === 'session' || route.name === 'workspace') && token) return check()
     reset('idle')
     if (route.name === 'signed-out') {
       discard(pc)
       events.postMessage('clear')
       return
     }
-    if (!['connect', 'callback', 'session'].includes(String(route.name))) {
+    if (!['connect', 'callback', 'session', 'workspace'].includes(String(route.name))) {
       discard(pc)
       return
     }
@@ -62,17 +86,18 @@ export function useSession(pc: Pc, takeResponse: () => URL | undefined) {
     const attempt = current
     try {
       if (route.name !== 'callback') {
-        const destination = await begin(pc)
-        if (attempt === current) location.replace(destination)
+        const authorize = await begin(pc, destination(route.path, base))
+        if (attempt === current) location.replace(authorize)
         return
       }
       const url = takeResponse()
       if (!url) throw new Error('Missing response')
-      const issued = await finish(pc, url)
+      let target = '/session'
+      const issued = await finish(pc, url, path => { target = destination(path, base) })
       if (attempt !== current) return
       token = issued
       timeout = window.setTimeout(() => reset('denied'), Math.max(0, issued.expires - Date.now()))
-      await router.replace('/session')
+      await router.replace(target)
     } catch {
       if (attempt === current) {
         discard(pc)
@@ -92,5 +117,5 @@ export function useSession(pc: Pc, takeResponse: () => URL | undefined) {
     window.removeEventListener('pagehide', hide)
     window.removeEventListener('pageshow', show)
   })
-  return { status, check }
+  return { status, check, api }
 }

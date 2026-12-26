@@ -34,7 +34,7 @@ public class GatewayApplication {
     static final List<String> AREAS = List.of("buyer","merchant","platform");
 
     private static final java.util.regex.Pattern ORDER = java.util.regex.Pattern.compile(
-            "/api/buyer/orders/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+            "/api/buyer/orders(?:/(?:before/)?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?");
 
     public static void main(String[] args) throws IOException {
         var context = SpringApplication.run(GatewayApplication.class,args);
@@ -219,9 +219,10 @@ public class GatewayApplication {
                     .uri("https://127.0.0.1:"+merchantPort));
         }
         if (orderPort>0) {
-            routes.route("buyer-orders",r->r.path("/api/buyer/orders/{id}").and().method(HttpMethod.GET)
+            routes.route("buyer-orders",r->r.predicate(e->ORDER.matcher(e.getRequest().getURI().getRawPath()).matches())
+                    .and().method(HttpMethod.GET)
                     .filters(f->f.filter(permission("buyer",users,slots))
-                            .setPath("/internal/buyer/orders/{id}")
+                            .rewritePath("^/api/","/internal/")
                             .filter((e,chain)->{
                                 if (canary && (sequence.getAndIncrement() & 1)==1) {
                                     var uri=java.net.URI.create("https://127.0.0.1:"+alternate+e.getRequest().getURI().getRawPath());

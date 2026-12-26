@@ -42,6 +42,48 @@ class OrderReaderIT {
     }
 
     @Test
+    void pagesOnlyBoundPurchasesAcrossShopsAndKeepsExactTotals() throws Exception {
+        try (var pg = EmbeddedPostgres.builder().start()) {
+            var ledger = TradeProcessIT.createDatabase(pg, "trade");
+            Flyway.configure().dataSource(ledger.getDataSource()).load().migrate();
+            var admin = new JdbcTemplate(pg.getDatabase("postgres", "trade"));
+            grant(admin);
+            var reader = new OrderReader(pg.getDatabase("trade_reader", "trade"));
+            var alice = UUID.randomUUID();
+            var bob = UUID.randomUUID();
+            var empty = new OrderReader.Page(List.of(), null);
+            admin.update(BIND, ISSUER, "BUYER", alice, 7);
+            admin.update(BIND, ISSUER, "BUYER", bob, 8);
+            var expected = new java.util.ArrayList<OrderReader.Summary>();
+            for (int i = 10; i > 0; i--) {
+                var id = new UUID(0, i);
+                long total = i == 10 ? 9007199254740993L : 19500L;
+                ledger.update("""
+                        INSERT INTO trade.purchase (id,buyer_id,submit_key,request,currency,total,phase)
+                        VALUES (?,7,?,'fixture','JPY',?,'PREPARING')
+                        """, id, "item-" + i, total);
+                ledger.update("INSERT INTO trade.shop_order (purchase_id,shop_id,total) VALUES (?,1,?),(?,2,7500)",
+                        id, total - 7500, id);
+                expected.add(new OrderReader.Summary(id, "PREPARING", "JPY", Long.toString(total)));
+            }
+            assertThat(reader.page(ISSUER, "BUYER", bob, null)).isEqualTo(empty);
+            var other = purchase(ledger, 8);
+            var before = snapshot(admin);
+            assertThat(reader.page(ISSUER, "BUYER", UUID.randomUUID(), null)).isEqualTo(empty);
+            assertThat(reader.page(ISSUER, "MERCHANT", alice, null)).isEqualTo(empty);
+            assertThat(reader.page(ISSUER + "/", "BUYER", alice, null)).isEqualTo(empty);
+            var first = reader.page(ISSUER, "BUYER", alice, null);
+            assertThat(first).isEqualTo(new OrderReader.Page(expected.subList(0, 5), expected.get(4).id()));
+            var last = reader.page(ISSUER, "BUYER", alice, first.next());
+            assertThat(last).isEqualTo(new OrderReader.Page(expected.subList(5, 10), null));
+            assertThat(reader.page(ISSUER, "BUYER", alice, expected.getLast().id())).isEqualTo(empty);
+            assertThat(reader.page(ISSUER, "BUYER", bob, null).items()).extracting(OrderReader.Summary::id)
+                    .containsExactly(other);
+            assertThat(snapshot(admin)).isEqualTo(before);
+        }
+    }
+
+    @Test
     void upgradingDoesNotAssignPurchasesAndOnlyExplicitBindingsResolveTheSharedKey() throws Exception {
         try (var pg = EmbeddedPostgres.builder().setServerConfig("log_min_messages","panic").setServerConfig("log_min_error_statement","panic").start()) {
             var ledger = TradeProcessIT.createDatabase(pg, "trade");

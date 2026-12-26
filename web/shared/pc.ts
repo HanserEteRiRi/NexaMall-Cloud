@@ -3,9 +3,10 @@ import { createRouter, createWebHistory, RouterView } from 'vue-router'
 import { isLocale, language } from './language'
 import Frame from './Frame.vue'
 import Portal from './Portal.vue'
+import type { Workspace } from './business'
 import type { Pc } from './types'
 
-export function mountPc(pc: Pc) {
+export function mountPc(pc: Pc, workspace?: Workspace) {
   if (location.origin !== pc.origin) throw new Error('Incorrect portal origin')
   // Before the router copies the incoming location into its own history entry.
   let callback = location.pathname === '/callback' ? new URL(location.href) : undefined
@@ -22,7 +23,7 @@ export function mountPc(pc: Pc) {
   const { i18n, apply } = language(pc.area, handoff && isLocale(preferred) ? preferred : undefined)
   watch(i18n.global.locale, apply)
   const props = {
-    pc,
+    pc, workspace,
     takeResponse() {
       const url = callback
       callback = undefined
@@ -37,6 +38,9 @@ export function mountPc(pc: Pc) {
       ...['home', 'connect', 'callback', 'session', 'signed-out'].map(name => ({
         path: name === 'home' ? '/' : '/' + name, name, component: Portal, props,
       })),
+      ...(workspace ? [{ path: workspace.path + (pc.area === 'buyer'
+        ? '/:id([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?' : ''),
+        name: 'workspace', component: Portal, props }] : []),
       { path: '/:pathMatch(.*)*', name: 'missing', component: Portal, props },
     ],
   })
