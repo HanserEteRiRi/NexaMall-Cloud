@@ -28,6 +28,16 @@ try {
       const errors = []
       page.on('pageerror', () => errors.push('pageerror'))
       page.on('request', req => { if (new URL(req.url()).origin !== origin) errors.push('external') })
+      const writes = []
+      page.on('request', req => { if (req.method() !== 'GET') writes.push(req.method()) })
+      // Old HTML can reference a retired bundle. Nothing should submit in the fallback.
+      await page.route('**/assets/*.js', route => route.fulfill({ status: 404 }))
+      await page.goto(origin)
+      await page.getByText('If the page fails to load', { exact: false }).waitFor()
+      await page.unroute('**/assets/*.js')
+      await page.reload()
+      await page.locator('[data-area="' + area + '"] select').waitFor()
+      assert.deepEqual(writes, [])
       await page.goto(origin + '/missing')
       await page.locator('[data-area="' + area + '"] select').selectOption('en')
       await page.getByRole('link', { name: 'Back to home' }).click()
@@ -46,5 +56,6 @@ try {
       await page.close()
     }
     console.log('Chromium', browser.version(), 'portals=3 refresh=3 history=3 unknown=3 interrupted=3')
+    console.log('stale-recovery=3 automatic-writes=0')
   } finally { await browser.close() }
 } finally { await sites.close() }

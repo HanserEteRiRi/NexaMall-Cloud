@@ -41,7 +41,9 @@ jobs:
             web/reports/gate.json
           if-no-files-found: error
       - name: Typecheck, check translations, test and build all clients
-        run: npm run check
+        run: |
+          npm run check
+          python3 ../deploy/pc/pages.py
 
       - name: Provide Chinese and Japanese glyphs on this ephemeral runner
         run: |

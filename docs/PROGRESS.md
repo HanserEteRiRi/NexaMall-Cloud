@@ -858,3 +858,8 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 
 5a69691 远端一致。按 deploy/pc/README.md 拆分三个迁移、三个种子和三个运行账号。隔离库撤销身份运行账号的超级管理员标记写入权限，普通邀请不写此列。重放核对预分配 UUID 和原记录。错主体不接管，真实交易写入口不参与。
 本机沿用上步 Maven 命令改为 -Dit.test=TradeSetupIT,IdentityPrepareIT,AdminIT，30 项通过，SpotBugs 通过，耗时 2 分 05 秒。临时 PostgreSQL 交易 15 升 16 再迁移、重复准备、冲突和读权限通过，3 行 4 件共 19,500 日元。身份冲突回滚、投递一次、TOTP 绑定后重跑和原管理员邀请通过。Python 清单与初始化 8 项通过，核对 d75aa72 的 37 份迁移。三库同实例连接限制和容器重启留到 F3a.6 实测。
+
+## M7-F3a.4 · 静态入口与隔离收件
+
+4c9be80 已核对。复用四份 Vite 构建，按受限白名单核对入口引用和各文件 SHA-256。静态服务每进程仅读一个入口，身份仍走 AccountPages。模拟收件限各自回环，只能经私有进程取走合成邮件。
+本机 PC_GATEWAY_PORT=9082 执行 npm run check 和 npm run smoke，类型、87 项 Vitest、构建、Chromium 三端通过，15 份文件敏感模式 0，三次脚本缺失后刷新成功，自动写请求 0。独立 javac 25 编译、PcServerTest 和 InboxTest 均通过，Python 9 项通过。镜像网络 HTTP 逐字节比对待 F3a.6。

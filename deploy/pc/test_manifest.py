@@ -14,7 +14,7 @@ class ProfileTests(unittest.TestCase):
         for port, area in enumerate(("buyer", "merchant", "platform"), 9101):
             name = area + "-pc"
             self.assertEqual(CALLBACKS[name], f"http://127.0.0.1:{port}/callback")
-            self.assertEqual(WORKLOADS[name]["env"], {"PC_AREA": area})
+            self.assertEqual(WORKLOADS[name]["env"], {"PC_AREA": area, "NM_PC_NETWORK": "isolated"})
             self.assertEqual(WORKLOADS[name]["ports"], [port])
         for name, spec in WORKLOADS.items():
             self.assertEqual(spec["dns"], name + ".pc.svc.cluster.local")

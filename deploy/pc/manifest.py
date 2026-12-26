@@ -43,7 +43,7 @@ def _profile():
         ORDER_PORT="9445", NM_GRPC_PORT="9442")
     for name, port in _PC_PORTS.items():
         yield name, dict(image="pc", ports=[port], callers={port: "browser"}, dns=dns(name),
-                         db=None, env={"PC_AREA": name.removesuffix("-pc")}, cpu=250, memory=128)
+                         db=None, env={"PC_AREA": name.removesuffix("-pc"), "NM_PC_NETWORK": "isolated"}, cpu=250, memory=128)
 
 
 _entries = list(_profile())

@@ -23,6 +23,11 @@ jobs:
         run: ./mvnw -v || (sleep 10 && ./mvnw -v) || (sleep 30 && ./mvnw -v)
       - run: python3 -m unittest discover -s deploy/kind
       - run: python3 -m unittest discover -s deploy/pc
+      - name: Test the PC file server and private mailbox
+        run: |
+          javac --release 25 -d target/pc-runtime deploy/pc/runtime/*.java deploy/pc/test-runtime/*.java
+          java -cp target/pc-runtime PcServerTest
+          java -cp target/pc-runtime InboxTest
       - run: python3 scripts/check_boundaries.py
       - run: ./mvnw -B -ntp -Pcoverage clean verify
       - run: python3 scripts/check_tests.py
