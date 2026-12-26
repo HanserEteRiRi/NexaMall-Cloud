@@ -6,10 +6,13 @@ import Portal from './Portal.vue'
 import type { Workspace } from './business'
 import type { Pc } from './types'
 
+declare const takePcCallback: (() => string | undefined) | undefined
+
 export function mountPc(pc: Pc, workspace?: Workspace) {
   if (location.origin !== pc.origin) throw new Error('Incorrect portal origin')
   // Before the router copies the incoming location into its own history entry.
-  let callback = location.pathname === '/callback' ? new URL(location.href) : undefined
+  const returned = typeof takePcCallback === 'function' ? takePcCallback() : location.href
+  let callback = returned && location.pathname === '/callback' ? new URL(returned) : undefined
   const freshLogin = location.pathname === '/connect' && location.hash.startsWith('#login.')
   const preferred = location.hash.slice(freshLogin ? '#login.'.length : 1)
   const handoff = ['/connect', '/signed-out'].includes(location.pathname)

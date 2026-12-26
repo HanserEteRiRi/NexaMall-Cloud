@@ -38,6 +38,34 @@ try {
       await page.reload()
       await page.locator('[data-area="' + area + '"] select').waitFor()
       assert.deepEqual(writes, [])
+      const clean = async () => {
+        const exposed = await page.evaluate(() => Boolean(location.search || location.hash ||
+          navigation.entries().some(item => item.url?.includes('?')) ||
+          [document.documentElement.innerHTML, JSON.stringify(history.state),
+            JSON.stringify(sessionStorage), JSON.stringify(localStorage)].some(text => text.includes('invalid-placeholder'))))
+        assert.equal(exposed, false)
+      }
+      for (const mode of ['missing', 'late', 'normal']) {
+        let resume
+        const gate = new Promise(resolve => { resume = resolve })
+        if (mode !== 'normal') await page.route('**/assets/*.js', async route => {
+          if (mode === 'missing') return route.fulfill({ status: 404 })
+          await gate
+          return route.continue()
+        })
+        await page.goto(origin + '/callback?code=invalid-placeholder&state=invalid-placeholder', {
+          waitUntil: mode === 'late' ? 'commit' : 'load',
+        })
+        if (mode !== 'normal') {
+          await page.getByText('If sign-in is interrupted', { exact: false }).waitFor()
+          await clean()
+          resume()
+        }
+        if (mode !== 'missing') await page.locator('[data-area="' + area + '"] select').waitFor()
+        await clean()
+        await page.unroute('**/assets/*.js')
+      }
+      assert.deepEqual(writes, [])
       await page.goto(origin + '/missing')
       await page.locator('[data-area="' + area + '"] select').selectOption('en')
       await page.getByRole('link', { name: 'Back to home' }).click()
@@ -56,6 +84,6 @@ try {
       await page.close()
     }
     console.log('Chromium', browser.version(), 'portals=3 refresh=3 history=3 unknown=3 interrupted=3')
-    console.log('stale-recovery=3 automatic-writes=0')
+    console.log('stale-recovery=3 automatic-writes=0 callback-private=9')
   } finally { await browser.close() }
 } finally { await sites.close() }

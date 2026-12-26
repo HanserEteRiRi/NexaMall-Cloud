@@ -20,7 +20,7 @@ const headers = {
   'Content-Security-Policy': [
     "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'",
     "script-src 'self'", "style-src 'self'", "img-src 'self'", "font-src 'self'",
-    "connect-src 'self' " + gatewayOrigin + " http://127.0.0.1:9081",
+    "connect-src 'self' " + gatewayOrigin + " http://127.0.0.1:9081; script-src-elem 'self' 'sha256-J5gdPAhPPbxTJ7uDXwM7N/cfIkgX2H2F+BaV7udymKk='",
   ].join('; '),
 }
 

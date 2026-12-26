@@ -1,4 +1,5 @@
 """Only stage the verified build. Never copy a workspace or infer entries from request paths."""
+import base64
 import hashlib
 from pathlib import Path
 import re
@@ -41,7 +42,22 @@ def files(area, root=ROOT, gateway=GATEWAY):
 
 
 def inventory(gateway=GATEWAY):
-    return {area: {k: digest(v) for k, v in files(area, gateway=gateway).items()} for area in AREAS}
+    source = (ROOT / "web/scripts/callback.js").read_text(encoding="utf-8").strip().encode()
+    allow = "'sha256-" + base64.b64encode(hashlib.sha256(source).digest()).decode() + "'"
+    for server in ("web/scripts/serve.mjs", "deploy/pc/runtime/PcServer.java"):
+        if allow not in (ROOT / server).read_text(encoding="utf-8"):
+            raise ValueError("Callback CSP mismatch")
+    result = {}
+    for area in AREAS:
+        bundle = files(area, gateway=gateway)
+        if area != "account":
+            head = bundle["index.html"].split(b'<script type="module"', 1)[0]
+            if b"<head>" not in head or b'<script type="module"' not in bundle["index.html"]:
+                raise ValueError("Missing HTML head")
+            if b"<script>" + source + b"</script>" not in head:
+                raise ValueError("Callback cleanup must run before the module")
+        result[area] = {k: digest(v) for k, v in bundle.items()}
+    return result
 
 
 class LocalOnly(HTTPRedirectHandler):
@@ -66,7 +82,8 @@ def verify_http(expected):
             with opener.open(base + path, timeout=5) as response:
                 policy = response.headers.get("Content-Security-Policy", "")
                 if (response.status != 200 or digest(response.read()) != checksum or "default-src 'none'" not in policy
-                        or (not identity and GATEWAY not in policy) or "no-store" not in response.headers["Cache-Control"]):
+                        or (not identity and (GATEWAY not in policy or "script-src-elem 'self' 'sha256-" not in policy))
+                        or "unsafe-inline" in policy or "no-store" not in response.headers["Cache-Control"]):
                     raise RuntimeError("Unexpected web response for " + area)
         deny = {prefix + "assets/missing.js", "/.gateway-origin", "/deliver"}
         for other in AREAS:

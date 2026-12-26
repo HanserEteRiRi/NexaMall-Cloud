@@ -124,7 +124,7 @@ public final class PcServerTest {
                     && headers.contains("\r\ncontent-security-policy: default-src 'none'; base-uri 'none'; "
                             + "frame-ancestors 'none'; form-action 'none'; script-src 'self'; style-src 'self'; "
                             + "img-src 'self'; font-src 'self'; connect-src 'self' " + GATEWAY
-                            + " http://127.0.0.1:9081\r\n"), "browser headers");
+                            + " http://127.0.0.1:9081; script-src-elem 'self' 'sha256-j5gdpahppbxtj7udxwm7n/cfikgx2h2f+bav7udymkk='\r\n"), "browser headers");
             check(parts[1].equals(method.equals("HEAD") ? "" : content), "response body");
             if (type != null) {
                 check(headers.contains("\r\ncontent-type: " + type + "\r\n"), "content type");

@@ -17,7 +17,8 @@ public final class PcServer {
     private static final String GATEWAY = "http://127.0.0.1:9080";
     private static final String CSP = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
             + "form-action 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
-            + "connect-src 'self' " + GATEWAY + " http://127.0.0.1:9081";
+            + "connect-src 'self' " + GATEWAY + " http://127.0.0.1:9081"
+            + "; script-src-elem 'self' 'sha256-J5gdPAhPPbxTJ7uDXwM7N/cfIkgX2H2F+BaV7udymKk='";
     private static final Map<String, String> TYPES = Map.of(
             ".js", "text/javascript", ".css", "text/css", ".woff2", "font/woff2",
             ".png", "image/png", ".svg", "image/svg+xml", ".ico", "image/x-icon",
