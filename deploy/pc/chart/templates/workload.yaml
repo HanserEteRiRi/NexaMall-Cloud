@@ -1,0 +1,175 @@
+{{- $role := .Values.role -}}
+{{- $job := hasSuffix "-migrate" $role -}}
+{{- $pc := hasSuffix "-pc" $role -}}
+{{- $tls := not (or $job $pc) -}}
+{{- $mail := has $role (list "identity" "merchant") -}}
+{{- $app := ternary "pc" (trimSuffix "-migrate" $role) $pc -}}
+{{- if or (ne .Release.Name $role) (ne .Release.Namespace "pc") -}}
+  {{- fail "Expected the role as release name in namespace pc" -}}
+{{- end -}}
+{{- if or (ne $mail (hasKey .Values "inboxImage")) (not (hasPrefix (printf "127.0.0.1:5000/nexamall/%s@" $app) .Values.image)) -}}
+  {{- fail "Wrong image for role or unexpected inbox configuration" -}}
+{{- end -}}
+{{- $ports := dict "identity" "9081,9441,9442,9443" "gateway" "9080" "merchant" "9444" "trade" "9445" "buyer-pc" "9101" "merchant-pc" "9102" "platform-pc" "9103" -}}
+{{- if ne (join "," .Values.ports) (get $ports $role) -}}
+  {{- fail "Unexpected ports for role" -}}
+{{- end -}}
+{{- if and (not $job) (ne .Values.env.NM_PC_NETWORK "isolated") -}}
+  {{- fail "Service requires the isolated PC network" -}}
+{{- end -}}
+{{- if and $pc (ne .Values.env.PC_AREA (trimSuffix "-pc" $role)) -}}
+  {{- fail "Wrong PC area" -}}
+{{- end -}}
+{{- if and $job (ne (len .Values.env) 3) -}}
+  {{- fail "Migration accepts only mode and database binding" -}}
+{{- end -}}
+{{- $keys := list -}}
+{{- if has $app (list "identity" "merchant" "trade") -}}
+  {{- $keys = append $keys "SPRING_DATASOURCE_PASSWORD" -}}
+  {{- $user := ternary (printf "%s_migrate" $app) (ternary "trade_reader" (printf "%s_app" $app) (eq $app "trade")) $job -}}
+  {{- if or (ne .Values.env.SPRING_DATASOURCE_USERNAME $user) (ne .Values.env.SPRING_DATASOURCE_URL (printf "jdbc:postgresql://postgres.pc.svc.cluster.local:5432/%s" $app)) -}}
+    {{- fail "Wrong database binding" -}}
+  {{- end -}}
+  {{- $mode := get (dict "identity" "IDENTITY_MODE" "merchant" "MERCHANT_MODE" "trade" "TRADE_ROLE") $app -}}
+  {{- if ne (get .Values.env $mode) (ternary "migrate" (ternary "orders" "serve" (eq $app "trade")) $job) -}}
+    {{- fail "Wrong process mode" -}}
+  {{- end -}}
+{{- end -}}
+{{- if $tls -}}
+  {{- if eq $role "identity" -}}
+    {{- $keys = concat $keys (list "IDENTITY_SIGNING_KEY" "IDENTITY_WRAP_KEY") -}}
+  {{- else -}}
+    {{- $keys = append $keys "IDENTITY_PUBLIC_KEY" -}}
+  {{- end -}}
+{{- end -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  {{- include "pc.metadata" . | nindent 2 }}
+automountServiceAccountToken: false
+{{- if not $job }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  {{- include "pc.metadata" . | nindent 2 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: {{ $role }}
+  ports:
+    {{- range .Values.ports }}
+    - name: tcp-{{ . }}
+      port: {{ . }}
+      targetPort: {{ . }}
+      protocol: TCP
+    {{- end }}
+{{- end }}
+---
+apiVersion: {{ ternary "batch/v1" "apps/v1" $job }}
+kind: {{ ternary "Job" "Deployment" $job }}
+metadata:
+  {{- include "pc.metadata" . | nindent 2 }}
+spec:
+  {{- if $job }}
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  {{- else }}
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $role }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $role }}
+    spec:
+      serviceAccountName: {{ $role }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: {{ ternary "Never" "Always" $job }}
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: {{ $role }}
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: IfNotPresent
+          {{- include "pc.security" . | nindent 10 }}
+          resources:
+            requests:
+              cpu: 100m
+              memory: {{ ternary 64 128 $pc }}Mi
+            limits:
+              cpu: {{ .Values.cpu }}m
+              memory: {{ .Values.memory }}Mi
+          env:
+            {{- range $key, $value := .Values.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- range $keys }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $role }}-runtime
+                  key: {{ . }}
+            {{- end }}
+          {{- if not $job }}
+          ports:
+            {{- range .Values.ports }}
+            - name: tcp-{{ . }}
+              containerPort: {{ . }}
+              protocol: TCP
+            {{- end }}
+          {{- include "pc.probes" .Values.ports | nindent 10 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if $tls }}
+            - name: tls
+              mountPath: /run/tls
+              readOnly: true
+            {{- end }}
+        {{- if $mail }}
+        - name: inbox
+          image: {{ .Values.inboxImage | quote }}
+          imagePullPolicy: IfNotPresent
+          {{- include "pc.security" . | nindent 10 }}
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          {{- include "pc.probes" (list 9600) | nindent 10 }}
+          volumeMounts:
+            - name: inbox
+              mountPath: /inbox
+        {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- if $tls }}
+        - name: tls
+          secret:
+            secretName: {{ $role }}-tls
+            defaultMode: 0440
+        {{- end }}
+        {{- if $mail }}
+        - name: inbox
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Mi
+        {{- end }}

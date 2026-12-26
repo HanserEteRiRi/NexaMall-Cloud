@@ -868,3 +868,7 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 
 00d9f3b 已核对。规划独立复验发现旧回调需等主脚本执行才清除查询串。Vite 将固定小脚本放在 PC 文档头，Node 和 Java 均用同一 SHA-256 的 CSP 授权。先替换当前历史，再以内存闭包供主模块一次读取。脚本报错、pagehide 或 30 秒后清除，无法完成时提示回首页重新登录。页面未交给浏览器或禁用全部脚本时无法用此机制清除。
 9082 本机 npm run check 87 项通过。首次导航检查解析浏览器不可见的历史 URL 失败，改为检查可见条目。npm run smoke 三端主模块 404、延迟、正常共 9 组无查询残留，自动写 0。独立 Java 文件服务、Inbox 测试、15 文件与策略摘要检查通过。PC_MODE=full 的 BrowserLab 真实授权与设备回归通过，Maven 1 分 58 秒。
+
+## M7-F3a.5 · 独立镜像与 Helm 清单
+
+16ee7ec 已核对。固定 Helm 3.17.3 和项目内临时 PyYAML 6.0.3，运行 deploy/pc/render.py 实际 lint 并渲染 10 个 Release，核对 12 个容器，5 个错误输入及 7 个篡改渲染结果均拒绝。样例摘要仅作结构检查。默认拒绝策略单列在启动之前，三个迁移 Job 不持有常驻密钥。python -m unittest discover -s deploy/pc 共 9 项通过，aux_images.py --self-test 通过。新增两个独立 JRE 镜像和身份页面打包，保留原七镜像、四 Compose 和扫描门禁。实际构建和 Trivy 只在干净推送后的托管环境运行，结果随 F3a.7 归档。

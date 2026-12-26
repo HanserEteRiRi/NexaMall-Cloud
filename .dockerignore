@@ -48,3 +48,7 @@
 !merchant-service/src/main/java/**
 !merchant-service/src/main/resources/application.properties
 !merchant-service/src/main/resources/db/migration/*.sql
+
+!web/apps/account/dist/index.html
+!web/apps/account/dist/assets/*.js
+!web/apps/account/dist/assets/*.css

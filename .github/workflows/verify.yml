@@ -56,6 +56,28 @@ jobs:
           cache: maven
       - name: Bootstrap the checksum-verified Maven distribution
         run: ./mvnw -v || (sleep 10 && ./mvnw -v) || (sleep 30 && ./mvnw -v)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Compile the pages for the image network
+        working-directory: web
+        run: |
+          test "$(npm --version)" = '11.21.3'
+          npm ci --ignore-scripts --no-audit
+          npm run check
+          python3 ../deploy/pc/pages.py
+      - name: Verify the isolated chart offline
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/pc-modules" --only-binary=:all: --no-deps PyYAML==6.0.3
+          (
+            cd "$RUNNER_TEMP"
+            curl -fsSLO --retry 3 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz
+            curl -fsSL --retry 3 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz.sha256sum | sha256sum --check
+            tar xzf helm-v3.17.3-linux-amd64.tar.gz linux-amd64/helm
+          )
+          PATH="$RUNNER_TEMP/linux-amd64:$PATH" PYTHONPATH="$RUNNER_TEMP/pc-modules" python3 deploy/pc/render.py
+          python3 deploy/pc/aux_images.py --self-test
       - run: ./mvnw -B -ntp -Psbom -DskipTests package
       - run: python3 scripts/build_images.py
       - run: python3 scripts/inspect_images.py
@@ -84,11 +106,13 @@ jobs:
           done
         shell: bash
       - name: Verify standalone identity runtime and compare HIGH findings
-        run: python3 scripts/identity_image.py
+        run: PC_ACCOUNT=true python3 scripts/identity_image.py
       - name: Verify the isolated gateway and compare all seven reports to M7-B
         run: python3 scripts/gateway_image.py
       - name: Verify the isolated merchant and compare all eight reports to M7-D
         run: python3 scripts/merchant_image.py
+      - name: Build, inspect and scan the static image and private inbox
+        run: python3 deploy/pc/aux_images.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -99,3 +123,4 @@ jobs:
             target/images/*.txt
             target/image-runtime.json
             target/supply/*.json
+            target/pc/*.json

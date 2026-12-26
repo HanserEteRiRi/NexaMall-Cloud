@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["role", "image", "ports", "env", "cpu", "memory"],
+  "properties": {
+    "role": {
+      "enum": ["identity", "gateway", "merchant", "trade", "buyer-pc", "merchant-pc",
+               "platform-pc", "identity-migrate", "merchant-migrate", "trade-migrate"]
+    },
+    "image": {
+      "type": "string",
+      "pattern": "^127[.]0[.]0[.]1:5000/nexamall/(identity|gateway|merchant|trade|pc)@sha256:[0-9a-f]{64}$"
+    },
+    "inboxImage": {
+      "type": "string",
+      "pattern": "^127[.]0[.]0[.]1:5000/nexamall/inbox@sha256:[0-9a-f]{64}$"
+    },
+    "ports": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "integer", "minimum": 1024, "maximum": 65535}
+    },
+    "cpu": {"type": "integer", "minimum": 100, "maximum": 1000},
+    "memory": {"type": "integer", "minimum": 128, "maximum": 512},
+    "env": {
+      "type": "object",
+      "minProperties": 2,
+      "propertyNames": {
+        "enum": [
+          "NM_PC_NETWORK", "NM_TLS_DIR", "SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME",
+          "IDENTITY_MODE", "IDENTITY_PORT", "NM_STATUS_PORT", "NM_GRPC_PORT", "NM_MERCHANT_GRPC_PORT",
+          "IDENTITY_MAIL_PORT", "NM_ACCOUNT_DIST", "GATEWAY_PORT", "ORDER_PORT", "MERCHANT_PORT",
+          "MERCHANT_MODE", "MERCHANT_MAIL_PORT", "TRADE_ROLE", "PC_AREA"
+        ]
+      },
+      "additionalProperties": {"type": "string", "pattern": "^[a-z0-9_./:-]+$"}
+    }
+  }
+}

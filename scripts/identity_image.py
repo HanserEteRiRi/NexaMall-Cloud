@@ -35,7 +35,9 @@ def build(service='identity'):
             'Unpinned build or runtime base')
     name = f'nexamall/{service}:' + revision
     subprocess.run(['docker', 'build', '--build-arg', 'SERVICE=' + service, '--build-arg',
-                    'REVISION=' + revision, '-t', name, '.'], cwd=ROOT, check=True)
+                    'REVISION=' + revision, '--build-arg',
+                    'PC_ACCOUNT=' + ('true' if service == 'identity' and os.environ.get('PC_ACCOUNT') == 'true'
+                                     else 'false'), '-t', name, '.'], cwd=ROOT, check=True)
     image = json.loads(run('docker', 'image', 'inspect', name))[0]
     config = image['Config']
     require(config['User'] == '10001:10001' and

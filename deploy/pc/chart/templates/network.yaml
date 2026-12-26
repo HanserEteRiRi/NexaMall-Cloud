@@ -1,0 +1,63 @@
+{{- /* Only Pod-to-Pod TCP connections. Loopback mail and local browser
+       forwarding never require a namespace-wide ingress exception. */ -}}
+{{- $role := .Values.role -}}
+{{- $routes := list
+  (list "gateway" "identity" 9441)
+  (list "trade" "identity" 9442)
+  (list "merchant" "identity" 9443)
+  (list "gateway" "merchant" 9444)
+  (list "gateway" "trade" 9445)
+-}}
+{{- range $db := list "identity" "merchant" "trade" -}}
+  {{- $routes = append $routes (list $db "postgres" 5432) -}}
+  {{- $routes = append $routes (list (printf "%s-migrate" $db) "postgres" 5432) -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  {{- include "pc.metadata" . | nindent 2 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $role }}
+  policyTypes: [Ingress, Egress]
+  {{- $incoming := false }}
+  {{- range $route := $routes }}
+  {{- if eq $role (index $route 1) }}
+  {{- if not $incoming }}
+  ingress:
+  {{- $incoming = true }}
+  {{- end }}
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ index $route 0 }}
+      ports:
+        - {protocol: TCP, port: {{ index $route 2 }}}
+  {{- end }}
+  {{- end }}
+  {{- $outgoing := false }}
+  {{- range $route := $routes }}
+  {{- if eq $role (index $route 0) }}
+  {{- if not $outgoing }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+  {{- $outgoing = true }}
+  {{- end }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ index $route 1 }}
+      ports:
+        - {protocol: TCP, port: {{ index $route 2 }}}
+  {{- end }}
+  {{- end }}
