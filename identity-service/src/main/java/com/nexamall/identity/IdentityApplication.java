@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class IdentityApplication {
     public static void main(String[] args) throws IOException {
+        com.nexamall.access.PcNetwork.check("identity", System.getenv(), args);
         String mode = System.getenv().getOrDefault("IDENTITY_MODE", "serve");
         if ("migrate".equals(mode)) {
             String user = System.getenv("SPRING_DATASOURCE_USERNAME");

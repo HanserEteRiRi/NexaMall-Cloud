@@ -70,11 +70,18 @@ if len(web) != 6 or web & previous:
 business = set((root / "scripts/m7-f2-tests.txt").read_text(encoding="utf-8").splitlines())
 if len(business) != 6 or business & (previous | web):
     raise SystemExit("Unexpected business test inventory")
-missing = (previous | web | business) - actual
+package = set((root / "scripts/m7-f3a-tests.txt").read_text(encoding="utf-8").splitlines())
+accepted = previous | web | business
+if len(package) != 2 or package & accepted:
+    raise SystemExit("Unexpected package test inventory")
+missing = (accepted | package) - actual
 if missing:
     raise SystemExit("Missing M7 cases: " + ", ".join(sorted(missing)))
 print(f"M7-F1 prior {len(previous)}, new {len(web)}, total {len(previous | web)}, skipped 0, output markers 0")
-print(f"M7-F2 prior {len(previous | web)}, new {len(actual - previous - web)}, total {len(actual)}, skipped 0, output markers 0")
+print(f"M7-F2 prior {len(previous | web)}, new {len(business)}, total {len(accepted)}, skipped 0, output markers 0")
+if actual != accepted | package:
+    raise SystemExit("Unregistered package test")
+print(f"M7-F3a prior {len(accepted)}, new {len(package)}, total {len(actual)}, skipped 0, output markers 0")
 print(f"M5 baseline {len(expected)}/{len(expected)}, additional tests {len(actual - expected)}")
 for name in sorted(actual - expected):
     print("+", name)

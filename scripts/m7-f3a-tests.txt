@@ -1,0 +1,2 @@
+com.nexamall.gateway.PcNetworkTest#fixedTargetsRequireOptIn
+com.nexamall.gateway.PcNetworkTest#readerCannotBecomeAWorker

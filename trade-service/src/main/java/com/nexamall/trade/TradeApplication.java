@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class TradeApplication {
     public static void main(String[] args) throws Exception {
+        com.nexamall.access.PcNetwork.check("trade", System.getenv(), args);
         if ("orders".equals(System.getenv("TRADE_ROLE"))) {
             if (args.length!=0 || System.getenv("SPRING_PROFILES_ACTIVE")!=null || System.getenv("TRADE_ACTION")!=null)
                 throw new IllegalArgumentException("Standalone order reader does not accept local actions or profiles");

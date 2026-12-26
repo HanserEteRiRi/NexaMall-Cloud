@@ -37,6 +37,7 @@ public class GatewayApplication {
             "/api/buyer/orders(?:/(?:before/)?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?");
 
     public static void main(String[] args) throws IOException {
+        com.nexamall.access.PcNetwork.check("gateway", System.getenv(), args);
         var context = SpringApplication.run(GatewayApplication.class,args);
         var app = (ReactiveWebServerApplicationContext)context;
         LoggerFactory.getLogger(GatewayApplication.class).info("gateway-ready port={}",Objects.requireNonNull(app.getWebServer()).getPort());

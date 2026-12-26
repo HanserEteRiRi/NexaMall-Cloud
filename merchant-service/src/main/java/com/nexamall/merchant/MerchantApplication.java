@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @SpringBootApplication
 public class MerchantApplication {
     public static void main(String[] args) throws IOException {
+        com.nexamall.access.PcNetwork.check("merchant", System.getenv(), args);
         var env = System.getenv();
         var user = env.get("SPRING_DATASOURCE_USERNAME");
         var mode = env.getOrDefault("MERCHANT_MODE", "serve");
