@@ -25,6 +25,25 @@ final class StaffRights {
         throw new Rejected(400);
     }
 
+    boolean owner(String business,String subject) {
+        var owner = shops.owner(subject);
+        return owner!=null && owner.business().equals(business);
+    }
+
+    String member(String business,String subject) {
+        return db.query("""
+                SELECT id FROM merchant.employment
+                WHERE business_id=?::uuid AND subject=?::uuid AND ended_at IS NULL
+                """,(rs,n)->rs.getString(1),business,subject).stream().findFirst().orElse(null);
+    }
+
+    List<String> actions(String subject,String shop) {
+        return db.queryForList("""
+                SELECT DISTINCT action FROM merchant.active_action
+                WHERE subject=?::uuid AND shop_id=?::uuid ORDER BY action
+                """,String.class,subject,shop);
+    }
+
     String owned(Actor actor) {
         var owner = shops.owner(actor.id());
         if (owner == null) throw new Rejected(403);

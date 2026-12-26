@@ -44,7 +44,7 @@ def smoke(image_id):
         require(docker('wait', migration) == '0', 'Merchant migration failed')
         versions = docker(*psql, '-d', 'merchant', '-c',
                           'SELECT version FROM public.flyway_schema_history WHERE success ORDER BY installed_rank')
-        require(versions.splitlines() == [str(i) for i in range(1, 9)], 'Unexpected merchant migrations')
+        require(versions.splitlines() == [str(i) for i in range(1, 10)], 'Unexpected merchant migrations')
 
         cid = create('serve', 'merchant_app', app, MERCHANT_PORT='18083', NM_MERCHANT_GRPC_PORT='18084',
                      NM_TLS_DIR='/merchant-tls', IDENTITY_PUBLIC_KEY=public)

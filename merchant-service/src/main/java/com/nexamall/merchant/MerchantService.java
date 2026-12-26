@@ -24,9 +24,11 @@ class MerchantService {
     private final Commands commands;
     private final StaffRights rights;
     private final StaffRoles roles;
+    private final Invitations invitations;
 
     MerchantService(CategoryMapper categories, Commands commands, Applications applications, Reviews reviews, Shops shops,
-                    ShopOperations operations, StaffRights rights, StaffRoles roles) {
+                    ShopOperations operations, StaffRights rights, StaffRoles roles, Invitations invitations) {
+        this.invitations = invitations;
         this.rights = rights;
         this.roles = roles;
         this.operations = operations;
@@ -48,6 +50,8 @@ class MerchantService {
         if (route.name().equals("change")) operations.access(actor,path);
         if (route.name().equals("createRole") || route.name().equals("reviseRole"))
             rights.lock(rights.owned(actor),true);
+        if (Set.of("invite","resend","cancel").contains(route.name()))
+            invitations.authorize(actor,route.name(),path,body);
         byte[] fingerprint = fingerprint(path, body);
         var stored = commands.find(actor.domain(), actor.id(), route.name(), key, fingerprint);
         if (stored != null) {
@@ -74,6 +78,8 @@ class MerchantService {
 
     private Object write(Actor actor, String name, String path, Map<String,Object> body) {
         return switch (name) {
+            case "invite" -> invitations.issue(actor,body);
+            case "cancel", "resend" -> invitations.update(actor,path,body,name.equals("resend"));
             case "createRole" -> roles.create(actor,body);
             case "reviseRole" -> roles.revise(actor,path,body);
             case "decision" -> reviews.decide(actor,path,body);
@@ -98,6 +104,7 @@ class MerchantService {
     private static byte[] fingerprint(String path, Map<String,Object> body) {
         try {
             var canonical = new TreeMap<>(body);
+            if (body.containsKey("grants")) canonical.put("grants",Invitations.parse(body.get("grants")));
             for (String field : List.of("materials", "categories", "actions")) {
                 if (body.containsKey(field)) canonical.put(field, Applications.entries(body.get(field), field.equals("actions") ? 4 : 3));
             }

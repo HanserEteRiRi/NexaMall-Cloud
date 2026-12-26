@@ -20,6 +20,7 @@ public record MerchantRoute(String area, String name, boolean write) {
         String operation = null;
         if (parts.length == 4) {
             operation = switch (method + " " + area + "/" + parts[3]) {
+                case "POST merchant/invitations" -> "invite";
                 case "POST merchant/roles" -> "createRole";
                 case "POST merchant/extensions" -> "extend";
                 case "GET merchant/entitlements" -> "entitlements";
@@ -37,6 +38,13 @@ public record MerchantRoute(String area, String name, boolean write) {
                 case "shops" -> owner ? "shop" : null;
                 case "applications" -> "application";
                 case "materials" -> "material";
+                default -> null;
+            };
+        } else if (parts.length == 6 && owner && write && parts[3].equals("invitations")
+                && ID.matcher(parts[4]).matches()) {
+            operation = switch (parts[5]) {
+                case "resend" -> "resend";
+                case "cancel" -> "cancel";
                 default -> null;
             };
         } else if (parts.length == 6 && parts[3].equals("shops") && ID.matcher(parts[4]).matches()
