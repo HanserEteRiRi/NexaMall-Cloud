@@ -10,10 +10,14 @@ const issuer = 'http://127.0.0.1:9081'
 const email = 'dev@example.invalid'
 const password = randomBytes(24).toString('base64url')
 const count = (name, value) => console.log('count ' + name + '=' + value)
-async function mail() {
+async function stopIdentity() {
+  console.log('stop-identity')
+  assert.equal((await input.next()).value, 'stopped')
+}
+async function mail(recipient = email) {
   console.log('mail')
   const letter = JSON.parse((await input.next()).value)
-  assert.equal(letter.email, email)
+  assert.equal(letter.email, recipient)
   return letter
 }
 
@@ -99,12 +103,36 @@ async function smoke(browser, origins) {
         const sibling = await context.newPage()
         await sibling.goto(origin + '/connect', { waitUntil: 'commit' })
         await sibling.locator('[data-session=active]').waitFor({ timeout: 10000 })
-        await page.locator('[data-action=check]').click()
-        await page.locator('[data-session=active]').waitFor()
+        await sibling.locator('[data-action=devices]').click()
+        await sibling.locator('.device-current').waitFor()
+        await sibling.locator('.device-back').click()
+        await sibling.locator('[data-session=active]').waitFor()
+        const stillActive = await page.locator('[data-session=active]').count()
+        count('retained', stillActive)
+        assert.equal(stillActive, 1)
+        {
+          const reading = page.waitForResponse(r => r.url() === gatewayOrigin + '/api/' + area + '/status' && r.request().method() === 'GET')
+          await page.locator('[data-action=check]').click()
+          assert.equal((await reading).status(), 200)
+          await page.locator('[data-session=active]').waitFor()
+        }
+        await sibling.locator('[data-action=devices]').click()
+        await sibling.locator('.device-current').waitFor()
+        const previous = await context.newPage()
+        await previous.goto(sibling.url())
+        await previous.locator('.device-current').waitFor()
+        assert.equal((await page.request.get(issuer + '/auth/' + area + '/devices')).status(), 200)
+        await sibling.locator('[data-action=logout]').click()
+        await sibling.waitForURL(origin + '/signed-out')
+        await previous.getByRole('alert').waitFor()
+        count('stale-devices', await previous.locator('.device-current').count())
+        assert.equal(await previous.locator('[data-action=rename], [data-action=logout]').count(), 0)
+        await previous.close()
+        await page.locator('[data-session=denied]').waitFor()
         await sibling.close()
         count('parallel-tabs', 2)
       }
-      assert.equal((await page.request.get(issuer + '/auth/' + area + '/devices')).status(), 200)
+      if (process.env.PC_MODE === 'identity') assert.equal((await page.request.get(issuer + '/auth/' + area + '/devices')).status(), 200)
     }
   }
   for (const path of ['/account/platform/en/register', '/account/buyer/en/login?return=external',
@@ -139,11 +167,11 @@ try {
     }
     if (['full', 'accounts'].includes(process.env.PC_MODE)) {
       const { accounts } = await import('./accounts.mjs')
-      await accounts({ browser, origins: sites.origins, issuer, email, password, mail, count })
+      await accounts({ browser, origins: sites.origins, issuer, email, password, mail, count, stopIdentity })
     } else if (process.env.PC_MODE !== 'visual') await smoke(browser, sites.origins)
   } catch (failure) {
-    const line = failure.stack?.match(/(?:lab|accounts|journey|visual)\.mjs:(\d+)/)?.[1] || 0
-    count('failure-line', line)
+    const source = failure.stack?.match(/(lab|accounts|journey|visual|privacy)\.mjs:(\d+)/)
+    count('failure-' + (source?.[1] || 'unknown'), source?.[2] || 0)
     throw new Error('Browser assertion failed')
   } finally { await browser.close() }
 } finally {

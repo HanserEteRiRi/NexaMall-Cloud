@@ -57,3 +57,16 @@ jobs:
         run: |
           ./mvnw -v || (sleep 10 && ./mvnw -v) || (sleep 30 && ./mvnw -v)
           ./mvnw -B -ntp -pl gateway-service,identity-service -am "-Dmaven.jar.forceCreation=true" "-Dit.test=BrowserLab" "-Dfailsafe.failIfNoSpecifiedTests=false" verify
+      - name: Check three real accounts, device revocation, resets, recovery and layouts
+        working-directory: .
+        env:
+          PC_MODE: full
+        run: ./mvnw -B -ntp -pl gateway-service,identity-service -am "-Dmaven.jar.forceCreation=true" "-Dit.test=BrowserLab" "-Dfailsafe.failIfNoSpecifiedTests=false" verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-views-${{ github.sha }}
+          path: |
+            web/reports/views/buyer-zh-CN-*.png
+            web/reports/views/merchant-ja-*.png
+            web/reports/views/platform-en-*.png
+          if-no-files-found: error

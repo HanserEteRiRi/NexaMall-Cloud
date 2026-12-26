@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ArrowLeft, ArrowRight, ShieldCheck, Eye, EyeOff } from '@lucide/vue'
 import Art from '../../shared/Art.vue'
 import type { Area } from '../../shared/types'
-import { submit, isPage } from './session'
+import { submit, isPage, sessionChanged } from './session'
 import Credentials from './Credentials.vue'
 import Devices from './Devices.vue'
 import './forms.css'
@@ -73,7 +73,8 @@ async function login() {
       ticket.value = result
     } else if (response.status === 200 && result === 'OK') {
       clear()
-      location.replace(props.portal + '/connect#' + locale.value)
+      sessionChanged(props.area)
+      location.replace(props.portal + '/connect#login.' + locale.value)
     } else {
       if (action === 'totp') ticket.value = ''
       error.value = response.status === 429 ? 'limited' : response.status >= 500 ? 'offline'

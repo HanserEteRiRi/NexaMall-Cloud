@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ArrowLeft, ArrowRight, CircleCheck } from '@lucide/vue'
 import { base32, base64 } from '@scure/base'
 import type { Area } from '../../shared/types'
-import { submit } from './session'
+import { submit, sessionChanged } from './session'
 import './credentials.css'
 
 const props = defineProps<{ area: Area; step: string; portal: string }>()
@@ -126,6 +126,7 @@ async function send() {
         else seed.value = ''
       }, 300000)
     } else if (!requestsMail.value && response.status === 200 && body === 'OK') {
+      if (op === 'reset' || op === 'bind' || op === 'disable') sessionChanged(props.area)
       if (op === 'accept') change('enroll', 'credAccepted')
       else finish()
     } else if (response.status === 429) error.value = 'limited'

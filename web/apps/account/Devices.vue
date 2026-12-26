@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, History, Laptop, LogOut, RefreshCw } from '@lucide/vue'
 import type { Area } from '../../shared/types'
-import { submit } from './session'
+import { submit, sessionChanged } from './session'
 import './devices.css'
 
 interface Device {
@@ -30,6 +30,15 @@ const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 let hidden = false
+const changed = ref(false)
+const channel = new BroadcastChannel('nexamall.identity.' + props.area)
+channel.onmessage = () => {
+  changed.value = true
+  clear()
+  busy.value = false
+  notice.value = ''
+  error.value = 'deviceChanged'
+}
 
 function timestamp(raw: string) {
   // PostgreSQL timestamptz text can end with a whole-hour offset such as +00.
@@ -53,10 +62,12 @@ async function load() {
   const list = await read('devices')
   check(list)
   const active: Device[] = await list.json()
+  if (changed.value || hidden) return
   const session = active.find(d => d.current_device)
   const recent = await read('history')
   check(recent)
   const records: Device[] = await recent.json()
+  if (changed.value || hidden) return
   if (!session || !records.some(d => d.current_device && d.id === session.id)) {
     error.value = 'deviceChanged'
     clear()
@@ -64,7 +75,9 @@ async function load() {
   }
   if (props.area === 'platform') {
     const permission = await read('invite-permission')
-    canInvite.value = permission.status === 200 && await permission.text() === 'ALLOWED'
+    const allowed = permission.status === 200 && await permission.text() === 'ALLOWED'
+    if (changed.value || hidden) return
+    canInvite.value = allowed
   }
   devices.value = active
   history.value = records
@@ -77,7 +90,7 @@ function clear() {
   canInvite.value = false
 }
 async function run(action?: 'label' | 'revoke' | 'logout', fields: Record<string, string> = {}) {
-  if (busy.value) return
+  if (busy.value || changed.value || hidden) return
   notice.value = error.value = ''
   if (action === 'label' && (!label.value.trim() || !/^[a-zA-Z0-9 _-]{1,32}$/.test(label.value))) {
     error.value = 'deviceInvalid'
@@ -90,7 +103,9 @@ async function run(action?: 'label' | 'revoke' | 'logout', fields: Record<string
       const response = await submit(path + action, fields)
       check(response)
       if (await response.text() !== 'OK') throw new Error()
+      if (changed.value || hidden) return
       if (action === 'logout') {
+        sessionChanged(props.area)
         clear()
         if (!hidden) location.replace(props.portal + '/signed-out#' + locale.value)
         return
@@ -99,6 +114,7 @@ async function run(action?: 'label' | 'revoke' | 'logout', fields: Record<string
     }
     await load()
   } catch (failure) {
+    if (changed.value || hidden) return
     clear()
     const status = failure instanceof Response ? failure.status : 0
     error.value = status === 401 ? 'deviceExpired' : status === 403 ? 'deviceForbidden'
@@ -110,6 +126,7 @@ async function run(action?: 'label' | 'revoke' | 'logout', fields: Record<string
 }
 function hide() {
   hidden = true
+  channel.close()
   clear()
 }
 function restore(event: PageTransitionEvent) {
@@ -132,11 +149,11 @@ onUnmounted(() => {
     <a class="device-back" :href="portal + '/connect#' + locale"><ArrowLeft :size="17" />{{ t('deviceReturn') }}</a>
     <div class="device-row">
       <h1>{{ t('deviceTitle') }}</h1>
-      <button data-action="refresh" :disabled="busy" @click="run()"><RefreshCw :size="16" />{{ t('deviceRefresh') }}</button>
+      <button v-if="!changed" data-action="refresh" :disabled="busy" @click="run()"><RefreshCw :size="16" />{{ t('deviceRefresh') }}</button>
     </div>
     <p role="status">{{ busy ? t('deviceBusy') : notice ? t(notice) : '' }}</p>
     <p v-if="error && error !== 'deviceInvalid'" role="alert">{{ t(error) }}</p>
-    <a v-if="error === 'deviceExpired'" class="primary" :href="account + '/login'">{{ t('deviceLogin') }}</a>
+    <a v-if="changed || error === 'deviceExpired'" class="primary" :href="account + '/login'">{{ t('deviceLogin') }}</a>
     <template v-if="current">
       <div class="device-current">
         <div class="device-row">

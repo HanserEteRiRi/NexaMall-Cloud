@@ -65,6 +65,8 @@ export async function accounts(lab) {
   const { browser, origins, issuer, email, password, mail, count } = lab
   const context = await browser.newContext()
   context.setDefaultTimeout(12000)
+  const { watch } = await import('./privacy.mjs')
+  const monitor = await watch(context, origins)
   const pages = {}
   for (const [area, lang] of Object.entries({ platform: 'en', buyer: 'ja', merchant: 'en' })) {
     const page = pages[area] = await context.newPage()
@@ -116,10 +118,18 @@ export async function accounts(lab) {
   await devices.locator('.device-history summary').click()
   await devices.locator('.device-history .device-row').first().waitFor()
   count('renamed', 1)
+  await devices.locator('a[href$="/invite"]').click()
+  const staff = 'staff-admin@example.invalid'
+  await field(devices, 'email').fill(staff)
+  await submit(devices)
+  await finish(devices, 'invite')
+  assert.equal((await mail(staff)).purpose, 'INVITE')
+  count('invited', 1)
   await devices.close()
   if (process.env.PC_MODE === 'full') {
     const { journey } = await import('./journey.mjs')
-    await journey({ ...lab, pages, context })
+    await journey({ ...lab, pages, context, monitor })
+    for (const [name, total] of Object.entries(monitor.stats())) count(name, total)
   }
   await context.close()
 }

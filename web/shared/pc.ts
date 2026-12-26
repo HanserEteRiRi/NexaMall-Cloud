@@ -9,10 +9,11 @@ export function mountPc(pc: Pc) {
   if (location.origin !== pc.origin) throw new Error('Incorrect portal origin')
   // Before the router copies the incoming location into its own history entry.
   let callback = location.pathname === '/callback' ? new URL(location.href) : undefined
-  const preferred = location.hash.slice(1)
+  const freshLogin = location.pathname === '/connect' && location.hash.startsWith('#login.')
+  const preferred = location.hash.slice(freshLogin ? '#login.'.length : 1)
   const handoff = ['/connect', '/signed-out'].includes(location.pathname)
   // Only an explicit new account login should clear a sibling's in-memory session.
-  if (location.pathname === '/connect' && isLocale(preferred)) {
+  if (freshLogin && isLocale(preferred)) {
     const channel = new BroadcastChannel('nexamall.' + pc.area)
     channel.postMessage('clear')
     channel.close()
