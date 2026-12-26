@@ -36,6 +36,9 @@ public record MerchantRoute(String area, String name, boolean write) {
                 case "materials" -> "material";
                 default -> null;
             };
+        } else if (parts.length == 6 && parts[3].equals("shops") && ID.matcher(parts[4]).matches()
+                && parts[5].equals("state")) {
+            operation = write ? "change" : "state";
         } else if (parts.length == 6 && write && !owner && parts[3].equals("applications")
                 && ID.matcher(parts[4]).matches() && parts[5].equals("decision")) {
             operation = "decision";

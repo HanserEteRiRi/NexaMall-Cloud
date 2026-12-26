@@ -23,11 +23,18 @@ final class BusinessLab implements AutoCloseable {
     final Actor reviewer = actor("PLATFORM");
 
     BusinessLab() throws Exception {
+        this(null);
+    }
+
+    BusinessLab(Clearance clearance) throws Exception {
         try {
             db.update("INSERT INTO merchant.reviewer(subject) VALUES (?)", reviewer.subject());
             var env = lab.env();
             context = new SpringApplicationBuilder(MerchantApplication.class)
                     .web(WebApplicationType.NONE)
+                    .initializers(app -> {
+                        if (clearance != null) app.getBeanFactory().registerSingleton("testClearance",clearance);
+                    })
                     .run("--spring.datasource.url=" + env.get("SPRING_DATASOURCE_URL"),
                             "--spring.datasource.username=" + env.get("SPRING_DATASOURCE_USERNAME"),
                             "--spring.datasource.password=" + env.get("SPRING_DATASOURCE_PASSWORD"));

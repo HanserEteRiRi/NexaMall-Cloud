@@ -20,9 +20,12 @@ class MerchantService {
     private final Applications applications;
     private final Reviews reviews;
     private final Shops shops;
+    private final ShopOperations operations;
     private final Commands commands;
 
-    MerchantService(CategoryMapper categories, Commands commands, Applications applications, Reviews reviews, Shops shops) {
+    MerchantService(CategoryMapper categories, Commands commands, Applications applications, Reviews reviews, Shops shops,
+                    ShopOperations operations) {
+        this.operations = operations;
         this.shops = shops;
         this.reviews = reviews;
         this.applications = applications;
@@ -38,6 +41,7 @@ class MerchantService {
         if (!route.write()) return JSON.writeValueAsString(read(actor, route.name(), path));
 
         if (route.name().equals("open") || route.name().equals("extend")) shops.requireOwner(actor);
+        if (route.name().equals("change")) operations.access(actor,path);
         byte[] fingerprint = fingerprint(path, body);
         var stored = commands.find(actor.domain(), actor.id(), route.name(), key, fingerprint);
         if (stored != null) {
@@ -54,6 +58,7 @@ class MerchantService {
             case "history", "pending", "material", "application" -> applications.read(actor, name, path);
             case "inbox" -> reviews.inbox(actor,path);
             case "shops", "shop", "allowed", "entitlements" -> shops.read(actor,name,path);
+            case "state" -> OperatingPolicy.evaluate(operations.access(actor,path));
             case "categories" -> categories.selectList(null).stream().map(Category::code).sorted().toList();
             case "reviewer" -> Map.of("authorized", true);
             default -> throw new Rejected(404);
@@ -64,6 +69,7 @@ class MerchantService {
         return switch (name) {
             case "decision" -> reviews.decide(actor,path,body);
             case "apply", "extend" -> applications.submit(actor,body,name.equals("extend"));
+            case "change" -> operations.change(actor,path,body);
             case "open" -> shops.open(actor,body);
             case "upload" -> upload(actor, body);
             default -> throw new Rejected(404);

@@ -656,3 +656,11 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 
 - 经规划确认，仅覆盖 Boot 4.1.3 的 tomcat.version。D.1 的 Trivy 对 CVE-2026-118028 评级 CRITICAL，[Apache 公告](https://tomcat.apache.org/security-11.html)为 Important。按原门禁修补，不据评级推测线上可利用性。无独立版本约束、策略或豁免调整。
 - Java 25 -pl inventory-service -am -Psbom -DskipTests package 成功。核对聚合 CycloneDX、库存 JAR 内 SBOM 和 BOOT-INF/lib，core、el、websocket 均为 11.0.29，旧版 11.0.27 为零。完整回归与正常更新数据库的镜像复扫另记。
+
+## M7-D.6 店铺营业意愿、平台限制和关店
+
+- GET /api/{merchant,platform}/shops/{id}/state 返回版本、原因、意愿、限制与各动作布尔值。POST 只收 version、action、reason。负责人 PAUSE、RESUME、CLOSE，授权平台人员 FREEZE_BUSINESS、FREEZE_RISK、UNFREEZE。版本条件更新须恰好命中一行，命令响应和审计同事务。暂停期间不新增，冻结期间不能直接付款，严重风险另禁发货并提示未发货部分需退款。历史、退款、售后保留。
+- 默认结清核对未知，正式进程无法关店。隔离适配器验证 300 ms 超时及订单、退款或结算非零拒绝，全部为零才能永久关闭。客户端不能自报。数据库触发器阻止重开，运行角色不能修改或删除审计。接真实下游前需在核对到提交期间阻断新增义务。
+- 后续付款前须查款并安全关闭原支付，保留正常店部分重算、重新确认。严重风险按未发货数量幂等退款。交易、库存、资金结果未改，本阶段不会自动执行这些操作。
+- Java 25 离线 -Pcoverage -pl merchant-service -am verify，架构 1 项、真实 PostgreSQL 12 项，零失败零跳过，SpotBugs 零报告。实际并发一胜一 409，输家使用新版本重试后暂停与冻结同时保留。撤销审计插入权限后状态与命令回滚，同键重试成功。
+- 安全修补 c76bf81 的 Verify 50957830249 成功，Java 137、Python 124、四组 Compose 通过。下载重算 Java 和六镜像全部七份扫描，修复目标和可修复 CRITICAL 均为 0，Tomcat 三组件统一 11.0.29。HIGH 与 C 基线四元组相同，继承 15、新增 0。此前 D.4 运行失败、D.5 排队取消，修补提交已覆盖二者。
