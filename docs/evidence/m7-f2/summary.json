@@ -1,0 +1,880 @@
+{
+  "ci": {
+    "lines": 10092,
+    "marker_hits": 0,
+    "run": 51992736552,
+    "counts": [
+      "Ran 131 tests in 0.388s",
+      "F2 cursor buyer=1 deep=false Limit  (cost=6.92..39.08 rows=20 width=38) (actual rows=6 loops=1)   Buffers: shared hit=7   InitPlan 1     ->  Seq Scan on buyer_binding  (cost=0.00..6.50 rows=1 width=8) (actual rows=1 loops=1)           Filter: ((issuer = $1) AND (domain = $2) AND (subject = $3))           Rows Removed by Filter: 199           Buffers: shared hit=3   ->  Index Scan using purchase_buyer_cursor on purchase p  (cost=0.41..322.10 rows=200 width=38) (actual rows=6 loops=1)         Index Cond: (buyer_id = (InitPlan 1).col1)         Buffers: shared hit=7",
+      "F2 cursor buyer=1 deep=true Limit  (cost=6.92..19.47 rows=7 width=38) (actual rows=6 loops=1)   Buffers: shared hit=7   InitPlan 1     ->  Seq Scan on buyer_binding  (cost=0.00..6.50 rows=1 width=8) (actual rows=1 loops=1)           Filter: ((issuer = $1) AND (domain = $2) AND (subject = $3))           Rows Removed by Filter: 199           Buffers: shared hit=3   ->  Index Scan using purchase_buyer_cursor on purchase p  (cost=0.41..120.57 rows=67 width=38) (actual rows=6 loops=1)         Index Cond: ((buyer_id = (InitPlan 1).col1) AND (id < $4))         Buffers: shared hit=7",
+      "F2 cursor buyer=200 deep=false Limit  (cost=6.92..39.08 rows=20 width=38) (actual rows=6 loops=1)   Buffers: shared hit=7   InitPlan 1     ->  Seq Scan on buyer_binding  (cost=0.00..6.50 rows=1 width=8) (actual rows=1 loops=1)           Filter: ((issuer = $1) AND (domain = $2) AND (subject = $3))           Rows Removed by Filter: 199           Buffers: shared hit=3   ->  Index Scan using purchase_buyer_cursor on purchase p  (cost=0.41..322.10 rows=200 width=38) (actual rows=6 loops=1)         Index Cond: (buyer_id = (InitPlan 1).col1)         Buffers: shared hit=7",
+      "F2 cursor buyer=200 deep=true Limit  (cost=6.92..19.47 rows=7 width=38) (actual rows=6 loops=1)   Buffers: shared hit=8   InitPlan 1     ->  Seq Scan on buyer_binding  (cost=0.00..6.50 rows=1 width=8) (actual rows=1 loops=1)           Filter: ((issuer = $1) AND (domain = $2) AND (subject = $3))           Rows Removed by Filter: 199           Buffers: shared hit=3   ->  Index Scan using purchase_buyer_cursor on purchase p  (cost=0.41..120.57 rows=67 width=38) (actual rows=6 loops=1)         Index Cond: ((buyer_id = (InitPlan 1).col1) AND (id < $4))         Buffers: shared hit=8",
+      "M7-D settled closures=3 dualReads=6 replays=3 auditRows=5 riskBefore=1 riskAfter=0",
+      "M7-D access initialDenials=4 unassigned=403 authorized=200 uploads=1 replays=1 revoked=401 offline=503",
+      "M7-E access new=1 existing=1 devices=4 wrongRecipient=2 late=1 revoked=1 expired=1 accept=2 sameKey=2 otherKeyConflicts=2 employments=2 grants=2",
+      "M7-E rights devices=2 renewed=2 writeFirst=200/200 revokeFirst=200/403 deniedReplaysAfterLeave=8 shopAuditsA=4 shopAuditsC=2 shopAuditsB=2 roleProofs=9 buyer=200",
+      "M7-E races queuedPairs=5 accept=200/409 cancel=200/409 resend=200/404 edit=200/409 remove=200/404 outage=503 rollback=503 unread=1 restarts=2 staffAccounts=2 tenures=1 invitations=6 accepted=2 grants=2 activeGrants=1",
+      "M7-D review processes=2 reviewers=2 waiters=2+2 winners=REJECTED,APPROVED conflicts=2 unreadResponses=1 restarts=1 decisions=2 notifications=2 businesses=1 proprietors=1 entitlements=1",
+      "M7-D journey versions=4+1 decisions=5 notifications=5 proprietors=2 entitlements=3 shops=4 categories=4 audits=3+1 afterLift=PAUSED siblingsOpen=2 admittedBeforeLogout=200 revokedWrites=2 offlineWrite=503 deniedSnapshots=17 changed=0",
+      "M7-F1 prior 157, new 6, total 163, skipped 0, output markers 0",
+      "M7-F2 prior 163, new 6, total 169, skipped 0, output markers 0",
+      "M5 baseline 62/62, additional tests 107",
+      "HIGH across all reports 13 outside M6-E baseline 0",
+      "HIGH across all reports 13 outside M7-B baseline 0",
+      "HIGH across all reports 13 outside M7-D baseline 0"
+    ],
+    "delivery": []
+  },
+  "web_ci": {
+    "lines": 5106,
+    "marker_hits": 0,
+    "run": 51992736570,
+    "counts": [
+      "Chromium 161.0.8219.4 portals=3 refresh=3 history=3 unknown=3 interrupted=3",
+      "pc count stage=1",
+      "pc count gateway=401",
+      "pc count stage=2",
+      "pc count stage=3",
+      "pc count signin=200",
+      "pc count authorize=302",
+      "pc count exchange=200",
+      "pc count jwks=200",
+      "pc count gateway=200",
+      "pc count stage=6",
+      "pc count stage=4",
+      "pc count stage=5",
+      "pc count authorize=302",
+      "pc count exchange=200",
+      "pc count jwks=200",
+      "pc count gateway=200",
+      "pc count stage=6",
+      "pc count renewed=1",
+      "pc count retained=1",
+      "pc count gateway=200",
+      "pc count stale-devices=0",
+      "pc count parallel-tabs=2",
+      "pc count stage=11",
+      "pc count gateway=401",
+      "pc count stage=12",
+      "pc count stage=13",
+      "pc count signin=200",
+      "pc count authorize=302",
+      "pc count exchange=200",
+      "pc count jwks=200",
+      "pc count gateway=200",
+      "pc count stage=16",
+      "pc count stage=14",
+      "pc count stage=15",
+      "pc count authorize=302",
+      "pc count exchange=200",
+      "pc count jwks=200",
+      "pc count gateway=200",
+      "pc count stage=16",
+      "pc count renewed=1",
+      "pc count retained=1",
+      "pc count gateway=200",
+      "pc count stale-devices=0",
+      "pc count parallel-tabs=2",
+      "pc count stage=21",
+      "pc count gateway=401",
+      "pc count stage=22",
+      "pc count stage=23",
+      "pc count signin=401",
+      "pc count cors-denied=3",
+      "pc count csrf-rejected=3",
+      "pc count csrf-checked=3",
+      "pc count closed-routes=4",
+      "pc count glyphs=12",
+      "pc count layouts=72",
+      "pc count safe-images=6",
+      "pc count account-stage=1",
+      "pc count unbound=401",
+      "pc count account-stage=2",
+      "pc count mail-login=1",
+      "pc count mail-login=1",
+      "pc count account-stage=3",
+      "pc count platform-active=1",
+      "pc count buyer-active=1",
+      "pc count merchant-active=1",
+      "pc count renamed=1",
+      "pc count invited=1",
+      "pc count remote-revoked=1",
+      "pc count siblings-active=2",
+      "pc count late-read-discarded=1",
+      "pc count reset-revoked=2",
+      "pc count old-password-denied=1",
+      "pc count optional-factor=1",
+      "pc count interrupted=3",
+      "pc count origin-denied=1",
+      "pc count expired-recovery=1",
+      "pc count switched-account=1",
+      "pc count reconnected=1",
+      "pc count offline-safe=1",
+      "pc count privacy-pages=3",
+      "pc count privacy-history=15",
+      "pc count privacy-console=7",
+      "pc count privacy-errors=0",
+      "pc count buyer-authorize=10",
+      "pc count buyer-token=9",
+      "pc count buyer-jwks=9",
+      "pc count buyer-status=12",
+      "pc count merchant-authorize=1",
+      "pc count merchant-token=1",
+      "pc count merchant-jwks=1",
+      "pc count merchant-status=8",
+      "pc count platform-authorize=1",
+      "pc count platform-token=1",
+      "pc count platform-jwks=1",
+      "pc count platform-status=5",
+      "pc count exact-long=1",
+      "pc count order-pages=2",
+      "pc count order-total=19500",
+      "pc count order-shops=2",
+      "pc count views-buyer-detail=9",
+      "pc count reader-restored=1",
+      "pc count views-buyer-empty=9",
+      "pc count unbound-empty=1",
+      "pc count orders-revoked=401",
+      "pc count trade-writes=0",
+      "pc count views-platform-denied=9",
+      "pc count ordinary-denied=1",
+      "pc count review-conflict=409",
+      "pc count historical-proof=1",
+      "pc count views-merchant-validation=9",
+      "pc count views-merchant-stores=9",
+      "pc count views-platform-risk=9",
+      "pc count settlement-unknown=409",
+      "pc count paused-after-unfreeze=1",
+      "pc count archive-switch=2",
+      "pc count applications=4",
+      "pc count notices=4",
+      "pc count opened=2",
+      "pc count operating-audits=4",
+      "pc count reviewers=2",
+      "pc count late-sources=1",
+      "pc count same-name-isolated=2",
+      "pc count dual-stores=2",
+      "pc count role-sources=2",
+      "pc count operating-sources=2",
+      "pc count resend-old=404",
+      "pc count wrong-recipient=404",
+      "pc count accepted-twice=409",
+      "pc count invite-step=1",
+      "pc count invite-step=2",
+      "pc count invite-step=3",
+      "pc count invite-step=4",
+      "pc count stale-write=403",
+      "pc count ended-devices=2",
+      "pc count role-changed=409",
+      "pc count rehired-generation=2",
+      "pc count invitation-privacy=2",
+      "pc count accepted-offers=4",
+      "pc count revoked-offers=4",
+      "pc count retained-readers=2",
+      "pc count trade-writes=0"
+    ],
+    "delivery": [
+      "Test Files  17 passed (17)",
+      "Tests  87 passed (87)",
+      "fonts-noto-cjk-extra",
+      "fonts-noto-cjk",
+      "Static files checked 15 markers 0",
+      "Test Files  17 passed (17)",
+      "Tests  87 passed (87)",
+      "Manual lab: 3 portals, 1 invitation, 0 queued",
+      "Lab stopped. Five loopback ports released.",
+      "Test Files  17 passed (17)",
+      "Tests  87 passed (87)",
+      "Business lab orders",
+      "Business lab review",
+      "Business lab staff",
+      "Lab stopped. Five loopback ports released.",
+      "Test Files  17 passed (17)",
+      "Tests  87 passed (87)",
+      "Manual lab: 3 portals, 1 invitation, 0 queued",
+      "Business lab: combined services stopped",
+      "Lab stopped. Five loopback ports released."
+    ]
+  },
+  "compose": [
+    "both",
+    "m3",
+    "m4",
+    "single"
+  ],
+  "coverage": {
+    "merchant": {
+      "BRANCH": [
+        394,
+        482
+      ],
+      "LINE": [
+        714,
+        747
+      ],
+      "child_method": "MerchantApplication.main",
+      "child_lines": 18,
+      "snapshots": 0
+    },
+    "gateway": {
+      "BRANCH": [
+        145,
+        170
+      ],
+      "LINE": [
+        202,
+        205
+      ],
+      "child_method": "GatewayApplication.main",
+      "child_lines": 7,
+      "snapshots": 0
+    },
+    "identity": {
+      "BRANCH": [
+        506,
+        640
+      ],
+      "LINE": [
+        862,
+        939
+      ],
+      "child_method": "IdentityHttp.handle",
+      "child_lines": 12,
+      "snapshots": 0
+    },
+    "trade": {
+      "BRANCH": [
+        319,
+        763
+      ],
+      "LINE": [
+        709,
+        1296
+      ],
+      "child_method": "TradeSaga.run",
+      "child_lines": 13,
+      "snapshots": 10
+    },
+    "payment": {
+      "BRANCH": [
+        175,
+        305
+      ],
+      "LINE": [
+        283,
+        442
+      ],
+      "child_method": "PaymentService.expire",
+      "child_lines": 15,
+      "snapshots": 2
+    },
+    "inventory": {
+      "BRANCH": [
+        71,
+        84
+      ],
+      "LINE": [
+        149,
+        156
+      ],
+      "child_method": "InventoryService.reserve",
+      "child_lines": 10,
+      "snapshots": 4
+    },
+    "channel": {
+      "BRANCH": [
+        63,
+        103
+      ],
+      "LINE": [
+        119,
+        154
+      ],
+      "child_method": "ChannelEndpoint.apply",
+      "child_lines": 16,
+      "snapshots": 2
+    },
+    "missing": []
+  },
+  "gate": {
+    "status": "passed",
+    "baseline": "M7-D",
+    "image": {
+      "name": "nexamall/merchant:a74fc515162e0196a08cb03ac35df67549a84a75",
+      "revision": "a74fc515162e0196a08cb03ac35df67549a84a75",
+      "id": "sha256:1c7a183168f609a661434c153074108250152d232482fae73d2eef0dc0cba199",
+      "size_bytes": 156063742,
+      "bases": [
+        "maven:3.9.11-eclipse-temurin-25@sha256:407c4423cec0cf2981055bc2c6c0dc211d9605b6669279b95997f2d1c7e91e2c",
+        "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a"
+      ]
+    },
+    "scanner": {
+      "Version": "0.77.0",
+      "VulnerabilityDB": {
+        "Version": 2,
+        "NextUpdate": "2026-12-27T13:10:01.425429374Z",
+        "UpdatedAt": "2026-12-26T13:10:01.425429755Z",
+        "DownloadedAt": "2026-12-26T19:00:21.243963048Z"
+      },
+      "JavaDB": {
+        "Version": 1,
+        "NextUpdate": "2026-12-29T01:02:41.991077158Z",
+        "UpdatedAt": "2026-12-26T01:02:41.991077578Z",
+        "DownloadedAt": "2026-12-26T19:00:41.452346879Z"
+      }
+    },
+    "versions": {
+      "merchant-service": "2.0.0-SNAPSHOT",
+      "spring-boot": "4.1.3",
+      "mybatis-plus-core": "3.5.19",
+      "postgresql": "42.7.14",
+      "flyway-core": "12.4.0",
+      "grpc-core": "1.84.1",
+      "spring-security-oauth2-jose": "7.1.3",
+      "libc6": "2.43-2ubuntu2.7"
+    },
+    "high": [
+      {
+        "vulnerability": "CVE-2026-102554",
+        "component": "com.google.guava:guava",
+        "installed": "33.6.0-android",
+        "fixed": "33.7.2-android",
+        "sources": [
+          "channel",
+          "identity",
+          "inventory",
+          "java",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-106451",
+        "component": "at.yawk.lz4:lz4-java",
+        "installed": "1.11.2",
+        "fixed": "1.11.4",
+        "sources": [
+          "java",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-136270",
+        "component": "libc-bin",
+        "installed": "2.43-2ubuntu2.7",
+        "fixed": "2.43-2ubuntu2.8",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-136270",
+        "component": "libc-gconv-modules-extra",
+        "installed": "2.43-2ubuntu2.7",
+        "fixed": "2.43-2ubuntu2.8",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-136270",
+        "component": "libc6",
+        "installed": "2.43-2ubuntu2.7",
+        "fixed": "2.43-2ubuntu2.8",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-136270",
+        "component": "locales",
+        "installed": "2.43-2ubuntu2.7",
+        "fixed": "2.43-2ubuntu2.8",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-150246",
+        "component": "login.defs",
+        "installed": "1:4.17.4-2ubuntu3",
+        "fixed": "1:4.17.4-2ubuntu3.2",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-150246",
+        "component": "passwd",
+        "installed": "1:4.17.4-2ubuntu3",
+        "fixed": "1:4.17.4-2ubuntu3.2",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-97044",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.26.12, 1.27.5",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-97048",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.26.12, 1.27.5",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-97049",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.26.12, 1.27.5",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-97050",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.27.5",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      },
+      {
+        "vulnerability": "CVE-2026-97053",
+        "component": "stdlib",
+        "installed": "v1.27.3",
+        "fixed": "1.26.12, 1.27.5",
+        "sources": [
+          "channel",
+          "gateway",
+          "identity",
+          "inventory",
+          "merchant",
+          "payment",
+          "trade"
+        ],
+        "in_m6_e": true,
+        "in_m7_a": true,
+        "in_m7_b": true,
+        "in_m7_c": true
+      }
+    ],
+    "inventory": {
+      "severity": {
+        "MEDIUM": 156,
+        "LOW": 5,
+        "HIGH": 12
+      },
+      "fixable": {
+        "MEDIUM": 106,
+        "HIGH": 12
+      },
+      "blocking": []
+    },
+    "trade": {
+      "severity": {
+        "MEDIUM": 157,
+        "LOW": 6,
+        "HIGH": 13
+      },
+      "fixable": {
+        "MEDIUM": 107,
+        "HIGH": 13,
+        "LOW": 1
+      },
+      "blocking": []
+    },
+    "payment": {
+      "severity": {
+        "MEDIUM": 157,
+        "LOW": 6,
+        "HIGH": 13
+      },
+      "fixable": {
+        "MEDIUM": 107,
+        "HIGH": 13,
+        "LOW": 1
+      },
+      "blocking": []
+    },
+    "channel": {
+      "severity": {
+        "MEDIUM": 156,
+        "LOW": 5,
+        "HIGH": 12
+      },
+      "fixable": {
+        "MEDIUM": 106,
+        "HIGH": 12
+      },
+      "blocking": []
+    },
+    "java": {
+      "severity": {
+        "HIGH": 2,
+        "MEDIUM": 2,
+        "LOW": 1
+      },
+      "fixable": {
+        "HIGH": 2,
+        "MEDIUM": 2,
+        "LOW": 1
+      },
+      "blocking": []
+    },
+    "identity": {
+      "severity": {
+        "MEDIUM": 155,
+        "LOW": 5,
+        "HIGH": 12
+      },
+      "fixable": {
+        "MEDIUM": 105,
+        "HIGH": 12
+      },
+      "blocking": []
+    },
+    "gateway": {
+      "severity": {
+        "MEDIUM": 154,
+        "LOW": 5,
+        "HIGH": 11
+      },
+      "fixable": {
+        "MEDIUM": 104,
+        "HIGH": 11
+      },
+      "blocking": []
+    },
+    "merchant": {
+      "severity": {
+        "MEDIUM": 155,
+        "LOW": 5,
+        "HIGH": 12
+      },
+      "fixable": {
+        "MEDIUM": 105,
+        "HIGH": 12
+      },
+      "blocking": []
+    },
+    "delta": {
+      "inherited": 13,
+      "added": [],
+      "removed": []
+    },
+    "runtime": {
+      "uid": 10001,
+      "pid1": "java",
+      "mounts": [],
+      "migrations": 11,
+      "network": "shared-loopback",
+      "port": 18083,
+      "categories": 3
+    }
+  },
+  "gateway": {
+    "versions": {
+      "gateway-service": "2.0.0-SNAPSHOT",
+      "spring-boot": "4.1.3",
+      "spring-cloud-gateway-server-webflux": "5.0.3",
+      "spring-security-oauth2-resource-server": "7.1.3",
+      "spring-webflux": "7.0.11",
+      "nimbus-jose-jwt": "10.9.1",
+      "libc6": "2.43-2ubuntu2.7"
+    },
+    "image": {
+      "name": "nexamall/gateway:a74fc515162e0196a08cb03ac35df67549a84a75",
+      "revision": "a74fc515162e0196a08cb03ac35df67549a84a75",
+      "id": "sha256:db25050482db1b81f536568e512b5dcf90054bea1b63fb1d2bd1648fc7c9eb98",
+      "size_bytes": 167492999,
+      "bases": [
+        "maven:3.9.11-eclipse-temurin-25@sha256:407c4423cec0cf2981055bc2c6c0dc211d9605b6669279b95997f2d1c7e91e2c",
+        "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a"
+      ]
+    },
+    "runtime": {
+      "uid": 10001,
+      "pid1": "java",
+      "mounts": [],
+      "network": "none",
+      "buyer_status": 401,
+      "submit": 404
+    }
+  },
+  "identity": {
+    "versions": {
+      "identity-service": "2.0.0-SNAPSHOT",
+      "spring-boot": "4.1.3",
+      "spring-security-crypto": "7.1.3",
+      "spring-security-oauth2-authorization-server": "7.1.3",
+      "java-otp": "1.0.0",
+      "nimbus-jose-jwt": "10.9.1",
+      "libc6": "2.43-2ubuntu2.7"
+    },
+    "image": {
+      "name": "nexamall/identity:a74fc515162e0196a08cb03ac35df67549a84a75",
+      "revision": "a74fc515162e0196a08cb03ac35df67549a84a75",
+      "id": "sha256:4c6360909b4811b67592b77955a12a2d831fdd1cbb0e127a4b3d3cfc4e94e930",
+      "size_bytes": 165203610,
+      "bases": [
+        "maven:3.9.11-eclipse-temurin-25@sha256:407c4423cec0cf2981055bc2c6c0dc211d9605b6669279b95997f2d1c7e91e2c",
+        "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a"
+      ]
+    },
+    "runtime": {
+      "uid": 10001,
+      "pid1": "java",
+      "mounts": [],
+      "migrations": 10,
+      "health": 200
+    }
+  },
+  "sha256": {
+    "channel-scan.json": "e3aa6e6cf579b980c97a1007c34c8bb74014c04d27937a3cd9de73bc5b74ea9c",
+    "channel.cdx.json": "a12fce8bbb8bbdd9643cd766cd3c3d48bc59dfaea56015a4b8d70bcc81ff95bb",
+    "gate.json": "ddc0fe889238de7e9e908ed7c436dcdd97a92b0394d497262807333907fc75fa",
+    "gateway-gate.json": "19e0270f1529f95e985c1e701ccec3889bb2fec0e93dd379be0144d34ac86c85",
+    "gateway-scan.json": "5a8509e1ce61d44045f96645419ced90a5937b42a33d86b3481001dccaa7d0b9",
+    "gateway.cdx.json": "edab8a3f8eccaac23c87a9d7622b17671901030526275e3c5870abf0457e9ae7",
+    "identity-gate.json": "728d99b4dba92d69fa51a12fdcb495b99944011557472c9c0f6ffbfa095cad25",
+    "identity-scan.json": "96356f015cb2b656e7662d6ea014e628664385825ce4c9e4fe8984248cbf273a",
+    "identity.cdx.json": "f4fcdcd6ca043e99409f36d3a0b44ebfbbfd37286e7d846ccc1d7bfef43a0665",
+    "inventory-scan.json": "4a6e43c05d3fd52cb2ea829fadf2e31ef4db976dcde093870525b2f99e8317ff",
+    "inventory.cdx.json": "f5871926dd5abd8d494b9d3fe652cae2c2adc523b6df1b042ec5abd43494061c",
+    "java-scan.json": "30ed6e228f979daf3e0fad238b0a7d2a2ca892b2d263497cceaaea61a8125890",
+    "java.json": "fffa26d723749bbbe3f3325a7b3944fd96ac9bcc3df7a234c0cc4bb520fbc018",
+    "merchant-gate.json": "3c523ad8912bda6968299aae4b68cc4abaab85a7f6746512f02f4de761b182f1",
+    "merchant-scan.json": "dfa19768deaa4259f0c176d227a72219d5b58dd59d2b6d309b899ddbf72c50b2",
+    "merchant.cdx.json": "68892d30c48786da697dcb28ba5baa40cc2bdbdc875096669847903a8fa35319",
+    "payment-scan.json": "df7da69153104501f09bf1aad7843846e58766b2833252cdd0517737fd09a815",
+    "payment.cdx.json": "6063e1ac040bdd601ceb4480fccf6703e3e42b64e2f1111c2c492def55ef3e14",
+    "trade-scan.json": "1656b264fb836f3cd53df8890398ade4aede06cf1eb3860cb18a20c6645d3c22",
+    "trade.cdx.json": "f44bb221496b5e7c9a54c987c6e0b9ac111980985d627ab6e6f67b0efa787eb1",
+    "both.txt": "40b47fac45b5a3231b296fa6d2a0b203cf6ef9da4f59383d678a3300e1feea02",
+    "m3.txt": "65232f6ef59f2cb112bd22f765eb5d1345f7eda5639ee7f11ebd6dd6f90d68ad",
+    "m4.txt": "9dba495977a2956bfef78dc71f6eef171484c5d9dc44fef19d51da476866938f",
+    "single.txt": "e4bfd7d196a2a366b3d57af93c39329232e25da56e3508a8b682fe47527d1e20",
+    "summary.json": "f443b8e08b0c973420bcd5248a375ae8e0f1c35fe0c3b0c36d96c2c6fd8f59ca"
+  },
+  "web": {
+    "gate": {
+      "sha256": "a09fa6a4f2f76eeba987d1600957b6b65c75716bf82f640a369f22f10bf72bbe",
+      "node": "v26.15.0",
+      "npm": "npm/11.21.3",
+      "severity": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "fixable": {
+        "high": [],
+        "critical": []
+      },
+      "blocking": []
+    },
+    "dependencies": {
+      "prod": 70,
+      "dev": 66,
+      "optional": 29,
+      "peer": 0,
+      "peerOptional": 0,
+      "total": 164
+    },
+    "runtime": 90,
+    "build": 66,
+    "views": {
+      "buyer-zh-CN-entry.png": [
+        1440,
+        900
+      ],
+      "buyer-zh-CN-login.png": [
+        1280,
+        800
+      ],
+      "merchant-ja-entry.png": [
+        1440,
+        900
+      ],
+      "merchant-ja-login.png": [
+        1280,
+        800
+      ],
+      "platform-en-entry.png": [
+        1440,
+        900
+      ],
+      "platform-en-login.png": [
+        1280,
+        800
+      ]
+    },
+    "sha256": {
+      "package-lock.sha256": "dd39c374885db5268ac1cd02ed6c5536aadc0210c98dc1a23af9bd0aa29112c9",
+      "dependencies.json": "52074007436dbc34bd75c4758d4cdb912b7a26a28063505cac9fe1b6b8c9c243",
+      "audit.json": "851197c716766efa636bca32313eeae828c2105d0b1818d3c47fe014eb3d8cc9",
+      "gate.json": "81b65d5333f94247ca1977f4ca881c9fc1da2b12898f391af7cda4ff2a0b2a1b",
+      "buyer-zh-CN-entry.png": "0b42e2eea998f38bfdbb8be83f0ecbc1b4ceea1c30cff22d1456987d15ad3952",
+      "buyer-zh-CN-login.png": "8227a8741379b234033c9e841bf94b4e25b7bb271bcc672f0e3641e2745f396d",
+      "merchant-ja-entry.png": "5164a101d5b6e9ca989541f5739e8823d9ddb31625191d5e35c23c5cab113c54",
+      "merchant-ja-login.png": "0f93c6c9fe7459cdd77fc61d14ab9ad76dcdc684872f98ce9cc5c115dc251af7",
+      "platform-en-entry.png": "29e97e3b2efd1c0a5108939d327eec3c7466cc71e99c53f70727aac919fe8585",
+      "platform-en-login.png": "626fa6819dfdc20d66fef6ab2f490bd3596ccf18955e2a611e9122506e28e710"
+    }
+  },
+  "business": {
+    "buyer-detail": {
+      "width": 1440,
+      "height": 900,
+      "sha256": "e997fc5803dc0688f5a31f7afe4297540276f324148e32d7892a957c000245d2"
+    },
+    "buyer-empty": {
+      "width": 1440,
+      "height": 900,
+      "sha256": "0b5c1788cd627e79a05740ef69bbc152ab5a2afd8bd13dd8db2b47c8af6852cb"
+    },
+    "platform-risk": {
+      "width": 1440,
+      "height": 1176,
+      "sha256": "4fc64c20753e45357210badbffdd73bc1f8d7ccec03548e2a6823e922373bb57"
+    },
+    "platform-denied": {
+      "width": 1440,
+      "height": 900,
+      "sha256": "9330eeb37d68a5217e0bb55ddc9f138c4f621a35f22f316516ed01550357e0f5"
+    },
+    "merchant-validation": {
+      "width": 1440,
+      "height": 900,
+      "sha256": "2f2018a8d3bf9f195e000fac838a26c85d0d1b37e2fc033ae09429f7cdc3690f"
+    },
+    "merchant-stores": {
+      "width": 1440,
+      "height": 900,
+      "sha256": "67371f34831ca279c2a7ae04e157bb704d0ab11e66787654fbb42b0d3ec5d953"
+    }
+  }
+}
