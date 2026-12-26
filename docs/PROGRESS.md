@@ -682,3 +682,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 经规划单独授权，仅在父 dependencyManagement 管理 org.xerial.snappy:snappy-java 1.1.10.9，未给其他服务引入依赖。保持 Boot 4.1.3、Kafka clients 4.2.2、业务、签名和门禁不变。D.6 的交易、支付、Java 三份报告均含 CVE-2026-108106、CVE-2026-93451 和 CVE-2026-93452 三条 HIGH，按 HIGH 处理。
 - Java 25 -pl trade-service,payment-service -am -Psbom -DskipTests "-Dmaven.jar.forceCreation=true" package 成功。聚合及两个内置 SBOM、两个 Boot JAR 的 Kafka 均为 4.2.2，Snappy 均为 1.1.10.9，嵌入依赖与 Maven 实物字节相同。用受信 ASCII 样本 "NexaMall synthetic sample 0123456789" 重复 8 次，原文 288 字节、压缩 52 字节。两个独立类路径下分别调用 Snappy.compress 和 uncompress，1.1.10.7 与 1.1.10.9 自身及双向读取均与原文一致。
 - 38edce9 Verify 51953690518 质量与镜像均通过，2dda886 Verify 51954522781 已开始，未替换其排队任务。补丁后的实际扫描结果另录。
+
+## M7-D.7 交付证据
+
+- 关店修复 2dda886 与 Snappy 修补 3c8769d 的 Verify 51954522781、51956319951 均通过。[复现及边界](M7-D-RESULTS.md)和[脱敏证据](evidence/m7-d/summary.json)对应后者。Java 141、Python 130、四组 Compose 均过，既定敏感标记 0。商户行 318/336、分支 194/236，真实非 root 镜像执行六版迁移，运行无挂载。
+- 复算 25 个文件一致。Java 加七镜像的八份扫描可修复 CRITICAL 全为 0。Tomcat 旧版与目标项无残留。Snappy 三条 HIGH 均未再命中，交易、支付和聚合为 1.1.10.9，其他镜像未引入。全局 HIGH 从 D.6 的 16 降至 13，均来自 C，新增 0，保留 P1 跟踪。
+- 仅包含隔离模拟资料和商户侧决策，未接入实际履约、下游资金动作或正式结清。完整阶段以归档提交最终 Verify 与规划独立验收为准。

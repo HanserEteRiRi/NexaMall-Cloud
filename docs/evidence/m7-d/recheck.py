@@ -26,6 +26,10 @@ def evidence(source, revision):
         assert not any(v['VulnerabilityID'] == 'CVE-2026-118028' for r in scan['Results']
                        for v in r.get('Vulnerabilities', []))
         document = gate.read(report / ('java.json' if service == 'java' else service + '.cdx.json'))
+        snappy = [p['version'] for p in document['components'] if p['name'] == 'snappy-java']
+        assert set(snappy) == ({'1.1.10.9'} if service in ('java', 'payment', 'trade') else set())
+        assert not any(v['VulnerabilityID'] in ('CVE-2026-108106', 'CVE-2026-93451', 'CVE-2026-93452')
+                       for r in scan['Results'] for v in r.get('Vulnerabilities', []))
         tomcat = [p for p in document['components'] if p['name'].startswith('tomcat-embed-')]
         assert all(p['version'] == '11.0.29' for p in tomcat)
         if service in ('inventory', 'java'):
@@ -51,10 +55,24 @@ def evidence(source, revision):
                 sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files})
 
 
+def check_counts(ci):
+    counts = ' '.join(ci['counts'])
+    assert ci['marker_hits'] == 0 and ci['lines'] > 0
+    for expected in ('Ran 130 tests', 'prior 123, new 18, total 141, skipped 0, output markers 0',
+                     'M5 baseline 62/62', 'initialDenials=4 unassigned=403 authorized=200',
+                     'waiters=2+2 winners=REJECTED,APPROVED conflicts=2 unreadResponses=1 restarts=1',
+                     'versions=4+1 decisions=5 notifications=5 proprietors=2 entitlements=3 shops=4',
+                     'audits=3+1 afterLift=PAUSED siblingsOpen=2 admittedBeforeLogout=200',
+                     'revokedWrites=2 offlineWrite=503 deniedSnapshots=17 changed=0',
+                     'closures=3 dualReads=6 replays=3 auditRows=5 riskBefore=1 riskAfter=0'):
+        assert expected in counts, expected
+
+
 if __name__ == '__main__':
     archived = json.loads(Path(__file__).with_name('summary.json').read_text(encoding='utf-8'))
     data = evidence(Path(sys.argv[1]), archived['gate']['image']['revision'])
     assert all(archived[k] == v for k, v in data.items())
+    check_counts(archived['ci'])
     high = data['gate']['high']
     print('Matched reports', len(data['sha256']), 'HIGH', len(high), 'new', sum(not v['in_m7_c'] for v in high))
     print('Merchant', data['coverage']['merchant'], data['gate']['runtime'])
