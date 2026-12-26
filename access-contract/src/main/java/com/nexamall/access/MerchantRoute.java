@@ -40,6 +40,12 @@ public record MerchantRoute(String area, String name, boolean write) {
                 case "materials" -> "material";
                 default -> null;
             };
+        } else if (parts.length == 6 && owner && write && parts[3].equals("staff")
+                && ID.matcher(parts[4]).matches()) {
+            operation = switch (parts[5]) {
+                case "grant", "remove", "leave" -> parts[5];
+                default -> null;
+            };
         } else if (parts.length == 6 && owner && write && parts[3].equals("invitations")
                 && ID.matcher(parts[4]).matches()) {
             operation = switch (parts[5]) {
@@ -65,6 +71,9 @@ public record MerchantRoute(String area, String name, boolean write) {
                 default -> null;
             };
         }
+        if (parts.length == 8 && owner && !write && parts[3].equals("shops") && ID.matcher(parts[4]).matches()
+                && parts[5].equals("roles") && parts[6].equals("page") && PAGE.matcher(parts[7]).matches())
+            operation = "delegable";
         if (parts.length == 7 && owner && !write && parts[3].equals("shops") && ID.matcher(parts[4]).matches()
                 && parts[5].equals("categories") && parts[6].matches("[A-Z]{1,24}")) operation = "allowed";
         return operation == null ? null : new MerchantRoute(area, operation, write);

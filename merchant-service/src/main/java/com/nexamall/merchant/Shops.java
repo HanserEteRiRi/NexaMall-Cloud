@@ -39,7 +39,8 @@ final class Shops {
             if (owner == null) throw new Rejected(403);
             return directory.staff(owner.business(),Integer.parseInt(fields[5])*20);
         }
-        if (operation.equals("shops")) return store.page(actor.id(),Integer.parseInt(fields[5])*20);
+        if (operation.equals("shops")) return store.page(actor.id(),Integer.parseInt(fields[5])*20)
+                .stream().map(ShopStore.Shop::view).toList();
         if (operation.equals("entitlements")) {
             var owner = store.owner(actor.id());
             if (owner == null) throw new Rejected(403);
@@ -49,6 +50,8 @@ final class Shops {
         if (shop == null) throw new Rejected(404);
         var categories = store.categories(shop.id());
         if (operation.equals("allowed")) return Map.of("allowed",categories.contains(fields[6]));
-        return Map.of("id",shop.id(),"name",shop.name(),"categories",categories);
+        var detail = new HashMap<>(shop.view());
+        detail.put("categories",categories);
+        return detail;
     }
 }

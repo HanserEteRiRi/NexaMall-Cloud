@@ -44,6 +44,27 @@ final class StaffRights {
                 """,String.class,subject,shop);
     }
 
+    String authorizeChange(Actor actor,String path,Map<String,Object> body) {
+        if (actor.domain().equals("PLATFORM")) return null;
+        String shop = path.split("/")[4];
+        String business = business(shop);
+        lock(business,false);
+        if (owner(business,actor.id())) return null;
+        var available = actions(actor.id(),shop);
+        require(available.contains("VIEW"),404);
+        String action = Applications.text(body.get("action"),32);
+        require((action.equals("PAUSE") || action.equals("RESUME")) && available.contains(action),403);
+        return Objects.requireNonNull(member(business,actor.id()));
+    }
+
+    void auditChange(Actor actor,String path,String member,Object action) {
+        require(db.update("""
+                INSERT INTO merchant.staff_audit(request_id,actor,business_id,action,version,shop_id,employment_id,role_id)
+                SELECT ?,?,business_id,action,version,shop_id,employment_id,role_id FROM merchant.active_action
+                WHERE employment_id=?::uuid AND shop_id=?::uuid AND action=?
+                """,actor.request(),actor.subject(),member,path.split("/")[4],action)>0,409);
+    }
+
     String owned(Actor actor) {
         var owner = shops.owner(actor.id());
         if (owner == null) throw new Rejected(403);

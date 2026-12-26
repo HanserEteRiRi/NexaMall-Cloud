@@ -41,6 +41,25 @@ final class StaffRoles {
                 rights.owned(actor),20*Integer.parseInt(path.split("/")[5]));
     }
 
+    List<Role> delegable(Actor actor,String path) {
+        var fields = path.split("/");
+        String shop = fields[4];
+        String business = rights.business(shop);
+        rights.lock(business,false);
+        boolean owner = rights.owner(business,actor.id());
+        if (!owner) {
+            var available = rights.actions(actor.id(),shop);
+            require(available.contains("VIEW"),404);
+            require(available.contains("INVITE"),403);
+        }
+        return db.query(SELECT+"""
+                AND v.enabled AND (r.shop_id IS NULL OR r.shop_id=?::uuid)
+                AND (? OR (NOT ('INVITE'=ANY(v.actions)) AND v.actions <@ ARRAY(
+                    SELECT action FROM merchant.active_action WHERE subject=? AND shop_id=?::uuid)))
+                ORDER BY r.template DESC,r.id LIMIT 20 OFFSET ?
+                """,StaffRoles::map,business,shop,owner,actor.subject(),shop,Integer.parseInt(fields[7])*20);
+    }
+
     private static Set<String> actions(Object value) {
         var items = Applications.entries(value,4);
         require(items.contains("VIEW") && Set.of("VIEW","PAUSE","RESUME","INVITE").containsAll(items),400);

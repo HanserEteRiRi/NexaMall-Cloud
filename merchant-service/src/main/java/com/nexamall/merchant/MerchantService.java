@@ -26,10 +26,12 @@ class MerchantService {
     private final StaffRoles roles;
     private final Invitations invitations;
     private final Acceptance acceptance;
+    private final StaffChanges changes;
 
     MerchantService(CategoryMapper categories, Commands commands, Applications applications, Reviews reviews, Shops shops,
                     ShopOperations operations, StaffRights rights, StaffRoles roles, Invitations invitations,
-                    Acceptance acceptance) {
+                    Acceptance acceptance, StaffChanges changes) {
+        this.changes = changes;
         this.acceptance = acceptance;
         this.invitations = invitations;
         this.rights = rights;
@@ -50,19 +52,24 @@ class MerchantService {
         if (!route.write()) return JSON.writeValueAsString(read(actor, route.name(), path));
 
         if (route.name().equals("open") || route.name().equals("extend")) shops.requireOwner(actor);
-        if (route.name().equals("change")) operations.access(actor,path);
-        if (route.name().equals("createRole") || route.name().equals("reviseRole"))
+        String member = null;
+        if (route.name().equals("change")) {
+            member = rights.authorizeChange(actor,path,body);
+            operations.access(actor,path);
+        }
+        if (Set.of("createRole","reviseRole","grant","remove","leave").contains(route.name()))
             rights.lock(rights.owned(actor),true);
         if (Set.of("invite","resend","cancel").contains(route.name()))
             invitations.authorize(actor,route.name(),path,body);
         if (route.name().equals("accept")) acceptance.authorize(actor,path,body);
-        byte[] fingerprint = fingerprint(path, body);
+        byte[] fingerprint = fingerprint(member==null ? path : member+path, body);
         var stored = commands.find(actor.domain(), actor.id(), route.name(), key, fingerprint);
         if (stored != null) {
             require(stored.matches(), 409);
             return stored.reply();
         }
         String reply = JSON.writeValueAsString(write(actor, route.name(), path, body));
+        if (member!=null) rights.auditChange(actor,path,member,body.get("action"));
         commands.remember(actor.domain(), actor.id(), route.name(), key, fingerprint, reply);
         return reply;
     }
@@ -70,6 +77,7 @@ class MerchantService {
     private Object read(Actor actor, String name, String path) {
         return switch (name) {
             case "history", "pending", "material", "application" -> applications.read(actor, name, path);
+            case "delegable" -> roles.delegable(actor,path);
             case "roles" -> roles.page(actor,path);
             case "inbox" -> reviews.inbox(actor,path);
             case "memberships", "staff", "shops", "shop", "allowed", "entitlements" -> shops.read(actor,name,path);
@@ -82,6 +90,7 @@ class MerchantService {
 
     private Object write(Actor actor, String name, String path, Map<String,Object> body) {
         return switch (name) {
+            case "grant", "remove", "leave" -> changes.change(actor,name,path,body);
             case "accept" -> acceptance.accept(actor,path);
             case "invite" -> invitations.issue(actor,body);
             case "cancel", "resend" -> invitations.update(actor,path,body,name.equals("resend"));
