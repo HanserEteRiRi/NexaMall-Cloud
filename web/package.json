@@ -1,0 +1,41 @@
+{
+  "name": "nexamall-web",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=26.0.0 <27",
+    "npm": "^11.0.0"
+  },
+  "packageManager": "npm@11.21.3",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run --maxWorkers=1",
+    "build": "npm run build --workspaces",
+    "check": "npm run typecheck && npm test && npm run build",
+    "supply": "node scripts/supply.mjs",
+    "start": "node scripts/serve.mjs",
+    "smoke": "node tests/navigation.mjs"
+  },
+  "dependencies": {
+    "@lucide/vue": "1.96.0",
+    "jose": "6.3.1",
+    "oauth4webapi": "3.8.9",
+    "vue": "3.5.48",
+    "vue-i18n": "11.6.0",
+    "vue-router": "5.7.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@vitejs/plugin-vue": "6.1.2",
+    "jsdom": "31.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.5"
+  }
+}

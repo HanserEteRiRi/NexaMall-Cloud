@@ -1,0 +1,29 @@
+<script setup lang="ts">
+import { ArrowLeft, ShieldCheck } from '@lucide/vue'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import Art from './Art.vue'
+import type { Pc } from './types'
+
+defineProps<{ pc: Pc }>()
+const { t } = useI18n()
+const route = useRoute()
+</script>
+
+<template>
+  <section class="panel">
+    <div class="copy">
+      <p class="eyebrow"><ShieldCheck :size="19" />{{ t('access') }}</p>
+      <template v-if="route.name === 'home'">
+        <h1>{{ t(pc.area + 'Title') }}</h1>
+        <p class="intro">{{ t(pc.area + 'Text') }}</p>
+      </template>
+      <template v-else>
+        <h1>{{ t(route.name === 'callback' ? 'interrupted' : 'missing') }}</h1>
+        <p class="intro">{{ t(route.name === 'callback' ? 'retry' : 'missingText') }}</p>
+        <RouterLink class="primary" to="/"><ArrowLeft :size="19" />{{ t('home') }}</RouterLink>
+      </template>
+    </div>
+    <div class="visual"><Art :area="pc.area" /></div>
+  </section>
+</template>
