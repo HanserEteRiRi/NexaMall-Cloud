@@ -28,17 +28,22 @@ final class MerchantOnline implements AutoCloseable {
                 .overrideAuthority("identity.test").sslContext(tls).disableRetry().build();
     }
 
-    boolean check(String area, String raw, UUID request) {
+    boolean check(String area, String raw, UUID request,String recipient) {
         if (!"merchant".equals(area) && !"platform".equals(area)) return false;
         var input = MerchantOnlineRequest.newBuilder().setArea(area)
-                .setAccessToken(raw).setRequestId(request.toString()).build();
+                .setAccessToken(raw).setRequestId(request.toString());
+        if (recipient!=null) input.setRecipientDigest(recipient);
         long start = System.nanoTime();
         String result = "unavailable";
         try {
             var reply = MerchantOnlineGrpc.newBlockingStub(channel)
-                    .withDeadlineAfter(1500, TimeUnit.MILLISECONDS).check(input);
+                    .withDeadlineAfter(1500, TimeUnit.MILLISECONDS).check(input.build());
             if (!reply.hasActive()) throw Status.UNAVAILABLE.asRuntimeException();
             result = reply.getActive() ? "active" : "denied";
+            if (recipient!=null && reply.getActive()) {
+                if (!reply.hasRecipientMatches()) throw Status.UNAVAILABLE.asRuntimeException();
+                if (!reply.getRecipientMatches()) throw new Rejected(404);
+            }
             return reply.getActive();
         } finally {
             LOG.info("merchant-online-rpc request={} result={} elapsedUs={}",

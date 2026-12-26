@@ -19,6 +19,7 @@ message OnlineRequest {
 
 message OnlineReply {
   optional bool active = 1;
+  optional bool recipient_matches = 2;
 }
 
 // Dedicated merchant mTLS listener. Never log this message.
@@ -30,4 +31,5 @@ message MerchantOnlineRequest {
   string request_id = 1;
   string access_token = 2;
   string area = 3; // Exactly "merchant" or "platform".
+  optional string recipient_digest = 4; // Only during merchant invitation acceptance.
 }

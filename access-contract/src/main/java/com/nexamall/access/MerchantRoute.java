@@ -43,6 +43,7 @@ public record MerchantRoute(String area, String name, boolean write) {
         } else if (parts.length == 6 && owner && write && parts[3].equals("invitations")
                 && ID.matcher(parts[4]).matches()) {
             operation = switch (parts[5]) {
+                case "accept" -> "accept";
                 case "resend" -> "resend";
                 case "cancel" -> "cancel";
                 default -> null;

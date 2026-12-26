@@ -71,16 +71,25 @@ final class MerchantGrpc implements AutoCloseable {
                 output.onError(Status.PERMISSION_DENIED.asRuntimeException());
                 return;
             }
+            if (input.hasRecipientDigest() && (!"merchant".equals(input.getArea())
+                    || !input.getRecipientDigest().matches("[a-f0-9]{64}"))) {
+                output.onError(Status.PERMISSION_DENIED.asRuntimeException());
+                return;
+            }
+            var reply = OnlineReply.newBuilder();
             boolean active;
             try {
                 active = devices.online(input.getArea(), input.getAccessToken());
+                if (active && input.hasRecipientDigest()) {
+                    reply.setRecipientMatches(devices.matchesRecipient(input.getAccessToken(),input.getRecipientDigest()));
+                }
             } catch (RuntimeException unavailable) {
                 recordCheck(id, start, "unavailable");
                 output.onError(Status.UNAVAILABLE.asRuntimeException());
                 return;
             }
             recordCheck(id, start, active ? "active" : "denied");
-            output.onNext(OnlineReply.newBuilder().setActive(active).build());
+            output.onNext(reply.setActive(active).build());
             output.onCompleted();
         }
 

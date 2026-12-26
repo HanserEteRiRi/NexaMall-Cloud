@@ -70,6 +70,7 @@ final class MerchantScene implements AutoCloseable {
             serverOptions.put("NM_MERCHANT_GRPC_PORT", grpc);
             serverOptions.put("IDENTITY_PUBLIC_KEY", publicKey);
             serverOptions.put("MERCHANT_PORT", "0");
+            serverOptions.put("MERCHANT_MAIL_PORT", mail.options().get("IDENTITY_MAIL_PORT"));
             gatewayOptions = new HashMap<>(Map.of("NM_TLS_DIR",pki.dir("gateway").toString(),
                     "GATEWAY_PORT","0","IDENTITY_PUBLIC_KEY",publicKey));
             server = instance();
@@ -84,6 +85,16 @@ final class MerchantScene implements AutoCloseable {
         try (var socket = new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))) {
             return String.valueOf(socket.getLocalPort());
         }
+    }
+
+    Browser device(String email, String password) throws Exception {
+        var browser = use(new Browser());
+        login(browser, email, password);
+        return browser;
+    }
+
+    void redact(String... values) {
+        secrets.addAll(List.of(values));
     }
 
     private void login(Browser browser,String email,String password) throws Exception {

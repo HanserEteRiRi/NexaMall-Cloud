@@ -76,6 +76,16 @@ class Devices {
     }
 
     @Transactional(timeout=2)
+    public boolean matchesRecipient(String raw,String digest) {
+        var jwt = tokens.verify(raw,clients.pc("merchant-pc"));
+        String key = db.queryForObject("""
+                SELECT email_key FROM identity.account WHERE domain='MERCHANT' AND id=?
+                  AND status='ACTIVE' AND verified_at IS NOT NULL
+                """,String.class,UUID.fromString(Objects.requireNonNull(jwt.getSubject())));
+        return HexFormat.of().formatHex(Login.digest(Objects.requireNonNull(key))).equals(digest);
+    }
+
+    @Transactional(timeout=2)
     public boolean online(String area,String raw) {
         var pc=clients.pc(area+"-pc");
         try {

@@ -27,8 +27,10 @@ final class MerchantHttp implements AutoCloseable {
     private final NimbusJwtDecoder decoder;
     private final MerchantOnline online;
     private final MerchantService service;
+    private final Acceptance acceptance;
 
-    MerchantHttp(MerchantService service) throws Exception {
+    MerchantHttp(MerchantService service, Acceptance acceptance) throws Exception {
+        this.acceptance = acceptance;
         this.service = service;
         var key = AccessPolicy.trustedKey();
         decoder = NimbusJwtDecoder.withPublicKey(key).build();
@@ -74,8 +76,9 @@ final class MerchantHttp implements AutoCloseable {
             }
             require(body != null, 400);
         }
-        require(online.check(route.area(), raw, id), 401);
-        var actor = new Actor(jwt.getClaimAsString("domain"), UUID.fromString(Objects.requireNonNull(jwt.getSubject())), id);
+        String binding = route.name().equals("accept") ? acceptance.bindingFor(e.getRequestURI().toString()) : null;
+        require(online.check(route.area(), raw, id, binding), 401);
+        var actor = new Actor(jwt.getClaimAsString("domain"), UUID.fromString(Objects.requireNonNull(jwt.getSubject())), id, binding);
         return service.execute(actor, route, e.getRequestURI().toString(), key, Objects.requireNonNull(body));
     }
 

@@ -25,9 +25,12 @@ class MerchantService {
     private final StaffRights rights;
     private final StaffRoles roles;
     private final Invitations invitations;
+    private final Acceptance acceptance;
 
     MerchantService(CategoryMapper categories, Commands commands, Applications applications, Reviews reviews, Shops shops,
-                    ShopOperations operations, StaffRights rights, StaffRoles roles, Invitations invitations) {
+                    ShopOperations operations, StaffRights rights, StaffRoles roles, Invitations invitations,
+                    Acceptance acceptance) {
+        this.acceptance = acceptance;
         this.invitations = invitations;
         this.rights = rights;
         this.roles = roles;
@@ -52,6 +55,7 @@ class MerchantService {
             rights.lock(rights.owned(actor),true);
         if (Set.of("invite","resend","cancel").contains(route.name()))
             invitations.authorize(actor,route.name(),path,body);
+        if (route.name().equals("accept")) acceptance.authorize(actor,path,body);
         byte[] fingerprint = fingerprint(path, body);
         var stored = commands.find(actor.domain(), actor.id(), route.name(), key, fingerprint);
         if (stored != null) {
@@ -78,6 +82,7 @@ class MerchantService {
 
     private Object write(Actor actor, String name, String path, Map<String,Object> body) {
         return switch (name) {
+            case "accept" -> acceptance.accept(actor,path);
             case "invite" -> invitations.issue(actor,body);
             case "cancel", "resend" -> invitations.update(actor,path,body,name.equals("resend"));
             case "createRole" -> roles.create(actor,body);
