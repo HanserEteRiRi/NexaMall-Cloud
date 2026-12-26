@@ -71,7 +71,10 @@ for service, (owner, method) in PROBES.items():
         raise SystemExit(f"Missing child process probe for {owner}.{method}")
     if service == "merchant":
         for owner_class, function in (("MerchantHttp", "dispatch"), ("MerchantOnline", "check"),
-                                      ("Reviews", "decide"), ("ShopOperations", "change")):
+                                      ("Reviews", "decide"), ("ShopOperations", "change"),
+                                      ("Invitations", "issue"), ("Acceptance", "accept"),
+                                      ("StaffRights", "authorizeChange"), ("StaffChanges", "change"),
+                                      ("StaffRoles", "append")):
             probe = f"package/class[@name='com/nexamall/merchant/{owner_class}']/method[@name='{function}']"
             if not sum(counters(m)["LINE"][0] for m in child.findall(probe)):
                 raise SystemExit("Missing merchant process coverage for " + function)

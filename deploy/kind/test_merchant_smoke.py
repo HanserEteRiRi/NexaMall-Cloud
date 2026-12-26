@@ -7,7 +7,20 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import merchant_smoke as gate
+import merchant_image
 sys.path.pop(0)
+
+
+class MerchantBaselineTests(unittest.TestCase):
+    def test_compare_high_by_component_and_version_independent_of_report_source(self):
+        rows = merchant_image.read(merchant_image.ROOT / 'docs/evidence/m7-d/summary.json')['gate']['high']
+        self.assertEqual(merchant_image.compare_to_d([dict(row, sources=['merchant']) for row in rows]),
+                         dict(inherited=13, added=[], removed=[]))
+        delta = merchant_image.compare_to_d(rows[1:] + [dict(rows[0], installed='synthetic')])
+        self.assertEqual(delta['inherited'], 12)
+        self.assertEqual(len(delta['removed']), 1)
+        self.assertEqual(len(delta['added']), 1)
+        self.assertEqual(delta['added'][0][2], 'synthetic')
 
 
 class MerchantSmokeTests(unittest.TestCase):

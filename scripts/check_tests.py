@@ -59,10 +59,14 @@ if len(baseline) != 99 or len(edge) != 24 or baseline & edge:
 merchant = set((root / "scripts/m7-d-tests.txt").read_text(encoding="utf-8").splitlines())
 if len(merchant) != 18 or merchant & (baseline | edge):
     raise SystemExit("Unexpected merchant test inventory")
-missing = (baseline | edge | merchant) - actual
+staff = set((root / "scripts/m7-e-tests.txt").read_text(encoding="utf-8").splitlines())
+previous = baseline | edge | merchant
+if len(staff) != 16 or staff & previous:
+    raise SystemExit("Unexpected staff test inventory")
+missing = (previous | staff) - actual
 if missing:
     raise SystemExit("Missing M7 cases: " + ", ".join(sorted(missing)))
-print(f"M7-D prior {len(baseline | edge)}, new {len(actual - baseline - edge)}, total {len(actual)}, skipped 0, output markers 0")
+print(f"M7-E prior {len(previous)}, new {len(actual - previous)}, total {len(actual)}, skipped 0, output markers 0")
 print(f"M5 baseline {len(expected)}/{len(expected)}, additional tests {len(actual - expected)}")
 for name in sorted(actual - expected):
     print("+", name)
