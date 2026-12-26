@@ -20,8 +20,13 @@ GATEWAY_DEPS = ('gateway-service', 'spring-boot', 'spring-cloud-gateway-server-w
                 'spring-security-oauth2-resource-server', 'spring-webflux', 'nimbus-jose-jwt')
 
 
+MERCHANT_DEPS = ('merchant-service', 'spring-boot', 'mybatis-plus-core', 'postgresql', 'flyway-core',
+                 'grpc-core', 'spring-security-oauth2-jose')
+STANDALONE = {'identity': DEPS, 'gateway': GATEWAY_DEPS, 'merchant': MERCHANT_DEPS}
+
+
 def build(service='identity'):
-    require(service in ('identity', 'gateway'), 'Unexpected standalone service')
+    require(service in STANDALONE, 'Unexpected standalone service')
     revision = run('git', 'rev-parse', 'HEAD')
     require(not run('git', 'status', '--porcelain'), 'Build from a clean checkout')
     bases = [line.split()[1] for line in (ROOT / 'Dockerfile').read_text().splitlines()
@@ -40,8 +45,8 @@ def build(service='identity'):
 
 
 def check_bom(image, project, parts, document, service='identity'):
-    deps = DEPS if service == 'identity' else GATEWAY_DEPS
-    forbidden = {s + '-service' for s in (*SERVICES, 'identity', 'gateway') if s != service}
+    deps = STANDALONE[service]
+    forbidden = {s + '-service' for s in (*SERVICES, *STANDALONE) if s != service}
     if service == 'gateway':
         forbidden.update(('postgresql', 'spring-jdbc', 'spring-webmvc', 'mybatis', 'flyway-core'))
     require(project['name'] == 'nexamall' and parts.get(service + '-service') == project['version']
@@ -74,9 +79,16 @@ def high_delta(reports):
                 if v['Severity'] == 'HIGH':
                     key = (v['VulnerabilityID'], v['PkgName'], v['InstalledVersion'], v.get('FixedVersion', ''))
                     sources.setdefault(key, set()).add(source)
-    return [dict(zip(keys, key), sources=sorted(names), in_m6_e=key in baseline, in_m7_a=key in prior,
+    rows = [dict(zip(keys, key), sources=sorted(names), in_m6_e=key in baseline, in_m7_a=key in prior,
                  in_m7_b=key in inherited)
             for key, names in sorted(sources.items())]
+    if 'merchant' in reports:
+        c = read(ROOT / 'docs/evidence/m7-c/summary.json')['gate']['high']
+        existing = {tuple(v[k] for k in keys) for v in c}
+        require(len(existing) == 15, 'Unexpected M7-C baseline')
+        for row in rows:
+            row['in_m7_c'] = tuple(row[k] for k in keys) in existing
+    return rows
 
 
 def scan_identity(image, summary):
@@ -85,7 +97,11 @@ def scan_identity(image, summary):
 
 def scan_service(service, image, summary):
     sources = (*SERVICES, 'java', 'identity')
-    if service == 'gateway':
+    if service == 'merchant':
+        sources += ('gateway', 'merchant')
+        gate = read(REPORTS / 'gateway-gate.json')
+        require(gate['image']['revision'] == image['revision'], 'Gateway revision changed')
+    elif service == 'gateway':
         sources += ('gateway',)
         gate = read(REPORTS / 'identity-gate.json')
         require(gate['image']['revision'] == image['revision'], 'Identity revision changed')

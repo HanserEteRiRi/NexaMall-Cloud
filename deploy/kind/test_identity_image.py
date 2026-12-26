@@ -92,6 +92,29 @@ class IdentityImageTests(unittest.TestCase):
         self.assertEqual(sorted(v['in_m7_b'] for v in rows), [False, True])
         self.assertEqual(len(rows), 2)
 
+    def test_merchant_requires_its_own_persistence_and_excludes_other_applications(self):
+        parts = dict.fromkeys(gate.MERCHANT_DEPS, '1')
+        items = self.doc['components'] = [dict(name=k, version='1') for k in (*parts, 'libc6')]
+        args = self.image, self.project, parts, self.doc, 'merchant'
+        self.assertEqual(gate.check_bom(*args)['mybatis-plus-core'], '1')
+        for name in ('identity-service', 'gateway-service', 'trade-service'):
+            items.append(dict(name=name, version='1'))
+            with self.assertRaises(ValueError):
+                gate.check_bom(*args)
+            items.pop()
+        items.remove(dict(name='postgresql', version='1'))
+        with self.assertRaises(ValueError):
+            gate.check_bom(*args)
+
+    def test_merchant_high_compared_to_four_part_m7_c_key_across_sources(self):
+        row = gate.read(gate.ROOT / 'docs/evidence/m7-c/summary.json')['gate']['high'][0]
+        vuln = dict(VulnerabilityID=row['vulnerability'], PkgName=row['component'],
+                    InstalledVersion=row['installed'], FixedVersion=row['fixed'], Severity='HIGH')
+        report = {'Results': [{'Vulnerabilities': [vuln, dict(vuln, FixedVersion='next')]}]}
+        rows = gate.high_delta({'merchant': report, 'java': report})
+        self.assertEqual(sorted(v['in_m7_c'] for v in rows), [False, True])
+        self.assertTrue(all(v['sources'] == ['java', 'merchant'] for v in rows))
+
     def test_incomplete_identity_upgrade_stops_before_serve(self):
         with patch.object(gate, 'container', side_effect=['db', '']) as launch, \
                 patch.object(gate, 'run', return_value='8'), patch.object(gate.subprocess, 'run'), \

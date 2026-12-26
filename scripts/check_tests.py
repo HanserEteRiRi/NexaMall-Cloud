@@ -39,11 +39,11 @@ sensitive = re.compile(
 actual = set()
 for report in root.glob("*/target/*-reports/TEST-*.xml"):
     tree = ElementTree.parse(report)
-    if report.relative_to(root).parts[0] in ("identity-service", "gateway-service"):
+    if report.relative_to(root).parts[0] in ("identity-service", "gateway-service", "merchant-service"):
         for node in tree.iter():
             if node.tag in {"system-out", "system-err", "failure", "error"} and sensitive.search(
                     "".join(node.itertext()) + node.get("message", "")):
-                raise SystemExit("Sensitive marker in identity or gateway test output")
+                raise SystemExit("Sensitive marker in identity, gateway or merchant test output")
     for case in tree.iter("testcase"):
         identity = case.attrib["classname"] + "#" + case.attrib["name"]
         if identity in actual or any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
@@ -56,10 +56,13 @@ baseline = set((root / "scripts/m7-b-tests.txt").read_text(encoding="utf-8").spl
 edge = set((root / "scripts/m7-c-tests.txt").read_text(encoding="utf-8").splitlines())
 if len(baseline) != 99 or len(edge) != 24 or baseline & edge:
     raise SystemExit("Unexpected M7 test inventory")
-missing = (baseline | edge) - actual
+merchant = set((root / "scripts/m7-d-tests.txt").read_text(encoding="utf-8").splitlines())
+if len(merchant) != 17 or merchant & (baseline | edge):
+    raise SystemExit("Unexpected merchant test inventory")
+missing = (baseline | edge | merchant) - actual
 if missing:
     raise SystemExit("Missing M7 cases: " + ", ".join(sorted(missing)))
-print(f"M7-C prior {len(baseline)}, new {len(actual - baseline)}, total {len(actual)}, skipped 0, output markers 0")
+print(f"M7-D prior {len(baseline | edge)}, new {len(actual - baseline - edge)}, total {len(actual)}, skipped 0, output markers 0")
 print(f"M5 baseline {len(expected)}/{len(expected)}, additional tests {len(actual - expected)}")
 for name in sorted(actual - expected):
     print("+", name)

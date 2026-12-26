@@ -115,6 +115,18 @@ final class MerchantScene implements AutoCloseable {
                 UUID.fromString(SignedJWT.parse(token).getJWTClaimsSet().getSubject()));
     }
 
+    String secondMerchant() throws Exception {
+        String email = "other-shop@example.invalid";
+        String password = Login.random();
+        accounts.db().update("""
+                INSERT INTO identity.account(id,domain,delivery_email,status,password_hash,credential_version,verified_at)
+                VALUES(gen_random_uuid(),'MERCHANT',?,'ACTIVE',?,1,now())
+                """, email, PasswordPolicy.encode(password));
+        var browser = use(new Browser());
+        login(browser,email,password);
+        return grant(browser,"merchant",true);
+    }
+
     String inviteReviewer() throws Exception {
         String email = "reviewer2@example.invalid";
         assertEquals(202, admin.post(identity, "/auth/platform/invite", Map.of("email", email)).statusCode());

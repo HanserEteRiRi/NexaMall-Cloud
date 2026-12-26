@@ -9,12 +9,12 @@ import tarfile
 import tempfile
 
 
-def bundle(directory):
+def bundle(directory, role='gateway'):
     # Never include the CA key or identity signing key in the archive.
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode='w') as archive:
         for name in ('', 'ca.pem', 'cert.pem', 'key.pem'):
-            item = tarfile.TarInfo('gateway-tls/' + name)
+            item = tarfile.TarInfo(role + '-tls/' + name)
             item.uid = item.gid = 10001
             if not name:
                 item.type = tarfile.DIRTYPE
@@ -28,7 +28,8 @@ def bundle(directory):
     return data.getvalue()
 
 
-def credentials():
+def credentials(role='gateway'):
+    usage = {'gateway': 'clientAuth', 'merchant': 'clientAuth,serverAuth'}[role]
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
 
@@ -40,14 +41,14 @@ def credentials():
             openssl('genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048', '-out', key)
         openssl('req', '-new', '-x509', '-key', 'root.key', '-days', '1', '-subj', '/CN=Smoke',
                 '-addext', 'basicConstraints=critical,CA:TRUE', '-out', 'ca.pem')
-        openssl('req', '-new', '-key', 'key.pem', '-subj', '/CN=gateway.test', '-out', 'gateway.csr')
+        openssl('req', '-new', '-key', 'key.pem', '-subj', f'/CN={role}.test', '-out', 'leaf.csr')
         (directory / 'leaf.ext').write_text('basicConstraints=critical,CA:FALSE\n'
-                                             'subjectAltName=DNS:gateway.test,IP:127.0.0.1\n'
-                                             'extendedKeyUsage=clientAuth\n', encoding='ascii')
-        openssl('x509', '-req', '-in', 'gateway.csr', '-CA', 'ca.pem', '-CAkey', 'root.key',
+                                             f'subjectAltName=DNS:{role}.test,IP:127.0.0.1\n'
+                                             f'extendedKeyUsage={usage}\n', encoding='ascii')
+        openssl('x509', '-req', '-in', 'leaf.csr', '-CA', 'ca.pem', '-CAkey', 'root.key',
                 '-set_serial', '2', '-days', '1', '-extfile', 'leaf.ext', '-out', 'cert.pem')
         public = openssl('pkey', '-in', 'identity.key', '-pubout', '-outform', 'DER')
-        return base64.b64encode(public).decode('ascii'), bundle(directory)
+        return base64.b64encode(public).decode('ascii'), bundle(directory, role)
 
 
 PROBE = r"""

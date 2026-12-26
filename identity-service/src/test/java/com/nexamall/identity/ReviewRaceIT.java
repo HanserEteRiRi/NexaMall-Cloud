@@ -30,6 +30,7 @@ class ReviewRaceIT {
             String other = s.inviteReviewer();
             var peer = s.edge(s.instance());
             approveAfterCorrection(s, peer, other);
+            new MerchantJourney(s).run(peer);
         }
     }
 
@@ -133,7 +134,7 @@ class ReviewRaceIT {
         }
     }
 
-    private static void awaitWaiters(Statement monitor, int expected) throws Exception {
+    static void awaitWaiters(Statement monitor, int expected) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
         do {
             try (var rows = monitor.executeQuery("""
