@@ -43,10 +43,12 @@ function account(page: string) {
         <a class="primary" data-action="login" :href="account('login')">
           {{ t('signIn') }}<ArrowRight :size="19" />
         </a>
-        <a data-action="join" class="secondary" :href="account(pc.area === 'platform' ? 'accept' : 'register')">
-          {{ t(pc.area === 'platform' ? 'accept' : 'create') }}
-        </a>
-        <a v-if="route.name === 'home'" class="secondary" href="/connect">{{ t('existing') }}</a>
+        <div class="options">
+          <a data-action="join" class="secondary" :href="account(pc.area === 'platform' ? 'accept' : 'register')">
+            {{ t(pc.area === 'platform' ? 'accept' : 'create') }}
+          </a>
+          <a v-if="route.name === 'home'" class="secondary" href="/connect">{{ t('existing') }}</a>
+        </div>
       </template>
     </div>
     <div class="visual"><Art :area="pc.area" /></div>

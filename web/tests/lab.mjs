@@ -133,12 +133,16 @@ const sites = await start()
 try {
   const browser = await chromium.launch()
   try {
+    if (['visual', 'full'].includes(process.env.PC_MODE)) {
+      const { visual } = await import('./visual.mjs')
+      await visual(browser, sites.origins, count)
+    }
     if (['full', 'accounts'].includes(process.env.PC_MODE)) {
       const { accounts } = await import('./accounts.mjs')
       await accounts({ browser, origins: sites.origins, issuer, email, password, mail, count })
-    } else await smoke(browser, sites.origins)
+    } else if (process.env.PC_MODE !== 'visual') await smoke(browser, sites.origins)
   } catch (failure) {
-    const line = failure.stack?.match(/(?:lab|accounts|journey)\.mjs:(\d+)/)?.[1] || 0
+    const line = failure.stack?.match(/(?:lab|accounts|journey|visual)\.mjs:(\d+)/)?.[1] || 0
     count('failure-line', line)
     throw new Error('Browser assertion failed')
   } finally { await browser.close() }
