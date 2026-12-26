@@ -63,10 +63,14 @@ staff = set((root / "scripts/m7-e-tests.txt").read_text(encoding="utf-8").splitl
 previous = baseline | edge | merchant
 if len(staff) != 16 or staff & previous:
     raise SystemExit("Unexpected staff test inventory")
-missing = (previous | staff) - actual
+previous |= staff
+web = set((root / "scripts/m7-f1-tests.txt").read_text(encoding="utf-8").splitlines())
+if len(web) != 6 or web & previous:
+    raise SystemExit("Unexpected web identity test inventory")
+missing = (previous | web) - actual
 if missing:
     raise SystemExit("Missing M7 cases: " + ", ".join(sorted(missing)))
-print(f"M7-E prior {len(previous)}, new {len(actual - previous)}, total {len(actual)}, skipped 0, output markers 0")
+print(f"M7-F1 prior {len(previous)}, new {len(actual - previous)}, total {len(actual)}, skipped 0, output markers 0")
 print(f"M5 baseline {len(expected)}/{len(expected)}, additional tests {len(actual - expected)}")
 for name in sorted(actual - expected):
     print("+", name)

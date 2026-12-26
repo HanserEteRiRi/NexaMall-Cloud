@@ -34,6 +34,10 @@ final class TestMailbox implements AutoCloseable {
         return message;
     }
 
+    Message poll() {
+        return messages.poll();
+    }
+
     int count() {
         return received.get();
     }

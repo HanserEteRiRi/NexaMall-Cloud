@@ -62,6 +62,9 @@ jobs:
         env:
           PC_MODE: full
         run: ./mvnw -B -ntp -pl gateway-service,identity-service -am "-Dmaven.jar.forceCreation=true" "-Dit.test=BrowserLab" "-Dfailsafe.failIfNoSpecifiedTests=false" verify
+      - name: Verify interactive lab startup, mailbox and shutdown without displaying mail
+        working-directory: .
+        run: node web/scripts/demo.mjs --self-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-views-${{ github.sha }}

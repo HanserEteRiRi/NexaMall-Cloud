@@ -2,6 +2,22 @@ import { chromium } from '@playwright/test'
 import { start } from '../scripts/serve.mjs'
 import assert from 'node:assert/strict'
 
+import { readdir, readFile } from 'node:fs/promises'
+
+// Inspect the deployable assets, not the test-only fixtures or package sources.
+const sensitive = /example\.invalid|BEGIN (?:RSA )?PRIVATE KEY|eyJ[\w-]+\.[\w-]+\.[\w-]+|NM_(?:BUYER|MERCHANT|PLATFORM)=|[a-f0-9-]{36}\.[a-z0-9_-]{43}/i
+let checked = 0
+for (const app of ['buyer-pc', 'merchant-pc', 'platform-pc', 'account']) {
+  const dist = new URL('../apps/' + app + '/dist/', import.meta.url)
+  for (const file of await readdir(dist, { recursive: true, withFileTypes: true })) {
+    if (!file.isFile()) continue
+    const content = await readFile(file.parentPath + '/' + file.name, 'utf8')
+    assert(!sensitive.test(content), 'Sensitive marker in web build')
+    checked++
+  }
+}
+console.log('Static files checked', checked, 'markers 0')
+
 const sites = await start()
 try {
   const browser = await chromium.launch()

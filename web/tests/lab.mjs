@@ -157,8 +157,7 @@ async function smoke(browser, origins) {
   count('csrf-checked', 3)
   count('closed-routes', 4)
 }
-const sites = await start()
-try {
+async function exercise(sites) {
   const browser = await chromium.launch()
   try {
     if (['visual', 'full'].includes(process.env.PC_MODE)) {
@@ -174,6 +173,14 @@ try {
     count('failure-' + (source?.[1] || 'unknown'), source?.[2] || 0)
     throw new Error('Browser assertion failed')
   } finally { await browser.close() }
+}
+
+const sites = await start()
+try {
+  if (process.env.PC_MODE === 'manual') {
+    const { mailbox } = await import('../scripts/terminal.mjs')
+    await mailbox(input)
+  } else await exercise(sites)
 } finally {
   await sites.close()
   await input.return()

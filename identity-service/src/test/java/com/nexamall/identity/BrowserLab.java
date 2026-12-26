@@ -83,7 +83,9 @@ final class BrowserLab {
 
     private static void checkAvailable(int port) throws IOException {
         try (var socket = new ServerSocket()) {
-            socket.setReuseAddress(false);
+            // Linux keeps closed connections in TIME_WAIT across sequential labs.
+            // SO_REUSEADDR still rejects a live listener on this exact Linux address.
+            socket.setReuseAddress("Linux".equals(System.getProperty("os.name")));
             socket.bind(new InetSocketAddress("127.0.0.1", port));
         } catch (IOException failure) {
             throw new IOException("Loopback port " + port + " unavailable", failure);
@@ -110,10 +112,13 @@ final class BrowserLab {
                     System.out.println("pc " + command);
                     continue;
                 }
-                if ("mail".equals(command)) {
-                    var message = mail.take();
-                    secrets.add(message.email());
-                    secrets.add(message.token());
+                boolean poll = mode.equals("manual") && command.equals("poll-mail");
+                if (poll || "mail".equals(command)) {
+                    var message = poll ? mail.poll() : mail.take();
+                    if (message != null) {
+                        secrets.add(message.email());
+                        secrets.add(message.token());
+                    }
                     replies.write(json.writeValueAsString(message));
                 } else if ("stop-identity".equals(command)) {
                     app.close();
