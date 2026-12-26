@@ -16,6 +16,7 @@ export function mountPc(pc: Pc) {
     sensitive: true,
     routes: [
       { path: '/', name: 'home', component: Portal, props: { pc } },
+      { path: '/connect', name: 'connect', component: Portal, props: { pc } },
       { path: '/callback', name: 'callback', component: Portal, props: { pc } },
       { path: '/:pathMatch(.*)*', name: 'missing', component: Portal, props: { pc } },
     ],

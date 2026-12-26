@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ArrowLeft, ShieldCheck } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, ShieldCheck } from '@lucide/vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Art from './Art.vue'
 import type { Pc } from './types'
 
 defineProps<{ pc: Pc }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 </script>
 
@@ -17,6 +17,14 @@ const route = useRoute()
       <template v-if="route.name === 'home'">
         <h1>{{ t(pc.area + 'Title') }}</h1>
         <p class="intro">{{ t(pc.area + 'Text') }}</p>
+        <a class="primary" data-action="login"
+           :href="'http://127.0.0.1:9081/account/' + pc.area + '/' + locale + '/login'">
+          {{ t('signIn') }}<ArrowRight :size="19" />
+        </a>
+      </template>
+      <template v-else-if="route.name === 'connect'">
+        <h1>{{ t(pc.area + 'Title') }}</h1>
+        <RouterLink class="primary" to="/">{{ t('home') }}</RouterLink>
       </template>
       <template v-else>
         <h1>{{ t(route.name === 'callback' ? 'interrupted' : 'missing') }}</h1>

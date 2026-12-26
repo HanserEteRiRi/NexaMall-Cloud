@@ -10,10 +10,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 final class ProtocolBoundary extends OncePerRequestFilter {
     private final Clients clients;
     private final Sessions sessions;
+    private final AccountPages pages;
 
-    ProtocolBoundary(Clients clients,Sessions sessions) {
+    ProtocolBoundary(Clients clients,Sessions sessions,AccountPages pages) {
         this.clients=clients;
         this.sessions=sessions;
+        this.pages=pages;
     }
 
     private static boolean exact(HttpServletRequest r,String... names) {
@@ -59,6 +61,7 @@ final class ProtocolBoundary extends OncePerRequestFilter {
                 var u=sessions.current(req,pc.domain());
                 if (u==null) {
                     res.setStatus(401);
+                    pages.recovery(req,res);
                     return;
                 }
                 SecurityContextHolder.getContext().setAuthentication(Grants.principal(u));

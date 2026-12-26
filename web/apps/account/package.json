@@ -1,0 +1,8 @@
+{
+  "name": "account-pages",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build --config ../../vite.config.ts --base=/account/"
+  }
+}

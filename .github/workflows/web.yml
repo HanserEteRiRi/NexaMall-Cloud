@@ -42,3 +42,18 @@ jobs:
           if-no-files-found: error
       - name: Typecheck, check translations, test and build all clients
         run: npm run check
+
+      - name: Install Chromium and exercise all static origins
+        run: |
+          npm exec -- playwright install chromium --only-shell
+          npm run smoke
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Exercise browser login on the isolated identity origin
+        working-directory: .
+        run: |
+          ./mvnw -v || (sleep 10 && ./mvnw -v) || (sleep 30 && ./mvnw -v)
+          ./mvnw -B -ntp -pl gateway-service,identity-service -am "-Dmaven.jar.forceCreation=true" "-Dit.test=BrowserLab" "-Dfailsafe.failIfNoSpecifiedTests=false" verify

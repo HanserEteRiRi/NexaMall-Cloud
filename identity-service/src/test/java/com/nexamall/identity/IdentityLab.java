@@ -143,7 +143,7 @@ final class IdentityLab implements AutoCloseable {
         env.put("SPRING_DATASOURCE_URL", url("identity"));
         env.put("SPRING_DATASOURCE_USERNAME", "identity_app");
         env.put("SPRING_DATASOURCE_PASSWORD", appPassword);
-        env.put("IDENTITY_PORT", "0");
+        env.putIfAbsent("IDENTITY_PORT", "0");
         env.put("IDENTITY_EXIT_ON_EOF", "true");
         var child = new Child(builder.start());
         children.add(child);
@@ -216,6 +216,12 @@ final class IdentityLab implements AutoCloseable {
 
         int port() {
             return port;
+        }
+
+        String statusPort() {
+            var marker = Pattern.compile("status-ready port=(\\d+)").matcher(output.toString());
+            if (!marker.find()) throw new AssertionError("Identity status listener unavailable");
+            return marker.group(1);
         }
 
         long pid() {

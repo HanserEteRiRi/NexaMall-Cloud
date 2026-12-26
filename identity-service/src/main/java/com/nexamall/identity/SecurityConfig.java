@@ -71,10 +71,15 @@ class SecurityConfig {
     }
 
     @Bean
+    AccountPages accountPages() throws java.io.IOException {
+        return new AccountPages(System.getenv("NM_ACCOUNT_DIST"));
+    }
+
+    @Bean
     @Order(1)
-    SecurityFilterChain protocol(HttpSecurity http, Clients clients, Sessions sessions) throws Exception {
+    SecurityFilterChain protocol(HttpSecurity http, Clients clients, Sessions sessions, AccountPages pages) throws Exception {
         var server = new OAuth2AuthorizationServerConfigurer();
-        http.addFilterAfter(new ProtocolBoundary(clients,sessions),
+        http.addFilterAfter(new ProtocolBoundary(clients,sessions,pages),
                         org.springframework.security.web.context.SecurityContextHolderFilter.class)
                 .securityMatcher(server.getEndpointsMatcher()).with(server, s -> s
                         .authorizationServerMetadataEndpoint(e -> e.authorizationServerMetadataCustomizer(
@@ -88,8 +93,9 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain endpoints(HttpSecurity http) throws Exception {
-        http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+    SecurityFilterChain endpoints(HttpSecurity http, AccountPages pages) throws Exception {
+        http.addFilterBefore(pages::serve, org.springframework.security.web.access.intercept.AuthorizationFilter.class)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(c -> c.disable()).logout(c -> c.disable())
                 .csrf(c -> c.csrfTokenRepository(new CookieCsrfTokenRepository())
                         .ignoringRequestMatchers(r -> r.getRequestURI().matches(LEGACY)

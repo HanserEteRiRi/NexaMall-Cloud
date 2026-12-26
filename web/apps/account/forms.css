@@ -1,0 +1,7 @@
+.account h1 { font-size: 34px }
+.account form { display: grid; gap: 19px; margin: 24px 0 }
+.account label { display: grid; gap: 8px; font-weight: 550; font-size: 14px }
+.account input { padding: 13px 14px; border: 1px solid #c5c9da; background: #fff; border-radius: 10px; font-size: 16px; width: 100%; min-width: 0; font-weight: 400 }
+.account button:disabled { opacity: .7; cursor: wait }
+.account [role=alert] { color: #a52d35; font-size: 14px; line-height: 1.5 }
+.return { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px }
