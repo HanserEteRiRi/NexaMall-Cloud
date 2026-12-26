@@ -5,7 +5,7 @@ import { inspectWorkspace, dialogFocus, businessPrivacy } from './businessVisual
 import { gatewayOrigin } from '../scripts/ports.mjs'
 
 const test = (page, key) => page.getByTestId('review-' + key)
-async function platform(lab, email) {
+export async function platform(lab, email) {
   const context = await lab.browser.newContext({ viewport: { width: 1440, height: 900 } })
   context.setDefaultTimeout(12000)
   const page = await context.newPage()
@@ -32,12 +32,12 @@ async function invite(lab, admin, email) {
   await page.close()
 }
 
-async function selectVersion(page, version, name = 'Sample Studio') {
+export async function selectVersion(page, version, name = 'Sample Studio') {
   await test(page, 'refresh').click()
   await page.locator('[data-testid=review-item][data-version="' + version + '"]').filter({ hasText: name }).click()
   await page.locator('[data-testid=review-detail][data-version="' + version + '"][data-status=PENDING]').waitFor()
 }
-async function decide(page, approved, status) {
+export async function decide(page, approved, status) {
   if (!approved) await test(page, 'reason').fill('Revise proof')
   await test(page, approved ? 'approve' : 'reject').click()
   const response = page.waitForResponse(r => r.url().startsWith(gatewayOrigin + '/api/platform/applications/') &&

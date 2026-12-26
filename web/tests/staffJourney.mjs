@@ -6,7 +6,7 @@ import { businessPrivacy } from './businessVisual.mjs'
 import { gatewayOrigin } from '../scripts/ports.mjs'
 
 const by = (page, key) => page.getByTestId('team-' + key)
-async function openTeam(page, shop) {
+export async function openTeam(page, shop) {
   await page.locator('[data-tab=team]').click()
   await by(page, 'select').selectOption(shop)
   await page.locator('[data-current-shop="' + shop + '"]').waitFor()
@@ -50,7 +50,7 @@ async function defineRoles(page) {
   return { observer, control, spare }
 }
 
-async function issue(lab, page, shop, role, recipient, extra = []) {
+export async function issue(lab, page, shop, role, recipient, extra = []) {
   await page.locator('[data-tab=invitations]').click()
   for (const [store,id] of [[shop,role], ...extra]) {
     await page.locator('[data-invite-shop="' + store + '"]').click()
@@ -64,7 +64,7 @@ async function issue(lab, page, shop, role, recipient, extra = []) {
   assert.equal(letter.purpose, 'STAFF')
   return letter.token
 }
-async function join(page, token, status = 200, generation = 1) {
+export async function join(page, token, status = 200, generation = 1) {
   await page.locator('[data-tab=invitations]').click()
   const code = page.locator('[data-invite-code]')
   await code.fill(token)
@@ -180,7 +180,7 @@ async function update(page, token, command, expected) {
   await page.locator('[data-history-receipt="' + command + '"]').waitFor()
   await page.locator('[data-history-row="' + token.slice(0,36) + '"][data-status="' + expected + '"][data-version="2"]').waitFor()
 }
-async function revoke(page, member, role) {
+export async function revoke(page, member, role) {
   await page.locator('[data-member="' + member + '"]').click()
   await page.locator(role ? '[data-remove="' + role + '"]' : '[data-leave]').click()
   await page.locator('[data-member-confirm]').click()

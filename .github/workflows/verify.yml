@@ -113,6 +113,21 @@ jobs:
         run: python3 scripts/merchant_image.py
       - name: Build, inspect and scan the static image and private inbox
         run: python3 deploy/pc/aux_images.py
+      - name: Provide Chinese and Japanese glyphs on this ephemeral runner
+        run: |
+          if ! dpkg-query -W -f='${Status}' fonts-noto-cjk 2>/dev/null | grep -q 'install ok installed'; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends fonts-noto-cjk
+          fi
+          dpkg-query -W fonts-noto-cjk
+      - name: Run Chromium against the isolated, scanned images
+        timeout-minutes: 14
+        env:
+          PC_RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          (cd web && npm exec -- playwright install chromium --only-shell)
+          python3 deploy/pc/keys.py --self-test
+          python3 -u deploy/pc/lab.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
