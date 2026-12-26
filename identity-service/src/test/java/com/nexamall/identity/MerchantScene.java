@@ -27,7 +27,8 @@ final class MerchantScene implements AutoCloseable {
     final TestMailbox mail;
     final Browser owner;
     final Browser admin;
-    final IdentityLab.Child identity;
+    private final Map<String,String> restartOptions;
+    IdentityLab.Child identity;
     final HttpClient http;
     final String merchant;
     final String reviewer;
@@ -57,6 +58,8 @@ final class MerchantScene implements AutoCloseable {
             options.put("NM_MERCHANT_GRPC_PORT", grpc);
             options.put("NM_STATUS_PORT", "0");
             identity = accounts.start(options);
+            options.remove("IDENTITY_BOOTSTRAP_EMAIL");
+            restartOptions = Map.copyOf(options);
             reviewer = platform(ADDRESS, admin);
             String password = Login.random();
             LoginIT.active(accounts,"MERCHANT",password);
@@ -144,6 +147,11 @@ final class MerchantScene implements AutoCloseable {
         String token = platform(email, use(new Browser()));
         authorize(token);
         return token;
+    }
+
+    void restartIdentity() throws Exception {
+        identity.close();
+        identity = accounts.start(restartOptions);
     }
 
     void restartMerchant() throws Exception {
