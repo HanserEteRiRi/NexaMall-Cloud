@@ -22,9 +22,13 @@ class MerchantService {
     private final Shops shops;
     private final ShopOperations operations;
     private final Commands commands;
+    private final StaffRights rights;
+    private final StaffRoles roles;
 
     MerchantService(CategoryMapper categories, Commands commands, Applications applications, Reviews reviews, Shops shops,
-                    ShopOperations operations) {
+                    ShopOperations operations, StaffRights rights, StaffRoles roles) {
+        this.rights = rights;
+        this.roles = roles;
         this.operations = operations;
         this.shops = shops;
         this.reviews = reviews;
@@ -42,6 +46,8 @@ class MerchantService {
 
         if (route.name().equals("open") || route.name().equals("extend")) shops.requireOwner(actor);
         if (route.name().equals("change")) operations.access(actor,path);
+        if (route.name().equals("createRole") || route.name().equals("reviseRole"))
+            rights.lock(rights.owned(actor),true);
         byte[] fingerprint = fingerprint(path, body);
         var stored = commands.find(actor.domain(), actor.id(), route.name(), key, fingerprint);
         if (stored != null) {
@@ -56,6 +62,7 @@ class MerchantService {
     private Object read(Actor actor, String name, String path) {
         return switch (name) {
             case "history", "pending", "material", "application" -> applications.read(actor, name, path);
+            case "roles" -> roles.page(actor,path);
             case "inbox" -> reviews.inbox(actor,path);
             case "memberships", "staff", "shops", "shop", "allowed", "entitlements" -> shops.read(actor,name,path);
             case "state" -> OperatingPolicy.evaluate(operations.access(actor,path));
@@ -67,6 +74,8 @@ class MerchantService {
 
     private Object write(Actor actor, String name, String path, Map<String,Object> body) {
         return switch (name) {
+            case "createRole" -> roles.create(actor,body);
+            case "reviseRole" -> roles.revise(actor,path,body);
             case "decision" -> reviews.decide(actor,path,body);
             case "apply", "extend" -> applications.submit(actor,body,name.equals("extend"));
             case "change" -> operations.change(actor,path,body);
@@ -89,8 +98,8 @@ class MerchantService {
     private static byte[] fingerprint(String path, Map<String,Object> body) {
         try {
             var canonical = new TreeMap<>(body);
-            for (String field : List.of("materials", "categories")) {
-                if (body.containsKey(field)) canonical.put(field, Applications.entries(body.get(field), 3));
+            for (String field : List.of("materials", "categories", "actions")) {
+                if (body.containsKey(field)) canonical.put(field, Applications.entries(body.get(field), field.equals("actions") ? 4 : 3));
             }
             return MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(List.of(path, canonical)));
         } catch (NoSuchAlgorithmException unsupported) {

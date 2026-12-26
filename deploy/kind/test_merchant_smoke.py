@@ -18,7 +18,7 @@ class MerchantSmokeTests(unittest.TestCase):
         self.calls = []
         self.roles = {}
         self.status = '0'
-        self.versions = '1\n2\n3\n4\n5\n6\n7'
+        self.versions = '1\n2\n3\n4\n5\n6\n7\n8'
         self.logs = 'merchant-ready categories=3'
         self.keys = self.enterContext(patch.object(gate, 'credentials', return_value=('public', b'archive')))
         self.db = self.enterContext(patch.object(gate, 'container', return_value='db'))
@@ -52,7 +52,7 @@ class MerchantSmokeTests(unittest.TestCase):
 
     def test_separate_roles_same_image_loopback_and_redacted_report(self):
         result = gate.smoke('image')
-        self.assertEqual(result, dict(uid=10001, pid1='java', mounts=[], migrations=7,
+        self.assertEqual(result, dict(uid=10001, pid1='java', mounts=[], migrations=8,
                                       network='shared-loopback', port=18083, categories=3))
         self.keys.assert_called_once_with('merchant')
         self.assertEqual(self.db.call_args.args[0], 'none')
