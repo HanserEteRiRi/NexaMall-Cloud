@@ -1,0 +1,37 @@
+.devices {
+  width: min(850px, 100%);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: clamp(22px, 4vw, 48px);
+  background: white;
+  border-radius: 26px;
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 52px -25px #252a6129;
+}
+.devices .device-back, .devices button { display: inline-flex; align-items: center; gap: 8px }
+.devices .device-back { margin-bottom: 20px; font-size: 15px }
+.device-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px }
+.devices h1 { font-size: clamp(28px, 3vw, 36px); margin-right: auto }
+.devices h2 { font-size: 19px }
+.devices button { padding: 10px 15px; border-radius: 10px; font-size: 15px; line-height: 1.45 }
+.devices button:not(.primary) { background: white; border: 1px solid var(--border); color: #424960 }
+.devices button:not(.primary):hover { color: var(--brand); border-color: var(--brand) }
+.devices button:disabled { cursor: wait; opacity: .65 }
+.devices p { color: var(--muted); font-size: 14px; line-height: 1.55 }
+.devices [role=status] { color: #076957; min-height: 24px }
+.devices [role=alert] { color: #a9223b; margin: 6px 0 12px }
+.device-current { padding: clamp(14px, 2vw, 26px); border-radius: 17px; background: #f3f4ff; margin-bottom: 28px }
+.device-icon { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 15px; background: #e2e2ff; color: var(--brand) }
+.device-info { flex: 1 1 230px; min-width: 0 }
+.device-info p { margin-top: 5px }
+.device-info h2 span { display: inline-block; vertical-align: middle; margin-left: 6px; font-size: 13px; color: #07634e; background: #d5f6eb; border-radius: 14px; padding: 3px 10px }
+.device-current form { display: grid; gap: 8px; margin-top: 22px }
+.device-current label { font-size: 15px; font-weight: 600 }
+.device-current input { flex: 1 1 215px; min-width: 0; width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid #a2a7c2 }
+.device-current input[aria-invalid=true] { border-color: #a9223b }
+.device-other, .device-empty { margin-top: 15px }
+.device-history { margin: 22px 0; border-block: 1px solid var(--border) }
+.device-history summary { cursor: pointer; padding: 17px 0; font-weight: 600 }
+.device-history svg { vertical-align: middle; margin: 0 8px }
+.device-history .device-row { border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); padding: 14px 0 }
+.device-history strong { flex: 1 1 150px; color: #171b35 }

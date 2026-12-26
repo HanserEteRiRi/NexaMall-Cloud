@@ -40,7 +40,7 @@ final class BrowserLab {
             options.put("NM_STATUS_PORT", "0");
             options.put("NM_TLS_DIR", pki.dir("identity").toString());
             options.put("NM_ACCOUNT_DIST", dist.toString());
-            if (mode.equals("full") || mode.equals("manual")) options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
+            if (List.of("accounts", "full", "manual").contains(mode)) options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
             var app = lab.start(options);
             assertEquals(9081, app.port());
             if (mode.equals("identity")) {

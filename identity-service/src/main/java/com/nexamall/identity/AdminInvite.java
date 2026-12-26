@@ -8,6 +8,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -65,6 +66,13 @@ final class AdminInvite implements ApplicationRunner {
     }
 
     private record Delivery(Verification.Letter letter) {}
+
+    // Presentation hint only. The POST repeats the check in its own transaction.
+    @GetMapping("/auth/platform/invite-permission")
+    ResponseEntity<String> permission(HttpServletRequest req) {
+        boolean allowed = Boolean.TRUE.equals(transactions.execute(tx -> authorized(sessions.current(req, PLATFORM))));
+        return allowed ? ResponseEntity.ok("ALLOWED") : ResponseEntity.status(403).body("DENIED");
+    }
 
     @PostMapping("/auth/platform/invite")
     ResponseEntity<String> invite(HttpServletRequest req) {

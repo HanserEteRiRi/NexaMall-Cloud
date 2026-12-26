@@ -29,7 +29,8 @@ function account(page: string) {
       <template v-else-if="status === 'active'">
         <h1>{{ t(pc.area + 'Title') }}</h1>
         <p class="intro online"><CircleCheck :size="22" />{{ t('online') }}</p>
-        <button class="primary" data-action="check" @click="check"><RefreshCw :size="18" />{{ t('check') }}</button>
+        <a class="primary" data-action="devices" :href="account('devices')">{{ t('devices') }}<ArrowRight :size="18" /></a>
+        <button class="secondary link" data-action="check" @click="check"><RefreshCw :size="16" />{{ t('check') }}</button>
       </template>
       <template v-else-if="status === 'unavailable' || status === 'limited'">
         <h1>{{ t('checkFailed') }}</h1>
@@ -41,6 +42,9 @@ function account(page: string) {
         <p class="intro">{{ t(status === 'idle' ? pc.area + 'Text' : 'retry') }}</p>
         <a class="primary" data-action="login" :href="account('login')">
           {{ t('signIn') }}<ArrowRight :size="19" />
+        </a>
+        <a data-action="join" class="secondary" :href="account(pc.area === 'platform' ? 'accept' : 'register')">
+          {{ t(pc.area === 'platform' ? 'accept' : 'create') }}
         </a>
         <a v-if="route.name === 'home'" class="secondary" href="/connect">{{ t('existing') }}</a>
       </template>

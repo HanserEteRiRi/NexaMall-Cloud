@@ -10,8 +10,8 @@ export function isArea(value?: string): value is Area {
   return !!value && Object.hasOwn(portals, value)
 }
 export function isPage(area: Area, page?: string): page is string {
-  return !!page && (['login', 'devices', 'forgot', 'reset'].includes(page) ||
-    (area === 'platform' ? ['accept', 'invite'] : ['register', 'activate']).includes(page))
+  return !!page && (['login', 'devices', 'forgot', 'reset', 'enroll'].includes(page) ||
+    (area === 'platform' ? ['accept', 'invite'] : ['register', 'activate', 'disable']).includes(page))
 }
 export async function submit(path: string, fields: Record<string, string>) {
   const init: RequestInit = { credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error' }

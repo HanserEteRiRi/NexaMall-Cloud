@@ -15,9 +15,9 @@ final class AccountPages {
             + " img-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none';"
             + " frame-ancestors 'none'; form-action 'self'; object-src 'none'";
     private static final Pattern PAGE = Pattern.compile(
-            "/account/(?:(?:buyer|merchant)/(?:zh-CN|ja|en)/(?:register|activate)"
+            "/account/(?:(?:buyer|merchant)/(?:zh-CN|ja|en)/(?:register|activate|disable)"
             + "|platform/(?:zh-CN|ja|en)/(?:accept|invite)"
-            + "|(?:buyer|merchant|platform)/(?:zh-CN|ja|en)/(?:login|forgot|reset|devices))");
+            + "|(?:buyer|merchant|platform)/(?:zh-CN|ja|en)/(?:login|forgot|reset|devices|enroll))");
     private static final Pattern ASSET = Pattern.compile("[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]{8,}\\.(?:js|css)");
     private final byte[] index;
     private final Map<String, byte[]> assets = new HashMap<>();

@@ -6,7 +6,7 @@ export type Locale = keyof typeof languages
 export const isLocale = (s: string | null): s is Locale => s !== null && Object.hasOwn(languages, s)
 
 const zh = {
-  checking: '正在确认登录状态…', online: '已登录，当前会话有效', check: '检查登录状态', existing: '继续已有会话',
+  devices: '管理登录设备', checking: '正在确认登录状态…', online: '已登录，当前会话有效', check: '检查登录状态', existing: '继续已有会话',
   checkFailed: '暂时无法确认登录状态', denied: '请重新登录', unavailable: '服务暂时不可用，请稍后重试。', limited: '请求频繁，请稍后重试。',
   buyer: '买家中心', merchant: '商家中心', platform: '平台管理',
   buyerTitle: '我的账号', merchantTitle: '商家账号', platformTitle: '管理员账号',
@@ -20,7 +20,7 @@ const zh = {
 }
 export type Copy = typeof zh
 const ja: Copy = {
-  checking: 'ログイン状態を確認中…', online: 'ログイン中です', check: 'ログイン状態を確認', existing: 'ログイン済みのアカウントで続ける',
+  devices: '端末を管理', checking: 'ログイン状態を確認中…', online: 'ログイン中です', check: 'ログイン状態を確認', existing: 'ログイン済みのアカウントで続ける',
   checkFailed: 'ログイン状態を確認できません', denied: '再度ログインしてください', unavailable: '現在利用できません。後ほどお試しください。', limited: 'リクエストが多すぎます。しばらくお待ちください。',
   buyer: '購入者センター', merchant: '出店者センター', platform: '管理者ポータル',
   buyerTitle: 'マイアカウント', merchantTitle: '出店者アカウント', platformTitle: '管理者アカウント',
@@ -33,7 +33,7 @@ const ja: Copy = {
   privacy: 'セキュリティ', signIn: 'ログイン', create: '新規登録', accept: '招待を受ける',
 }
 const en: Copy = {
-  checking: 'Checking your session…', online: 'Signed in · Session active', check: 'Check session', existing: 'Continue existing session',
+  devices: 'Manage devices', checking: 'Checking your session…', online: 'Signed in · Session active', check: 'Check session', existing: 'Continue existing session',
   checkFailed: 'Unable to check your session', denied: 'Sign in again', unavailable: 'Service unavailable. Please try again later.', limited: 'Too many requests. Please try again later.',
   buyer: 'Buyer center', merchant: 'Merchant center', platform: 'Platform console',
   buyerTitle: 'My account', merchantTitle: 'Merchant account', platformTitle: 'Administrator access',

@@ -49,3 +49,6 @@ footer { text-align: center; color: var(--muted); padding: 12px 24px 30px; font-
 
 .secondary { display: block; width: fit-content; margin-top: 22px; font-weight: 550; font-size: 15px }
 .online { display: flex; gap: 9px; align-items: center; color: #08745e }
+
+.link { background: none; border: none; padding: 0; color: var(--brand); display: inline-flex; gap: 7px; align-items: center; text-align: start }
+.link:hover { text-decoration: underline }
