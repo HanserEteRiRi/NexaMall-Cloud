@@ -8,7 +8,10 @@ import org.springframework.stereotype.Component;
 final class Shops {
     private final ShopStore store;
 
-    Shops(ShopStore store) {
+    private final StaffDirectory directory;
+
+    Shops(ShopStore store, StaffDirectory directory) {
+        this.directory = directory;
         this.store = store;
     }
 
@@ -30,6 +33,12 @@ final class Shops {
 
     Object read(Actor actor,String operation,String path) {
         var fields = path.split("/");
+        if (operation.equals("memberships")) return directory.mine(actor.id(),Integer.parseInt(fields[5])*20);
+        if (operation.equals("staff")) {
+            var owner = store.owner(actor.id());
+            if (owner == null) throw new Rejected(403);
+            return directory.staff(owner.business(),Integer.parseInt(fields[5])*20);
+        }
         if (operation.equals("shops")) return store.page(actor.id(),Integer.parseInt(fields[5])*20);
         if (operation.equals("entitlements")) {
             var owner = store.owner(actor.id());

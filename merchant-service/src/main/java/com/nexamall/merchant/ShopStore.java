@@ -25,8 +25,11 @@ interface ShopStore {
     void assign(String id,String business,String code);
 
     String SHOPS = """
-            SELECT s.id::text,s.name FROM merchant.shop s JOIN merchant.proprietor p USING(business_id)
-            WHERE p.subject=#{owner}::uuid
+            SELECT s.id::text,s.name FROM merchant.shop s
+            WHERE (EXISTS (SELECT FROM merchant.proprietor p WHERE p.business_id=s.business_id
+                           AND p.subject=#{owner}::uuid)
+                OR EXISTS (SELECT FROM merchant.active_action a WHERE a.shop_id=s.id
+                           AND a.subject=#{owner}::uuid AND a.action='VIEW'))
             """;
 
     @Select(SHOPS + "ORDER BY s.created_at DESC, s.id LIMIT 20 OFFSET #{offset}")

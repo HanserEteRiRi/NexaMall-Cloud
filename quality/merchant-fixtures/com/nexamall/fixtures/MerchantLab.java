@@ -16,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -25,6 +26,10 @@ public final class MerchantLab implements AutoCloseable {
     private final EmbeddedPostgres postgres;
 
     public MerchantLab() throws Exception {
+        this(null);
+    }
+
+    public MerchantLab(String initialVersion) throws Exception {
         postgres = EmbeddedPostgres.builder()
                 .setServerConfig("listen_addresses", "127.0.0.1")
                 .setServerConfig("password_encryption", "scram-sha-256")
@@ -42,7 +47,12 @@ public final class MerchantLab implements AutoCloseable {
                 admin.execute("REVOKE ALL ON DATABASE " + name + " FROM PUBLIC");
             }
             admin.execute("GRANT CONNECT ON DATABASE merchant TO merchant_app");
-            run("migrate", true);
+            if (initialVersion == null) {
+                run("migrate", true);
+            } else {
+                Flyway.configure().dataSource(url("merchant"), "merchant_migrate", migrationPassword)
+                        .cleanDisabled(true).target(initialVersion).load().migrate();
+            }
         } catch (Exception | Error failure) {
             postgres.close();
             throw failure;

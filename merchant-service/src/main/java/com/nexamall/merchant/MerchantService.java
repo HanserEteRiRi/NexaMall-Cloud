@@ -57,7 +57,7 @@ class MerchantService {
         return switch (name) {
             case "history", "pending", "material", "application" -> applications.read(actor, name, path);
             case "inbox" -> reviews.inbox(actor,path);
-            case "shops", "shop", "allowed", "entitlements" -> shops.read(actor,name,path);
+            case "memberships", "staff", "shops", "shop", "allowed", "entitlements" -> shops.read(actor,name,path);
             case "state" -> OperatingPolicy.evaluate(operations.access(actor,path));
             case "categories" -> categories.selectList(null).stream().map(Category::code).sorted().toList();
             case "reviewer" -> Map.of("authorized", true);
