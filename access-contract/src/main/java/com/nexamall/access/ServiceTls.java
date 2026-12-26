@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import javax.net.ssl.*;
 
-/** Private, loopback-only service identities. Each listener accepts a single caller role. */
+/** Private, network-specific service identities. Each listener accepts a single caller role. */
 public final class ServiceTls {
     private static final String HOST = "127.0.0.1";
 
@@ -26,15 +26,21 @@ public final class ServiceTls {
 
     public static SSLContext context(Path directory, String role, String peer)
             throws GeneralSecurityException, IOException {
+        return context(directory, role, peer, PcNetwork.current());
+    }
+
+    public static SSLContext context(Path directory, String role, String peer, PcNetwork network)
+            throws GeneralSecurityException, IOException {
         var context = SSLContext.getInstance("TLS");
-        context.init(keys(directory, role).getKeyManagers(), trust(directory, peer).getTrustManagers(), null);
+        context.init(keys(directory, role, network).getKeyManagers(),
+                trust(directory, peer, network).getTrustManagers(), null);
         return context;
     }
 
     public static HttpsServer server(Path directory, String role, String peer, int port)
             throws GeneralSecurityException, IOException {
         var context = context(directory, role, peer);
-        var server = HttpsServer.create(new InetSocketAddress(HOST, port), 0);
+        var server = HttpsServer.create(new InetSocketAddress(PcNetwork.current().bind(), port), 0);
         server.setHttpsConfigurator(new HttpsConfigurator(context) {
             @Override
             public void configure(HttpsParameters parameters) {
@@ -54,11 +60,17 @@ public final class ServiceTls {
         }
     }
 
-    private static void checkRole(X509Certificate leaf, String role) throws CertificateException {
+    private static void checkRole(X509Certificate leaf, String role, PcNetwork network) throws CertificateException {
         var names = leaf.getSubjectAlternativeNames();
         if (role == null || !Set.of("identity", "trade", "gateway", "merchant").contains(role)
                 || leaf.getBasicConstraints() >= 0 || names == null) {
             throw new CertificateException("Invalid service identity");
+        }
+        if (network == PcNetwork.ISOLATED) {
+            if (names.size() != 1 || !names.contains(java.util.List.of(2, network.host(role)))) {
+                throw new CertificateException("Expected only the registered service DNS name");
+            }
+            return;
         }
         boolean dns = false;
         boolean ip = false;
@@ -76,8 +88,13 @@ public final class ServiceTls {
 
     public static KeyManagerFactory keys(Path directory, String role)
             throws GeneralSecurityException, IOException {
+        return keys(directory, role, PcNetwork.current());
+    }
+
+    private static KeyManagerFactory keys(Path directory, String role, PcNetwork network)
+            throws GeneralSecurityException, IOException {
         var leaf = certificate(directory.resolve("cert.pem"));
-        checkRole(leaf, role);
+        checkRole(leaf, role, network);
         leaf.verify(certificate(directory.resolve("ca.pem")).getPublicKey());
         String pem = Files.readString(directory.resolve("key.pem"))
                 .replace("-----BEGIN PRIVATE KEY-----", "")
@@ -103,7 +120,12 @@ public final class ServiceTls {
 
     public static TrustManagerFactory trust(Path directory, String peer)
             throws GeneralSecurityException, IOException {
-        return factory(directory, peer, Map.of());
+        return trust(directory, peer, PcNetwork.current());
+    }
+
+    public static TrustManagerFactory trust(Path directory, String peer, PcNetwork network)
+            throws GeneralSecurityException, IOException {
+        return factory(directory, peer, Map.of(), network);
     }
 
     public static TrustManagerFactory upstream(Path directory, Map<Integer, String> roles)
@@ -111,10 +133,10 @@ public final class ServiceTls {
         if (roles.keySet().stream().anyMatch(port -> port < 1 || port > 65535)) {
             throw new IllegalArgumentException("Invalid upstream port");
         }
-        return factory(directory, null, Map.copyOf(roles));
+        return factory(directory, null, Map.copyOf(roles), PcNetwork.current());
     }
 
-    private static TrustManagerFactory factory(Path directory, String peer, Map<Integer, String> roles)
+    private static TrustManagerFactory factory(Path directory, String peer, Map<Integer, String> roles, PcNetwork network)
             throws GeneralSecurityException, IOException {
         var ca = certificate(directory.resolve("ca.pem"));
         if (ca.getBasicConstraints() < 0) throw new CertificateException("Expected a CA");
@@ -124,7 +146,7 @@ public final class ServiceTls {
         var pkix = TrustManagerFactory.getInstance("PKIX");
         pkix.init(store);
         var delegate = (X509ExtendedTrustManager) pkix.getTrustManagers()[0];
-        var manager = new ServiceTrust(delegate, peer, roles);
+        var manager = new ServiceTrust(delegate, peer, roles, network);
         return new TrustManagerFactory(new FixedTrust(manager), pkix.getProvider(), pkix.getAlgorithm()) {};
     }
 
@@ -157,7 +179,10 @@ public final class ServiceTls {
         private final String peer;
         private final Map<Integer, String> roles;
 
-        ServiceTrust(X509ExtendedTrustManager pkix, String peer, Map<Integer, String> roles) {
+        private final PcNetwork network;
+
+        ServiceTrust(X509ExtendedTrustManager pkix, String peer, Map<Integer, String> roles, PcNetwork network) {
+            this.network = network;
             this.pkix = pkix;
             this.peer = peer;
             this.roles = roles;
@@ -171,37 +196,37 @@ public final class ServiceTls {
         @Override
         public void checkClientTrusted(X509Certificate[] chain, String auth) throws CertificateException {
             pkix.checkClientTrusted(chain, auth);
-            checkRole(chain[0], peer);
+            checkRole(chain[0], peer, network);
         }
 
         @Override
         public void checkClientTrusted(X509Certificate[] chain, String auth, Socket socket) throws CertificateException {
             pkix.checkClientTrusted(chain, auth, socket);
-            checkRole(chain[0], peer);
+            checkRole(chain[0], peer, network);
         }
 
         @Override
         public void checkClientTrusted(X509Certificate[] chain, String auth, SSLEngine engine) throws CertificateException {
             pkix.checkClientTrusted(chain, auth, engine);
-            checkRole(chain[0], peer);
+            checkRole(chain[0], peer, network);
         }
 
         @Override
         public void checkServerTrusted(X509Certificate[] chain, String auth) throws CertificateException {
             pkix.checkServerTrusted(chain, auth);
-            checkRole(chain[0], peer);
+            checkRole(chain[0], peer, network);
         }
 
         @Override
         public void checkServerTrusted(X509Certificate[] chain, String auth, Socket socket) throws CertificateException {
             pkix.checkServerTrusted(chain, auth, socket);
-            checkRole(chain[0], peer != null || socket == null ? peer : roles.get(socket.getPort()));
+            checkRole(chain[0], peer != null || socket == null ? peer : roles.get(socket.getPort()), network);
         }
 
         @Override
         public void checkServerTrusted(X509Certificate[] chain, String auth, SSLEngine engine) throws CertificateException {
             pkix.checkServerTrusted(chain, auth, engine);
-            checkRole(chain[0], peer != null || engine == null ? peer : roles.get(engine.getPeerPort()));
+            checkRole(chain[0], peer != null || engine == null ? peer : roles.get(engine.getPeerPort()), network);
         }
     }
 }

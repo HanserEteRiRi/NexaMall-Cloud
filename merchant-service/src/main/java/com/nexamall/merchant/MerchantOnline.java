@@ -24,8 +24,10 @@ final class MerchantOnline implements AutoCloseable {
         var tls = GrpcSslContexts.configure(SslContextBuilder.forClient(), SslProvider.JDK)
                 .keyManager(ServiceTls.keys(directory, "merchant"))
                 .trustManager(ServiceTls.trust(directory, "identity")).build();
-        channel = NettyChannelBuilder.forAddress("127.0.0.1", port)
-                .overrideAuthority("identity.test").sslContext(tls).disableRetry().build();
+        var network = com.nexamall.access.PcNetwork.current();
+        var builder = NettyChannelBuilder.forAddress(network.host("identity"), port);
+        if (network == com.nexamall.access.PcNetwork.LOCAL) builder.overrideAuthority("identity.test");
+        channel = builder.sslContext(tls).disableRetry().build();
     }
 
     boolean check(String area, String raw, UUID request,String recipient) {

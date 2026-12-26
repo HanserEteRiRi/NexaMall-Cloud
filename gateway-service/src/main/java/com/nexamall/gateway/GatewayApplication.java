@@ -37,7 +37,10 @@ public class GatewayApplication {
             "/api/buyer/orders(?:/(?:before/)?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?");
 
     public static void main(String[] args) throws IOException {
-        com.nexamall.access.PcNetwork.check("gateway", System.getenv(), args);
+        var network = com.nexamall.access.PcNetwork.check("gateway", System.getenv(), args);
+        if (network == com.nexamall.access.PcNetwork.ISOLATED) {
+            args = new String[]{"--server.address=" + network.bind(), "--server.shutdown=graceful"};
+        }
         var context = SpringApplication.run(GatewayApplication.class,args);
         var app = (ReactiveWebServerApplicationContext)context;
         LoggerFactory.getLogger(GatewayApplication.class).info("gateway-ready port={}",Objects.requireNonNull(app.getWebServer()).getPort());
@@ -198,6 +201,10 @@ public class GatewayApplication {
             @Value("${ORDER_CANARY:false}") boolean canary,@Value("${ORDER_CONCURRENCY:8}") int concurrency,
             @Value("${USER_BURST:32}") int burst,@Value("${USER_REFILL:16}") int refill) {
         var routes=builder.routes();
+        var network=com.nexamall.access.PcNetwork.current();
+        String identity="https://"+network.host("identity")+":";
+        String merchantEndpoint="https://"+network.host("merchant")+":";
+        String orders="https://"+network.host("trade")+":";
         if (concurrency<1 || concurrency>8 || canary && (orderPort<=0 || alternate<=0))
             throw new IllegalArgumentException("Invalid route configuration");
         var slots=new java.util.concurrent.Semaphore(concurrency);
@@ -206,7 +213,7 @@ public class GatewayApplication {
         for (String area:AREAS) {
             routes.route(area+"-status",r->r.path("/api/"+area+"/status").and().method(HttpMethod.GET)
                     .filters(f->f.filter(permission(area,users,null)).setPath("/internal/"+area+"/status"))
-                    .uri("https://127.0.0.1:"+port));
+                    .uri(identity+port));
         }
         if (merchantPort>0) {
             routes.route("merchant-service",r->r.predicate(e->e.getAttribute(MERCHANT_ROUTE)!=null)
@@ -217,7 +224,7 @@ public class GatewayApplication {
                         if (!users.take(route.area()+"."+jwt.getSubject())) return stop(e,429);
                         return chain.filter(e);
                     })))
-                    .uri("https://127.0.0.1:"+merchantPort));
+                    .uri(merchantEndpoint+merchantPort));
         }
         if (orderPort>0) {
             routes.route("buyer-orders",r->r.predicate(e->ORDER.matcher(e.getRequest().getURI().getRawPath()).matches())
@@ -226,12 +233,12 @@ public class GatewayApplication {
                             .rewritePath("^/api/","/internal/")
                             .filter((e,chain)->{
                                 if (canary && (sequence.getAndIncrement() & 1)==1) {
-                                    var uri=java.net.URI.create("https://127.0.0.1:"+alternate+e.getRequest().getURI().getRawPath());
+                                    var uri=java.net.URI.create(orders+alternate+e.getRequest().getURI().getRawPath());
                                     e.getAttributes().put(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR,uri);
                                 }
                                 return chain.filter(e);
                             },RouteToRequestUrlFilter.ROUTE_TO_URL_FILTER_ORDER+1))
-                    .uri("https://127.0.0.1:"+orderPort));
+                    .uri(orders+orderPort));
         }
         return routes.build();
     }

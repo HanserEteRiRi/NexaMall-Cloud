@@ -848,3 +848,8 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 ## M7-F3a.1 · 端点和运行模式
 
 从已验收 d75aa72 干净工作区开始。新增 deploy/pc 独立清单，精确区分两种 IDENTITY_PORT、内部 DNS 和回环发行方，保留旧四服务验证集合。Java 入口拒绝隔离模式下的错配和写入角色。按 deploy/pc/README.md 复现。低并行离线 Maven 十模块编译和 PcNetworkTest 2 项通过，Python 清单 5 项通过，加入 Verify。未启动本机 Docker、WSL 或占用浏览器端口。实际网络与镜像验证待后续步骤。
+
+## M7-F3a.2 · 内部服务通信
+
+3c7dbad 已核对远端。隔离模式采用唯一 DNS SAN，服务仍以私有 CA、角色和主机名核对双向 TLS。网关状态、商户、订单含备用均指向对应 DNS，两个 gRPC 客户端在隔离模式直接验证目标名。保留原超时和关闭重试设置。显式隔离模式才启用容器监听。
+本机低并行离线执行 -pl gateway-service,merchant-service,identity-service,trade-service -am -Pcoverage -Dit.test=GatewayIT -Dfailsafe.failIfNoSpecifiedTests=false verify，44 项通过，SpotBugs 通过。含真实回环套接字握手 1 成功和 4 拒绝，GatewayIT 18 项含备用与权限回归。未改系统解析。此处握手只测试证书命名与角色，实际隔离网络 DNS、服务中断和恢复由 F3a.6 随镜像一起验收。

@@ -37,7 +37,7 @@ final class OnlineGrpc implements AutoCloseable {
         var tls = GrpcSslContexts.configure(keys, SslProvider.JDK)
                 .trustManager(ServiceTls.trust(path, "trade"))
                 .clientAuth(ClientAuth.REQUIRE).build();
-        server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", port))
+        server = NettyServerBuilder.forAddress(new InetSocketAddress(com.nexamall.access.PcNetwork.current().bind(), port))
                 .sslContext(tls).maxInboundMessageSize(16384)
                 .addService(new Checks(devices)).build().start();
         LOG.info("online-ready port={}", server.getPort());

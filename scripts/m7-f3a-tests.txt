@@ -1,2 +1,3 @@
 com.nexamall.gateway.PcNetworkTest#fixedTargetsRequireOptIn
 com.nexamall.gateway.PcNetworkTest#readerCannotBecomeAWorker
+com.nexamall.gateway.PcTlsTest#isolatedNamesAndClientRoles(Path)

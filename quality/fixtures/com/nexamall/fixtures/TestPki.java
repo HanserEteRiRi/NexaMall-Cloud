@@ -28,6 +28,10 @@ public final class TestPki {
     private final Path directory;
 
     public TestPki(Path directory) throws Exception {
+        this(directory, false);
+    }
+
+    public TestPki(Path directory, boolean isolated) throws Exception {
         this.directory = directory;
         var generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
@@ -41,12 +45,13 @@ public final class TestPki {
         int serial = 2;
         for (String role : List.of("identity", "trade", "gateway", "merchant")) {
             var keys = generator.generateKeyPair();
-            var names = new GeneralNames(new GeneralName[] {
-                    new GeneralName(GeneralName.dNSName, role + ".test"),
-                    new GeneralName(GeneralName.iPAddress, "127.0.0.1")});
+            var host = role + (isolated ? ".pc.svc.cluster.local" : ".test");
+            var dns = new GeneralName(GeneralName.dNSName, host);
+            var names = isolated ? new GeneralNames(dns) : new GeneralNames(new GeneralName[] {
+                    dns, new GeneralName(GeneralName.iPAddress, "127.0.0.1")});
             var purpose = new ExtendedKeyUsage(new KeyPurposeId[] {
                     KeyPurposeId.id_kp_serverAuth, KeyPurposeId.id_kp_clientAuth});
-            var leaf = certificate(issuer, new X500Name("CN=" + role + ".test"), keys, serial++)
+            var leaf = certificate(issuer, new X500Name("CN=" + host), keys, serial++)
                     .addExtension(Extension.basicConstraints, true, new BasicConstraints(false))
                     .addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature))
                     .addExtension(Extension.extendedKeyUsage, false, purpose)
