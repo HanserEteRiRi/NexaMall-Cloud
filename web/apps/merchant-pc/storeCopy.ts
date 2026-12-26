@@ -13,6 +13,13 @@ const zh = {
   invalid: '请填写 1–60 个字符的店名，不含首尾空白或控制字符。', choose: '请选择 1–3 个已获批类目。',
   destination: '新店将归属你负责的商户。', cancel: '返回修改', confirm: '确认开店',
   receipt: '已收到开店回执', check: '请先刷新列表核对。原样重试将沿用同一请求。', sending: '提交中…',
+  reason: '操作原因', reasonHint: '填写 1–200 个字符，不能含首尾空白或控制字符。', back: '取消',
+  pauseNote: '暂停后，商户侧将不允许发布和接收新订单。', resumeNote: '恢复营业设置不会解除平台限制。',
+  closeNote: '仅在订单、退款及结算均已核清后才能关店。关店后仍保留历史、退款和售后通道。',
+  acknowledge: '我已核对商户与店铺，了解永久关店无法撤销。',
+  blocked: '本次关店未获受理。可能尚未确认结清，或店铺版本已变更。请核对当前状态。',
+  riskNote: '风险冻结期间不得发货。未发货订单需退款，此处不会自动发起退款。',
+  result: '已收到操作回执，请以最新读取的店铺状态为准。',
 }
 
 export const storeCopy: Record<Locale, typeof zh> = {
@@ -30,6 +37,13 @@ export const storeCopy: Record<Locale, typeof zh> = {
     invalid: '店舗名は1〜60文字で入力し、前後の空白や制御文字を除いてください。', choose: '承認済みのカテゴリーを1〜3件選択してください。',
     destination: 'ご自身が責任者を務める事業者の店舗として登録します。', cancel: '修正する', confirm: '出店を確定',
     receipt: '出店受付済み', check: '一覧を更新してご確認ください。入力内容を変えずに再試行すると同じリクエストを使用します。', sending: '送信中…',
+    reason: '操作理由', reasonHint: '前後の空白や制御文字を除き、1〜200文字で入力してください。', back: 'キャンセル',
+    pauseNote: '休止すると、出品と新規注文の受付ができなくなります。', resumeNote: '営業を再開しても運営側の制限は解除されません。',
+    closeNote: '注文・返金・精算の完了確認が必要です。閉店後も履歴、返金、サポートは利用できます。',
+    acknowledge: '事業者と店舗を確認し、閉店を取り消せないことを理解しました。',
+    blocked: '閉店申請は受理されませんでした。未精算や確認待ち、店舗情報の変更が考えられます。現在の状態をご確認ください。',
+    riskNote: '凍結中は発送できません。未発送の注文には返金が必要です。ここでは自動返金されません。',
+    result: '操作を受け付けました。最新の店舗状況をご確認ください。',
   },
   en: {
     stores: 'My stores', refresh: 'Refresh', loading: 'Loading stores…', empty: 'No stores are visible to you yet.',
@@ -44,5 +58,12 @@ export const storeCopy: Record<Locale, typeof zh> = {
     invalid: 'Enter 1–60 characters without control characters or surrounding spaces.', choose: 'Select 1–3 approved categories.',
     destination: 'The new store will belong to the merchant account you own.', cancel: 'Edit details', confirm: 'Open store',
     receipt: 'Store opening receipt', check: 'Refresh the list to check. Retrying without edits reuses the same request.', sending: 'Submitting…',
+    reason: 'Reason', reasonHint: 'Enter 1–200 characters without control characters or surrounding spaces.', back: 'Cancel',
+    pauseNote: 'Pausing blocks publishing and new orders under the store policy.', resumeNote: 'Resuming sales does not lift platform restrictions.',
+    closeNote: 'Orders, refunds and settlements must all be cleared first. History, refunds and support remain available after closure.',
+    acknowledge: 'I checked the merchant and store and understand that closure is permanent.',
+    blocked: 'Closure was declined. Clearance may be unconfirmed or the store version may have changed. Check the current status.',
+    riskNote: 'Shipping is blocked. Unshipped orders require refunds. This screen does not issue refunds.',
+    result: 'Request acknowledged. Check the latest store status below.',
   },
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onUnmounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, RefreshCw, Store } from '@lucide/vue'
 import type { BusinessApi } from '../../shared/business'
@@ -9,7 +9,8 @@ import type { Submission } from './apply'
 import { storeCopy } from './storeCopy'
 
 type Shop = { id: string, name: string, business: string, relationship: 'OWNER' | 'STAFF', actions: string[] }
-type State = { version: number, intent: string, restriction: string, reason: string }
+type State = { version: number, intent: string, restriction: string, reason: string, closed: boolean, refundUnshipped: boolean }
+type Action = 'PAUSE' | 'RESUME' | 'CLOSE'
 const props = defineProps<{ api: BusinessApi }>()
 const { locale } = useI18n()
 const lang = computed(() => locale.value as Locale)
@@ -28,6 +29,7 @@ let selection = 0
 onUnmounted(() => { active = false; ++selection })
 
 async function list(index: number) {
+  resetChange()
   ++selection
   selected.value = ''
   detail.value = undefined
@@ -39,11 +41,12 @@ async function list(index: number) {
   } catch (error) { listError.value = error }
 }
 
-async function inspect(row: Shop) {
+async function inspect(row: Shop, reload = false) {
+  if (!reload) resetChange()
   const request = ++selection
   detail.value = undefined
   detailError.value = undefined
-  selected.value = selected.value === row.id ? '' : row.id
+  selected.value = !reload && selected.value === row.id ? '' : row.id
   if (!selected.value) return
   const path = '/shops/' + row.id
   try {
@@ -58,10 +61,77 @@ async function inspect(row: Shop) {
   } catch (error) {
     if (selection !== request) return
     if ([403, 404].includes(statusOf(error))) {
+      resetChange()
       rows.value = rows.value.filter(item => item.id !== row.id)
       selected.value = ''
       listError.value = error
     } else detailError.value = error
+  }
+}
+
+function recheck(row: Shop) {
+  received.value = false
+  changeError.value = undefined
+  void inspect(row, true)
+}
+
+const change = intent(props.api)
+const changeDialog = ref<HTMLDialogElement>()
+const target = ref<{ row: Shop, state: State, action: Action }>()
+const changeError = shallowRef<unknown>()
+const received = ref(false)
+const reason = ref('')
+const acknowledged = ref(false)
+const validReason = computed(() => reason.value.length > 0 && reason.value.length <= 200 &&
+  reason.value.trim() === reason.value && !/[\p{Cc}\p{Cs}]/u.test(reason.value))
+
+function resetChange() {
+  change.clear()
+  changeError.value = undefined
+  received.value = false
+  target.value = undefined
+  reason.value = ''
+}
+
+function actions(row: Shop, state: State) {
+  const options: Action[] = []
+  if (state.closed !== false || state.reason === 'CLOSED' || !row.actions.includes('VIEW')) return options
+  if (state.intent === 'OPEN' && row.actions.includes('PAUSE')) options.push('PAUSE')
+  if (state.intent === 'PAUSED' && row.actions.includes('RESUME')) options.push('RESUME')
+  if (row.relationship === 'OWNER' && row.actions.includes('CLOSE')) options.push('CLOSE')
+  return options
+}
+
+async function prepare(row: Shop, action: Action) {
+  if (busy.value || !detail.value || selected.value !== row.id) return
+  const state = detail.value.state
+  if (!actions(row, state).includes(action)) return
+  if (target.value?.action !== action || target.value.state.version !== state.version) resetChange()
+  target.value = { row, state, action }
+  acknowledged.value = false
+  await nextTick()
+  if (selected.value === row.id && !busy.value) changeDialog.value?.showModal()
+}
+
+async function commit() {
+  if (busy.value || !validReason.value || !target.value || !detail.value) return
+  const { row, state, action } = target.value
+  if (row.id !== selected.value || detail.value.state.version !== state.version ||
+    !actions(row, state).includes(action) || (action === 'CLOSE' && !acknowledged.value)) return
+  busy.value = true
+  changeDialog.value?.close()
+  changeError.value = undefined
+  received.value = false
+  try {
+    await change.send('/shops/' + row.id + '/state', { action, version: state.version, reason: reason.value })
+    reason.value = ''
+    received.value = true
+  } catch (error) {
+    changeError.value = error
+  } finally {
+    // A receipt may be historical. Also recheck grants after conflicts or a lost reply.
+    if (active) await inspect(row, true)
+    busy.value = false
   }
 }
 
@@ -174,14 +244,28 @@ void refresh(0)
         </button>
         <div v-if="selected === row.id" class="detail" aria-live="polite">
           <p v-if="detailError" class="error">{{ failure(detailError, lang) }}</p>
-          <dl v-else-if="detail" :data-store-state="detail.state.reason">
+          <p v-if="changeError" role="alert" class="error" :data-store-error="statusOf(changeError)">
+            {{ target?.action === 'CLOSE' && statusOf(changeError) === 409 ? copy.blocked : failure(changeError, lang) }}
+          </p>
+          <p v-if="received" role="status" class="muted">{{ copy.result }}</p>
+          <dl v-if="detail" :data-store-state="detail.state.reason" :data-store-version="detail.state.version"
+              :data-store-intent="detail.state.intent" :data-store-restriction="detail.state.restriction">
             <dt>{{ copy.categories }}</dt><dd>{{ detail.categories.map(label).join(' · ') }}</dd>
             <dt>{{ copy.intent }}</dt><dd>{{ label(detail.state.intent) }}</dd>
             <dt>{{ copy.restriction }}</dt><dd>{{ label(detail.state.restriction) }}</dd>
             <dt>{{ copy.version }}</dt><dd>{{ detail.state.version }}</dd>
           </dl>
-          <p v-else>{{ copy.loading }}</p>
-          <strong v-if="detail?.state.reason === 'CLOSED'">{{ copy.CLOSED }}</strong>
+          <p v-else-if="!detailError">{{ copy.loading }}</p>
+          <strong v-if="detail?.state.closed || detail?.state.reason === 'CLOSED'">{{ copy.CLOSED }}</strong>
+          <p v-else-if="detail?.state.refundUnshipped" class="error">{{ copy.riskNote }}</p>
+          <div v-if="detail || detailError" class="controls">
+            <button class="quiet" data-store-refresh :disabled="busy" @click="recheck(row)">
+              <RefreshCw :size="15" />{{ copy.refresh }}
+            </button>
+            <button v-for="action in detail ? actions(row, detail.state) : []" :key="action"
+                    :class="action === 'CLOSE' ? 'quiet danger' : 'primary'" :data-store-action="action"
+                    :disabled="busy" @click="prepare(row, action)">{{ copy[action] }}</button>
+          </div>
         </div>
       </article>
       <div v-if="page || rows.length === 20" class="bar pager">
@@ -237,6 +321,34 @@ void refresh(0)
         <button class="primary" data-open-confirm :disabled="busy" @click="openShop">{{ copy.confirm }}</button>
       </div>
     </dialog>
+    <dialog ref="changeDialog" aria-labelledby="store-change" data-store-dialog>
+      <template v-if="target">
+        <h2 id="store-change">{{ copy[target.action] }} · {{ target.row.name }}</h2>
+        <dl>
+          <dt>{{ copy.merchant }}</dt><dd><code>{{ target.row.business }}</code></dd>
+          <dt>{{ copy.store }}</dt><dd><code>{{ target.row.id }}</code></dd>
+          <dt>{{ copy.intent }}</dt><dd>{{ label(target.state.intent) }}</dd>
+          <dt>{{ copy.restriction }}</dt><dd>{{ label(target.state.restriction) }}</dd>
+          <dt>{{ copy.version }}</dt><dd>{{ target.state.version }}</dd>
+        </dl>
+        <p>{{ target.action === 'CLOSE' ? copy.closeNote : target.action === 'PAUSE' ? copy.pauseNote : copy.resumeNote }}</p>
+        <div>
+          <label class="bar" for="store-reason">{{ copy.reason }}<small>{{ reason.length }}/200</small></label>
+          <input id="store-reason" v-model="reason" autocomplete="off" required maxlength="200" autofocus
+                 aria-describedby="reason-hint" :aria-invalid="!!reason && !validReason" @input="change.clear()">
+          <p id="reason-hint" :class="reason && !validReason ? 'error' : 'muted'">{{ copy.reasonHint }}</p>
+        </div>
+        <label v-if="target.action === 'CLOSE'" class="error">
+          <input type="checkbox" v-model="acknowledged" data-close-ack> {{ copy.acknowledge }}
+        </label>
+        <div class="bar">
+          <button class="quiet" @click="changeDialog?.close()">{{ copy.back }}</button>
+          <button class="primary" data-store-confirm :class="{ danger: target.action === 'CLOSE' }"
+                  :disabled="busy || !validReason || (target.action === 'CLOSE' && !acknowledged)"
+                  @click="commit">{{ copy[target.action] }}</button>
+        </div>
+      </template>
+    </dialog>
   </div>
 </template>
 
@@ -251,6 +363,10 @@ dd { margin: 0; color: #282c46 }
 .link[aria-expanded=true] svg { transform: rotate(180deg) }
 .detail, .receipt { padding: 16px; border-radius: 12px; background: #f5f6fc; margin-top: 12px }
 .detail dl, dialog dl { margin: 0 }
+.detail p { margin-bottom: 10px }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px }
+.controls .quiet.danger { margin-inline-start: auto; color: #a52739 }
+dialog .primary.danger { background: #a52739 }
 .receipt { margin: 0; color: #056654; background: #eaf8f4 }
 .empty { display: grid; gap: 16px; justify-items: center; padding: 80px 8px }
 .notice { margin-top: 20px }

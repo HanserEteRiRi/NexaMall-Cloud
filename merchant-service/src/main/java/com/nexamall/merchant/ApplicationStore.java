@@ -47,6 +47,12 @@ interface ApplicationStore {
             """)
     List<Submission> page(String owner, boolean reviewer, int offset);
 
+    @Select(FIELDS + """
+            WHERE applicant=(SELECT applicant FROM merchant.application WHERE id=#{id}::uuid)
+            ORDER BY version DESC LIMIT 20 OFFSET #{offset}
+            """)
+    List<Submission> history(String id, int offset);
+
     @Select("SELECT code FROM merchant.application_category WHERE application=#{id}::uuid ORDER BY code")
     List<String> categories(String id);
 

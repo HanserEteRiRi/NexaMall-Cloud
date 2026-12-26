@@ -5,6 +5,30 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 interface ReviewStore {
+    record Business(String business, String legalName, String applicant, String application, int version) {}
+    record Shop(String id, String name, String business, int version, String restrictionReason) {}
+
+    String APPROVED = """
+            FROM merchant.business b JOIN merchant.proprietor p ON p.business_id=b.id
+            JOIN merchant.application a ON a.applicant=p.subject AND a.issuer=p.issuer AND a.domain=p.domain
+                AND a.purpose='ONBOARD' AND a.status='APPROVED'
+            """;
+
+    @Select("SELECT b.id::text AS business,b.legal_name,p.subject::text AS applicant,a.id::text AS application,a.version " + APPROVED + "ORDER BY b.id LIMIT 20 OFFSET #{offset}")
+    List<Business> businesses(int offset);
+
+    @Select("""
+            SELECT s.id::text,s.name,s.business_id::text,s.version,
+                COALESCE((SELECT reason FROM merchant.shop_audit
+                          WHERE shop_id=s.id AND domain='PLATFORM' AND s.restriction<>'NONE'
+                            AND action='FREEZE_'||s.restriction
+                          ORDER BY version DESC LIMIT 1),'') AS restriction_reason
+            """ + APPROVED + """
+            JOIN merchant.shop s ON s.business_id=b.id
+            WHERE b.id=#{business}::uuid ORDER BY s.created_at DESC,s.id LIMIT 20 OFFSET #{offset}
+            """)
+    List<Shop> shops(String business, int offset);
+
     @Update("""
             UPDATE merchant.application SET status=#{decision}, reason=#{reason}
             WHERE id=#{id}::uuid AND version=#{version} AND status='PENDING'

@@ -22,6 +22,17 @@ final class Reviews {
         return store.inbox(actor.id(),Integer.parseInt(path.substring(path.lastIndexOf('/')+1))*20);
     }
 
+    Object directory(String name, String path) {
+        var parts = path.split("/");
+        int offset = Integer.parseInt(parts[parts.length-1])*20;
+        return switch (name) {
+            case "applicantHistory" -> applications.history(parts[4],offset);
+            case "businesses" -> store.businesses(offset);
+            case "businessShops" -> store.shops(parts[4],offset);
+            default -> throw new Rejected(404);
+        };
+    }
+
     Object decide(Actor actor,String path,Map<String,Object> body) {
         require(body.keySet().equals(Set.of("version","decision","reason")),400);
         if (!(body.get("version") instanceof Integer version) || version < 1) throw new Rejected(400);

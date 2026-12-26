@@ -23,6 +23,7 @@ final class PcMerchant implements AutoCloseable {
     private final MerchantLab db;
     private final EdgeChild service;
     private String reviewer;
+    private UUID second;
 
     PcMerchant(TestPki pki, String publicKey, String grpc, TestMailbox mail) throws Exception {
         db = new MerchantLab();
@@ -42,6 +43,32 @@ final class PcMerchant implements AutoCloseable {
 
     String port() {
         return Integer.toString(service.port());
+    }
+
+    void stageReviewers(IdentityLab lab) {
+        // Only the bootstrap identity and the single, newly invited fixture subject.
+        var primary = lab.db().queryForObject(
+                "SELECT id FROM identity.account WHERE domain='PLATFORM' AND super_admin", UUID.class);
+        db.db().update("INSERT INTO merchant.reviewer(subject) VALUES (?)", primary);
+    }
+
+    void secondReviewer(IdentityLab lab) {
+        if (second != null) throw new IllegalStateException();
+        second = lab.db().queryForObject(
+                "SELECT id FROM identity.account WHERE domain='PLATFORM' AND NOT super_admin", UUID.class);
+        db.db().update("INSERT INTO merchant.reviewer(subject) VALUES (?)", second);
+    }
+
+    void assertOperating() {
+        var sql = db.db();
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM merchant.reviewer", Integer.class));
+        assertEquals(List.of("PAUSE", "FREEZE_BUSINESS", "FREEZE_RISK", "UNFREEZE"), sql.queryForList(
+                "SELECT action FROM merchant.shop_audit ORDER BY version", String.class));
+        assertEquals(List.of("Sample A:PAUSED:NONE:5", "Sample C:OPEN:NONE:1"), sql.queryForList(
+                "SELECT name||':'||intent||':'||restriction||':'||version FROM merchant.shop WHERE NOT closed ORDER BY name",
+                String.class));
+        System.out.println("pc count operating-audits=4");
+        System.out.println("pc count reviewers=2");
     }
 
     void reviewer(IdentityLab identity, IdentityLab.Child app, TestMailbox mail, String address,
@@ -83,17 +110,23 @@ final class PcMerchant implements AutoCloseable {
         }
     }
 
-    void assertApplications() {
+    void assertApplications(boolean review) {
         var sql = db.db();
         assertEquals(List.of("REJECTED", "APPROVED", "APPROVED"), sql.queryForList(
-                "SELECT status FROM merchant.application ORDER BY version", String.class));
-        assertEquals(3, sql.queryForObject("SELECT count(*) FROM merchant.decision", Integer.class));
-        assertEquals(3, sql.queryForObject("SELECT count(*) FROM merchant.notification", Integer.class));
-        assertEquals(3, sql.queryForObject("SELECT count(*) FROM merchant.application_material", Integer.class));
-        assertEquals(2, sql.queryForObject("SELECT count(*) FROM merchant.entitlement", Integer.class));
+                "SELECT status FROM merchant.application WHERE legal_name='Sample Studio' ORDER BY version", String.class));
+        assertEquals(review ? 4 : 3, sql.queryForObject("SELECT count(*) FROM merchant.decision", Integer.class));
+        assertEquals(review ? 4 : 3, sql.queryForObject("SELECT count(*) FROM merchant.notification", Integer.class));
+        assertEquals(review ? 4 : 3, sql.queryForObject("SELECT count(*) FROM merchant.application_material", Integer.class));
+        assertEquals(review ? 3 : 2, sql.queryForObject("SELECT count(*) FROM merchant.entitlement", Integer.class));
         assertTrue(sql.queryForObject("SELECT count(*)=2 AND count(DISTINCT business_id)=1 FROM merchant.shop", Boolean.class));
-        System.out.println("pc count applications=3");
-        System.out.println("pc count notices=3");
+        if (review) {
+            assertEquals(1, sql.queryForObject("""
+                    SELECT count(*) FROM merchant.application WHERE legal_name='Sample Twin'
+                        AND status='APPROVED' AND version=1
+                    """, Integer.class));
+        }
+        System.out.println("pc count applications=" + (review ? 4 : 3));
+        System.out.println("pc count notices=" + (review ? 4 : 3));
         System.out.println("pc count opened=2");
     }
 

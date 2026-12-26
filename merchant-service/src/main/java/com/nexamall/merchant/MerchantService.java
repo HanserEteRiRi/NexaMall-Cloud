@@ -80,6 +80,7 @@ class MerchantService {
             case "delegable" -> roles.delegable(actor,path);
             case "roles" -> roles.page(actor,path);
             case "inbox" -> reviews.inbox(actor,path);
+            case "applicantHistory", "businesses", "businessShops" -> reviews.directory(name,path);
             case "memberships", "staff", "shops", "shop", "allowed", "entitlements" -> shops.read(actor,name,path);
             case "state" -> OperatingPolicy.evaluate(operations.access(actor,path));
             case "categories" -> categories.selectList(null).stream().map(Category::code).sorted().toList();

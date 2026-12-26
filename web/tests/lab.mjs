@@ -164,6 +164,10 @@ async function smoke(browser, origins) {
 async function exercise(sites) {
   const browser = await chromium.launch()
   try {
+    if (process.env.PC_MODE === 'review') {
+      const { reviewJourney } = await import('./reviewJourney.mjs')
+      return await reviewJourney({ browser, origins: sites.origins, issuer, email, mail, password, count, control })
+    }
     if (process.env.PC_MODE === 'applications') {
       const { merchantJourney } = await import('./merchantJourney.mjs')
       return await merchantJourney({ browser, origins: sites.origins, mail, password, count, control })
@@ -181,7 +185,7 @@ async function exercise(sites) {
       await accounts({ browser, origins: sites.origins, issuer, email, password, mail, count, stopIdentity })
     } else if (process.env.PC_MODE !== 'visual') await smoke(browser, sites.origins)
   } catch (failure) {
-    const source = failure.stack?.match(/(lab|accounts|journey|visual|privacy|orderJourney|merchantJourney)\.mjs:(\d+)/)
+    const source = failure.stack?.match(/(lab|accounts|journey|visual|privacy|orderJourney|merchantJourney|reviewJourney)\.mjs:(\d+)/)
     count('failure-' + (source?.[1] || 'unknown').toLowerCase(), source?.[2] || 0)
     throw new Error('Browser assertion failed')
   } finally { await browser.close() }

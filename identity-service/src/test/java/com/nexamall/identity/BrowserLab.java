@@ -43,7 +43,7 @@ final class BrowserLab {
             if (List.of("accounts", "full", "manual").contains(mode)) options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
             boolean orders = mode.equals("orders");
             if (orders) options.put("NM_GRPC_PORT", PcOrders.freePort());
-            boolean merchant = mode.equals("applications");
+            boolean merchant = List.of("applications", "review").contains(mode);
             if (merchant) {
                 options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
                 options.put("NM_MERCHANT_GRPC_PORT", PcOrders.freePort());
@@ -52,7 +52,7 @@ final class BrowserLab {
             assertEquals(9081, app.port());
             if (mode.equals("identity")) {
                 try (app) {
-                    runBrowser(web, mode, app, mail, secrets, null, null);
+                    runBrowser(web, mode, lab, app, mail, secrets, null, null);
                 }
                 lab.assertRedacted(secrets.toArray(String[]::new));
                 return;
@@ -66,13 +66,17 @@ final class BrowserLab {
                 if (service != null) optionsEdge.put("ORDER_PORT", service.port());
                 if (shops != null) {
                     optionsEdge.put("MERCHANT_PORT", shops.port());
-                    shops.reviewer(lab, app, mail, ADDRESS, secrets);
+                    if (mode.equals("review")) shops.stageReviewers(lab);
+                    else shops.reviewer(lab, app, mail, ADDRESS, secrets);
                 }
                 var gateway = new EdgeChild("gateway", optionsEdge);
                 try (gateway) {
                     assertEquals(Integer.parseInt(gatewayPort), gateway.port());
-                    runBrowser(web, mode, app, mail, secrets, service, shops);
-                    if (shops != null) shops.assertApplications();
+                    runBrowser(web, mode, lab, app, mail, secrets, service, shops);
+                    if (shops != null) {
+                        shops.assertApplications(mode.equals("review"));
+                        if (mode.equals("review")) shops.assertOperating();
+                    }
                 } finally {
                     gateway.assertRedacted(secrets.toArray(String[]::new));
                 }
@@ -110,7 +114,7 @@ final class BrowserLab {
         }
     }
 
-    private static void runBrowser(Path web, String mode, IdentityLab.Child app, TestMailbox mail,
+    private static void runBrowser(Path web, String mode, IdentityLab lab, IdentityLab.Child app, TestMailbox mail,
                                    List<String> secrets, PcOrders orders, PcMerchant shops) throws Exception {
         var builder = new ProcessBuilder("node", "tests/lab.mjs").directory(web.toFile())
                 .redirectError(ProcessBuilder.Redirect.DISCARD);
@@ -144,7 +148,10 @@ final class BrowserLab {
                         secrets.add(message.token());
                     }
                     replies.write(json.writeValueAsString(message));
-                } else if (shops != null && List.of("approve", "reject").contains(command)) {
+                } else if (shops != null && mode.equals("review") && command.equals("second-reviewer")) {
+                    shops.secondReviewer(lab);
+                    replies.write("assigned");
+                } else if (shops != null && mode.equals("applications") && List.of("approve", "reject").contains(command)) {
                     shops.decide(command.equals("approve"));
                     replies.write("decided");
                 } else if (orders != null && "stop-orders".equals(command)) {
