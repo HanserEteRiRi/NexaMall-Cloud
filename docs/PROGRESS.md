@@ -805,3 +805,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 保留审核资格校验，新增按申请人查询历史、按已批准入驻定位商户及店铺的分页读取。目录带获批申请编号和版本，清空待审、刷新页面后仍能回看历史材料。经营限制展示归属、原因与影响，风险冻结另行确认。商户按意愿和授权执行暂停、恢复及关店核对，页面不推断资金结果。
 - 本机 9082，npm run check（66 项、四构建）与 smoke 通过。一次 smoke 遇前一轮实验占用 9101，待退出后串行重跑通过。Java 25 离线 -Pcoverage -pl merchant-service,gateway-service,identity-service -am -Dit.test=MerchantAccessIT,BrowserLab -Dfailsafe.failIfNoSpecifiedTests=false verify，PC_MODE=review。初测目录查询返回两个同名 id 列，申请编号断言和浏览器回看均失败。为商户与申请列显式取不同别名后复跑通过。最终复跑使用已验证的网关包，-pl merchant-service,identity-service。两个访问集成用例覆盖同名归属和普通平台账号。浏览器通过真实登录、邀请和 TOTP 使用两位审核员及一个无审核权账号，第二人对已驳回版本提交获 409 并读回原结果，普通账号被拒。
 - 两家商户共 4 份申请、4 条决定、4 条通知、4 份材料。清空待审后由目录重开 V2 批准、V1 驳回和材料，切到另一家不保留。A 店暂停、经营冻结、风险冻结、解冻共 4 条审计，最终 PAUSED/NONE V5，结清未知关店 409，C 店 OPEN/NONE V1。仍需补验角色、邀请、三端视觉与干净副本。
+
+## M7-F2.1 补验 · 按买家定位订单游标
+
+- 独立复验在 200 人各 200 单、按 UUID 聚集的样本中观察到旧查询为最早一组的首页倒扫 39,806 条主单。V16 增加 (buyer_id, id DESC)，由 V15 已唯一的三元主体标识取得 buyer_id。首页和后续页采用独立固定 SQL，避免通用计划下可空游标 OR 退化。历史迁移、详情接口与列级权限未改。
+- 本机 PC_GATEWAY_PORT=9082 PC_MODE=orders，Java 25 离线 -pl trade-service,identity-service -am -Pcoverage -Dit.test=OrderCursorIT,OrderReaderIT,BrowserLab -Dfailsafe.failIfNoSpecifiedTests=false verify。V15 先装载 40,000 条主单再升级 V16，交易只读连接内强制通用计划，最早和最近两人各翻 40 页共 400 条逐条核对，无绑定、错域和游标边界均为空。原 3 项 OrderReaderIT 与真实浏览器查单回归通过。
+- OrderCursorIT 用实际 SQL 输出四组 EXPLAIN ANALYZE BUFFERS。买家 1 和 200 的首页及第 39 页均从 purchase_buyer_cursor 取 6 行主单，深页 id 条件在索引中。顶部 shared hit 依次 7、7、7、8，200 行绑定表另有过滤。命中是缓存访问次数，不能推导生产延迟。测试约束数据结果，不锁定计划和时间。

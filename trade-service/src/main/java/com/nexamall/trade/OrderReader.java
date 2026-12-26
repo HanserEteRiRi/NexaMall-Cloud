@@ -28,12 +28,15 @@ public final class OrderReader {
     private static final int PAGE_SIZE = 5;
     private static final String PAGE = """
             SELECT p.id, p.phase, p.currency, p.total
-              FROM trade_access.buyer_binding b
-              JOIN trade.purchase p ON p.buyer_id = b.buyer_id
-             WHERE b.issuer = ? AND b.domain = ? AND b.subject = ?
-               AND (CAST(? AS uuid) IS NULL OR p.id < ?)
-             ORDER BY p.id DESC LIMIT ?
+              FROM trade.purchase p
+             WHERE p.buyer_id = (SELECT buyer_id FROM trade_access.buyer_binding
+                                 WHERE issuer = ? AND domain = ? AND subject = ?)
             """;
+
+    // Two fixed shapes keep the cursor bound usable even with a generic prepared plan.
+    static String pageSql(boolean cursor) {
+        return PAGE + (cursor ? " AND p.id < ?" : "") + " ORDER BY p.id DESC LIMIT ?";
+    }
 
     private static final String DETAIL = """
             SELECT p.id, p.phase, p.currency, p.total, s.shop_id, s.total AS shop_total, s.fulfillment
@@ -69,9 +72,11 @@ public final class OrderReader {
 
     /** Use only verified claims. Online authorization must succeed before disclosing this snapshot. */
     public Page page(String issuer, String domain, UUID subject, UUID before) {
-        var rows = db.query(PAGE, (rs, index) -> new Summary(rs.getObject("id", UUID.class),
+        Object[] args = before == null ? new Object[]{issuer, domain, subject, PAGE_SIZE + 1}
+                : new Object[]{issuer, domain, subject, before, PAGE_SIZE + 1};
+        var rows = db.query(pageSql(before != null), (rs, index) -> new Summary(rs.getObject("id", UUID.class),
                 rs.getString("phase"), rs.getString("currency"), Long.toString(rs.getLong("total"))),
-                issuer, domain, subject, before, before, PAGE_SIZE + 1);
+                args);
         if (rows.size() <= PAGE_SIZE) return new Page(rows, null);
         var items = rows.subList(0, PAGE_SIZE);
         return new Page(items, items.getLast().id());
