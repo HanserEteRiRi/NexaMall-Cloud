@@ -43,25 +43,36 @@ final class BrowserLab {
             if (List.of("accounts", "full", "manual").contains(mode)) options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
             boolean orders = mode.equals("orders");
             if (orders) options.put("NM_GRPC_PORT", PcOrders.freePort());
+            boolean merchant = mode.equals("applications");
+            if (merchant) {
+                options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
+                options.put("NM_MERCHANT_GRPC_PORT", PcOrders.freePort());
+            }
             var app = lab.start(options);
             assertEquals(9081, app.port());
             if (mode.equals("identity")) {
                 try (app) {
-                    runBrowser(web, mode, app, mail, secrets, null);
+                    runBrowser(web, mode, app, mail, secrets, null, null);
                 }
                 lab.assertRedacted(secrets.toArray(String[]::new));
                 return;
             }
             var key = JWKSet.parse(app.get("/oauth2/jwks").body()).getKeys().getFirst().toRSAKey().toRSAPublicKey();
             String publicKey = Base64.getEncoder().encodeToString(key.getEncoded());
-            try (var service = orders ? new PcOrders(lab, pki, publicKey, options.get("NM_GRPC_PORT")) : null) {
+            try (var service = orders ? new PcOrders(lab, pki, publicKey, options.get("NM_GRPC_PORT")) : null;
+                    var shops = merchant ? new PcMerchant(pki, publicKey, options.get("NM_MERCHANT_GRPC_PORT"), mail) : null) {
                 var optionsEdge = new HashMap<>(Map.of("GATEWAY_PORT", gatewayPort, "NM_TLS_DIR", pki.dir("gateway").toString(),
                         "IDENTITY_PORT", app.statusPort(), "IDENTITY_PUBLIC_KEY", publicKey));
                 if (service != null) optionsEdge.put("ORDER_PORT", service.port());
+                if (shops != null) {
+                    optionsEdge.put("MERCHANT_PORT", shops.port());
+                    shops.reviewer(lab, app, mail, ADDRESS, secrets);
+                }
                 var gateway = new EdgeChild("gateway", optionsEdge);
                 try (gateway) {
                     assertEquals(Integer.parseInt(gatewayPort), gateway.port());
-                    runBrowser(web, mode, app, mail, secrets, service);
+                    runBrowser(web, mode, app, mail, secrets, service, shops);
+                    if (shops != null) shops.assertApplications();
                 } finally {
                     gateway.assertRedacted(secrets.toArray(String[]::new));
                 }
@@ -100,7 +111,7 @@ final class BrowserLab {
     }
 
     private static void runBrowser(Path web, String mode, IdentityLab.Child app, TestMailbox mail,
-                                   List<String> secrets, PcOrders orders) throws Exception {
+                                   List<String> secrets, PcOrders orders, PcMerchant shops) throws Exception {
         var builder = new ProcessBuilder("node", "tests/lab.mjs").directory(web.toFile())
                 .redirectError(ProcessBuilder.Redirect.DISCARD);
         builder.environment().put("PC_MODE", mode);
@@ -133,6 +144,9 @@ final class BrowserLab {
                         secrets.add(message.token());
                     }
                     replies.write(json.writeValueAsString(message));
+                } else if (shops != null && List.of("approve", "reject").contains(command)) {
+                    shops.decide(command.equals("approve"));
+                    replies.write("decided");
                 } else if (orders != null && "stop-orders".equals(command)) {
                     orders.stop();
                     replies.write("stopped");
