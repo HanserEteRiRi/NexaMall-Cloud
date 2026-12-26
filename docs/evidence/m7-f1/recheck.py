@@ -126,7 +126,7 @@ def check_counts(ci, web_ci):
                          'account-stage': [1, 2, 3], 'mail-login': [1, 1]}.items():
         assert Counter(values[key]) == Counter(results), (key, values[key])
     expected = {'cors-denied': 3, 'csrf-rejected': 3, 'csrf-checked': 3, 'closed-routes': 4,
-                'layouts': 72, 'safe-images': 6, 'unbound': 401, 'siblings-active': 2,
+                'glyphs': 12, 'layouts': 72, 'safe-images': 6, 'unbound': 401, 'siblings-active': 2,
                 'reset-revoked': 2, 'interrupted': 3, 'privacy-errors': 0, 'privacy-pages': 3}
     expected.update(dict.fromkeys(('renamed', 'invited', 'remote-revoked', 'late-read-discarded',
                                    'old-password-denied', 'optional-factor', 'origin-denied',

@@ -25,7 +25,7 @@ node web/scripts/demo.mjs --gateway=9082 --self-test
 node web/scripts/demo.mjs --gateway=9082 --verify
 ```
 
-第一条启动同一套交互夹具，核对三个站点、首封邀请、空队列和停止清理，不输出邮件内容。第二条安装锁定的 Chromium headless shell，执行实际构建的静态导航、两轮独立进程 BrowserLab 及清理检查。第一轮覆盖三端边界、授权、刷新和双页签。第二轮使用真实表单、模拟收件和两个隔离会话，包含真实时间步等待、离线切换、延迟读取和关闭身份进程。输出只含状态计数，六张空表单和入口截图位于 `web/reports/views`。额外的依赖审计在 web 目录执行 `npm run supply`，需要连接官方源。Linux 最小系统需预备 Chromium 运行库。
+第一条启动同一套交互夹具，核对三个站点、首封邀请、空队列和停止清理，不输出邮件内容。第二条安装锁定的 Chromium headless shell，执行实际构建的静态导航、两轮独立进程 BrowserLab 及清理检查。第一轮覆盖三端边界、授权、刷新和双页签。第二轮使用真实表单、模拟收件和两个隔离会话，包含真实时间步等待、离线切换、延迟读取和关闭身份进程。输出只含状态计数，六张空表单和入口截图位于 `web/reports/views`。额外的依赖审计在 web 目录执行 `npm run supply`，需要连接官方源。Linux 最小系统需预备 Chromium 运行库与中日文字体，例如 fonts-noto-cjk。仅托管临时运行器会在缺少字体时安装。浏览器以实际标题字体比较中日文的像素，另与缺字符号和替代符号对照。
 
 ## 分步安装与单独启动
 

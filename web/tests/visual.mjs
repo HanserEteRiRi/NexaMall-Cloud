@@ -1,3 +1,4 @@
+import { distinctGlyphs } from './glyphs.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
@@ -11,6 +12,7 @@ export async function visual(browser, origins, count) {
   const context = await browser.newContext({ reducedMotion: 'reduce' })
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
+  let glyphs = 0
   let checks = 0
   let images = 0
   const errors = []
@@ -35,6 +37,11 @@ export async function visual(browser, origins, count) {
           }
         }
         assert.equal(await page.locator('html').getAttribute('lang'), lang)
+        if (lang !== 'en') {
+          const sample = lang === 'zh-CN' ? '买账登录' : 'あかログ'
+          assert.ok(await page.evaluate(distinctGlyphs, sample), 'Missing glyphs for ' + lang)
+          glyphs++
+        }
         for (const [width, height] of sizes) {
           await page.setViewportSize({ width, height })
           await page.evaluate(async () => {
@@ -70,6 +77,8 @@ export async function visual(browser, origins, count) {
     }
   }
   assert.equal(errors.length, 0)
+  assert.equal(glyphs, 12)
+  count('glyphs', glyphs)
   count('layouts', checks)
   count('safe-images', images)
   await context.close()
