@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { inspectWorkspace, businessPrivacy } from './businessVisual.mjs'
 import { action, field, goLogin, mailLogin, register, signIn } from './accounts.mjs'
 import { gatewayOrigin } from '../scripts/ports.mjs'
 
@@ -17,6 +17,7 @@ async function open(context, origin, mail) {
 export async function orderJourney({ browser, origins, password, mail, count, control, devicePassword }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   context.setDefaultTimeout(15000)
+  const privacy = businessPrivacy(context)
   const page = await open(context, origins.buyer, mail)
   const state = name => page.locator('[data-orders="' + name + '"]').waitFor()
   const rows = page.locator('[data-order]')
@@ -54,8 +55,8 @@ export async function orderJourney({ browser, origins, password, mail, count, co
   count('order-pages', 2)
   count('order-total', 19500)
   count('order-shops', 2)
-  await mkdir('reports/business', { recursive: true })
-  await page.screenshot({ path: 'reports/business/buyer-detail.png', fullPage: true })
+  await inspectWorkspace(page, 'buyer-detail', 'ja', count)
+  await privacy()
   await control('stop-orders', 'stopped')
   await action(page, 'refresh').click()
   await state('unavailable')
@@ -76,7 +77,7 @@ export async function orderJourney({ browser, origins, password, mail, count, co
   await signIn(guest, name, password)
   await action(guest, 'workspace').click()
   await guest.locator('[data-orders=empty]').waitFor()
-  await guest.screenshot({ path: 'reports/business/buyer-empty.png', fullPage: true })
+  await inspectWorkspace(guest, 'buyer-empty', 'en', count)
   await guest.goto(detail, { waitUntil: 'commit' })
   await guest.locator('[data-orders=missing]').waitFor()
   assert.equal(await guest.locator('[data-shop]').count(), 0)

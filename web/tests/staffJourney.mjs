@@ -2,6 +2,7 @@ import { action, goLogin, register, signIn } from './accounts.mjs'
 import assert from 'node:assert/strict'
 import { newMerchant, apply, openStore, outcome } from './merchantJourney.mjs'
 import { changeStore } from './reviewJourney.mjs'
+import { businessPrivacy } from './businessVisual.mjs'
 import { gatewayOrigin } from '../scripts/ports.mjs'
 
 const by = (page, key) => page.getByTestId('team-' + key)
@@ -88,8 +89,28 @@ async function dualAccess(lab, staff, principal, roles) {
   await page.locator('[data-source="' + roles.control + '"]').waitFor()
   assert.equal(await page.locator('[data-source]').count(), 2)
   assert.equal(await page.locator('[data-leave],[data-role-edit],[data-grant],[data-remove],[data-testid=team-roles]').count(), 0)
+  // Delay a real response without replacing the payload or authentication.
+  const url = gatewayOrigin + '/api/merchant/shops/' + principal.id + '/sources/page/0'
+  const delayed = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  await page.route(url,async route => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const response = await route.fetch()
+    delayed.resolve(response.status())
+    await resume.promise
+    await route.fulfill({ response })
+  })
+  await page.locator('[data-member-refresh]').click()
+  assert.equal(await delayed.promise,200)
+  assert.ok(await page.locator('[data-member-refresh]').isDisabled())
+  assert.equal(await page.locator('[data-source]').count(),0)
   await by(page,'select').selectOption(staff.id)
   await by(page,'roles').waitFor()
+  const late = page.waitForResponse(r => r.url() === url && r.request().method()==='GET')
+  resume.resolve()
+  assert.equal((await late).status(),200)
+  await page.unroute(url)
+  lab.count('late-sources',1)
   assert.equal(await page.locator('[data-source]').count(),0)
   assert.equal(await page.locator('[data-current-business]').getAttribute('data-current-business'),staff.business)
   await page.locator('[data-tab=stores]').click()
@@ -113,6 +134,7 @@ export async function staffJourney(lab) {
   assert.notEqual(staff.business,principal.business)
   await openTeam(principal.page,principal.id)
   const roles = await defineRoles(principal.page)
+  const privacy = [staff,principal].map(s => businessPrivacy(s.page.context()))
   const token = await issue(lab,principal.page,principal.id,roles.observer,recipient)
   await join(staff.page,token)
   await openTeam(staff.page, principal.id)
@@ -125,6 +147,8 @@ export async function staffJourney(lab) {
   const member = await principal.page.locator('[data-member]').getAttribute('data-member')
   await lab.control('check-team','checked')
   await rerun(lab,principal,staff,roles,recipient,member)
+  for (const check of privacy) await check()
+  lab.count('invitation-privacy',2)
   await staff.page.context().close()
   await principal.page.context().close()
 }

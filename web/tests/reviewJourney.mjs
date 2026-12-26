@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { action, bind, field, finish, goLogin, signIn, submit } from './accounts.mjs'
 import { apply, newMerchant, onboarding, outcome } from './merchantJourney.mjs'
+import { inspectWorkspace, dialogFocus, businessPrivacy } from './businessVisual.mjs'
 import { gatewayOrigin } from '../scripts/ports.mjs'
 
 const test = (page, key) => page.getByTestId('review-' + key)
@@ -41,7 +42,8 @@ async function decide(page, approved, status) {
   await test(page, approved ? 'approve' : 'reject').click()
   const response = page.waitForResponse(r => r.url().startsWith(gatewayOrigin + '/api/platform/applications/') &&
     r.url().endsWith('/decision') && r.request().method() === 'POST')
-  await test(page, 'confirm').click()
+  await dialogFocus(page)
+  await test(page, 'confirm').press('Enter')
   assert.equal((await response).status(), status)
   if (status === 409) await test(page, 'conflict').waitFor()
 }
@@ -56,8 +58,16 @@ export async function changeStore(page, command, label = 'Sample A') {
 }
 async function restrictions(owner, admin, count) {
   await owner.locator('[data-tab=stores]').click()
+  await owner.locator('#store-name').fill(' ')
+  await owner.locator('[data-open-review]').press('Enter')
+  await owner.locator('#store-name[aria-invalid=true]').waitFor()
+  await inspectWorkspace(owner, 'merchant-validation', 'ja', count)
+  await owner.locator('#store-name').fill('')
+  await owner.locator('[data-tab=applications]').click()
+  await owner.locator('[data-tab=stores]').click()
   const shop = owner.locator('[data-store]').filter({ hasText: 'Sample A' })
   await shop.waitFor()
+  await inspectWorkspace(owner, 'merchant-stores', 'zh-CN', count)
   await changeStore(owner, 'PAUSE')
   await shop.locator('[data-store-state=PAUSED][data-store-version="2"]').waitFor()
   await admin.locator('[data-tab=businesses]').click()
@@ -68,12 +78,20 @@ async function restrictions(owner, admin, count) {
     ['FREEZE_BUSINESS', 'BUSINESS', 3], ['FREEZE_RISK', 'RISK', 4], ['UNFREEZE', 'NONE', 5],
   ]) {
     await test(admin, 'action').selectOption(command)
-    await test(admin, 'reason').fill('Sample ' + command)
+    const reason = command === 'FREEZE_RISK'
+      ? '演练记录 · 确认暂停期间的经营限制。テスト店舗の審査中です。Verify the store before reopening. ' +
+        'Store access remains restricted while the review team checks the submitted evidence.'
+      : 'Sample ' + command
+    await test(admin, 'reason').fill(reason)
     await test(admin, 'change').click()
     if (command === 'FREEZE_RISK') await test(admin, 'risk').check()
     await test(admin, 'confirm').click()
     await admin.locator('[data-testid=review-state][data-intent=PAUSED][data-restriction="' + expected +
       '"][data-version="' + version + '"]').waitFor()
+    if (expected === 'RISK') {
+      assert.ok((await test(admin,'state').innerText()).includes(reason))
+      await inspectWorkspace(admin, 'platform-risk', 'en', count)
+    }
     await shop.locator('[data-store-refresh]').click()
     await shop.locator('[data-store-restriction="' + expected + '"][data-store-version="' + version + '"]').waitFor()
   }
@@ -86,6 +104,7 @@ async function restrictions(owner, admin, count) {
 }
 export async function reviewJourney(lab) {
   const admin = await platform(lab, lab.email)
+  const privacy = businessPrivacy(admin.context())
   const second = 'second-review@example.invalid'
   await invite(lab, admin, second)
   await lab.control('second-reviewer', 'assigned')
@@ -96,6 +115,7 @@ export async function reviewJourney(lab) {
   await action(basic, 'workspace').click()
   await test(basic, 'denied').waitFor()
   assert.equal(await test(basic, 'detail').count(), 0)
+  await inspectWorkspace(basic, 'platform-denied', 'zh-CN', lab.count)
   lab.count('ordinary-denied', 1)
   await basic.context().close()
   for (const page of [admin, reviewer]) {
@@ -140,6 +160,7 @@ export async function reviewJourney(lab) {
   await admin.locator('[data-testid=review-detail][data-status=APPROVED][data-version="1"]').waitFor()
   assert.doesNotMatch(await test(admin, 'detail').innerText(), /PROOF-V1|Revise proof|Sample Studio/)
   assert.match(await test(admin, 'detail').innerText(), /SECOND-SAMPLE/)
+  await privacy()
   lab.count('archive-switch', 2)
   for (const page of [owner, reviewer, admin]) await page.context().close()
 }

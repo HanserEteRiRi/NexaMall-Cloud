@@ -1,7 +1,7 @@
 // Run inside the tested document with its actual language and font fallback.
 export async function distinctGlyphs(text) {
   await document.fonts.ready
-  const font = getComputedStyle(document.querySelector('h1'))
+  const font = getComputedStyle(document.querySelector('h1') ?? document.querySelector('.workspace') ?? document.body)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 96
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
