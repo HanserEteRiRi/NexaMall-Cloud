@@ -676,3 +676,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 规划预检发现严重风险店已核清关闭仍提示未发货退款。新增 StateIT 先在原代码验证 refundUnshipped 实际 true、预期 false，再将风险指示限定在未关闭期间。历史限制不变，历史查询、退款和售后仍可用。无资金动作。
 - 本地 -pl merchant-service -am -Pcoverage verify 14 项全过。隔离结清适配器下 NONE、BUSINESS、RISK 三种关店，双端读取 6 次，重放 3 次，审计 5 行，关闭前风险提示 1、关闭后 0。默认未知关店仍拒绝。清单在 123 项基线和 D 新增 17 项外再锁定 1 项。
 - D.6 Verify 51952697938 通过，Java 140、Python 124、四组 Compose、7 份扫描可修复 CRITICAL 为 0。比 C 新增 HIGH 1 条，Trivy 报告 CVE-2026-93452 命中 Java、支付和交易的 snappy-java 1.1.10.7，列出 1.1.10.9。复核 c76bf81 三份 SBOM 同为 1.1.10.7。本次依赖修补只获授权 Tomcat，保留该 HIGH 报告。38edce9 的 Verify 51953690518 已启动，保持串行验证。
+
+## M7-D.7 Snappy 运行时依赖修补
+
+- 经规划单独授权，仅在父 dependencyManagement 管理 org.xerial.snappy:snappy-java 1.1.10.9，未给其他服务引入依赖。保持 Boot 4.1.3、Kafka clients 4.2.2、业务、签名和门禁不变。D.6 的交易、支付、Java 三份报告均含 CVE-2026-108106、CVE-2026-93451 和 CVE-2026-93452 三条 HIGH，按 HIGH 处理。
+- Java 25 -pl trade-service,payment-service -am -Psbom -DskipTests "-Dmaven.jar.forceCreation=true" package 成功。聚合及两个内置 SBOM、两个 Boot JAR 的 Kafka 均为 4.2.2，Snappy 均为 1.1.10.9，嵌入依赖与 Maven 实物字节相同。用受信 ASCII 样本 "NexaMall synthetic sample 0123456789" 重复 8 次，原文 288 字节、压缩 52 字节。两个独立类路径下分别调用 Snappy.compress 和 uncompress，1.1.10.7 与 1.1.10.9 自身及双向读取均与原文一致。
+- 38edce9 Verify 51953690518 质量与镜像均通过，2dda886 Verify 51954522781 已开始，未替换其排队任务。补丁后的实际扫描结果另录。
