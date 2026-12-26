@@ -21,6 +21,9 @@ const email = ref('')
 const stores = shallowRef<Shop[]>([])
 const shop = shallowRef<Shop>()
 const roles = shallowRef<Role[]>([])
+// A refresh temporarily hides the selected shop. Keep the draft's scope even
+// with no checked roles, and the last send intent while re-reading that scope.
+const draftShop = shallowRef<Shop>()
 const selected = shallowRef<Choice[]>([])
 const serial = ref(0)
 function has(r: Role) {
@@ -64,11 +67,18 @@ async function list(index = 0) {
   stores.value = page.filter(s => s.actions.includes('INVITE'))
 }
 async function choose(store: Shop, index = 0) {
-  edit()
-  if (selected.value.some(c => c.shop.business !== store.business)) {
+  const prior = draftShop.value
+  if (prior?.business !== store.business || prior.id !== store.id || prior.relationship !== store.relationship) edit()
+  if (prior?.business !== store.business || prior.relationship !== store.relationship) {
     email.value = ''
     selected.value = []
+    joined.value = 0
+    invalid.value = false
+    failed.value = undefined
+    accept = acceptance(api)
+    if (code.value) code.value.value = ''
   }
+  draftShop.value = store
   shop.value = store
   roles.value = []
   rolePage.value = index
@@ -91,7 +101,7 @@ const joining = ref(false)
 const failed = shallowRef<unknown>()
 const invalid = ref(false)
 const joined = ref(0)
-const accept = acceptance(api)
+let accept = acceptance(api)
 async function join() {
   if (joining.value || busy.value || !code.value) return
   const text = code.value.value
@@ -106,6 +116,7 @@ async function join() {
     edit()
     email.value = ''
     selected.value = []
+    draftShop.value = undefined
     await run(() => list(0))
     joined.value = accepted.generation
   }
@@ -143,8 +154,8 @@ void run(() => list())
               <small>{{ r.id }}</small>
             </label>
             <div v-if="rolePage || roles.length===20" class="line">
-              <button type="button" class="quiet" :disabled="!rolePage" @click="run(() => choose(shop!,rolePage-1))">{{ t.prev }}</button>
-              <button type="button" class="quiet" :disabled="roles.length!==20" @click="run(() => choose(shop!,rolePage+1))">{{ t.next }}</button>
+              <button type="button" class="quiet" data-role-prev :disabled="!rolePage" @click="run(() => choose(shop!,rolePage-1))">{{ t.prev }}</button>
+              <button type="button" class="quiet" data-role-next :disabled="roles.length!==20" @click="run(() => choose(shop!,rolePage+1))">{{ t.next }}</button>
             </div>
             <strong>{{ t.role }} · {{ selected.length }} / 12</strong>
             <button v-for="item in selected" :key="item.shop.id+item.role.id" type="button" class="quiet"
