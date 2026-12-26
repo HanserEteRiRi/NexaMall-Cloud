@@ -181,4 +181,34 @@ class StateIT {
             assertThat(lab.db.queryForList("SELECT action FROM merchant.shop_audit", String.class)).containsExactly("CLOSE");
         }
     }
+
+    @Test
+    void settledClosureEndsRiskInstructionsButRetainsAuditAndAftercare() throws Exception {
+        try (var lab = new BusinessLab(shop -> new Clearance.Balance(0, 0, 0))) {
+            onboard(lab, lab.owner, "Example owner");
+            for (String prior : List.of("NONE", "BUSINESS", "RISK")) {
+                String shop = open(lab, lab.owner, prior);
+                boolean restricted = !prior.equals("NONE");
+                boolean risk = prior.equals("RISK");
+                int version = restricted ? 2 : 1;
+                if (restricted) change(lab, lab.reviewer, shop, 1, "FREEZE_" + prior, "freeze-" + prior);
+                rules(state(lab, lab.owner, shop), version, "OPEN", prior, false,
+                        !restricted, !restricted, !risk, risk);
+
+                String key = "close-" + prior;
+                String closed = change(lab, lab.owner, shop, version, "CLOSE", key);
+                assertThat(change(lab, lab.owner, shop, version, "CLOSE", key)).isEqualTo(closed);
+                var expected = MerchantService.JSON.readTree(closed);
+                rules(expected, version + 1, "OPEN", prior, true, false, false, false, false);
+                for (Actor reader : List.of(lab.owner, lab.reviewer)) {
+                    assertThat(state(lab, reader, shop)).isEqualTo(expected);
+                }
+                var actions = lab.db.queryForList(
+                        "SELECT action FROM merchant.shop_audit WHERE shop_id=? ORDER BY version",
+                        String.class, UUID.fromString(shop));
+                assertThat(actions).isEqualTo(restricted ? List.of("FREEZE_" + prior, "CLOSE") : List.of("CLOSE"));
+            }
+            System.out.println("M7-D settled closures=3 dualReads=6 replays=3 auditRows=5 riskBefore=1 riskAfter=0");
+        }
+    }
 }

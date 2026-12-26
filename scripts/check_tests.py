@@ -57,7 +57,7 @@ edge = set((root / "scripts/m7-c-tests.txt").read_text(encoding="utf-8").splitli
 if len(baseline) != 99 or len(edge) != 24 or baseline & edge:
     raise SystemExit("Unexpected M7 test inventory")
 merchant = set((root / "scripts/m7-d-tests.txt").read_text(encoding="utf-8").splitlines())
-if len(merchant) != 17 or merchant & (baseline | edge):
+if len(merchant) != 18 or merchant & (baseline | edge):
     raise SystemExit("Unexpected merchant test inventory")
 missing = (baseline | edge | merchant) - actual
 if missing:
