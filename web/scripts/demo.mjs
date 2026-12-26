@@ -37,9 +37,10 @@ async function main() {
   }
   const port = new URL(selectGateway(gateway?.slice(10) ?? process.env.PC_GATEWAY_PORT)).port
   if (args.size + Number(Boolean(gateway)) !== process.argv.length - 2) throw new Error('Duplicate argument')
+  const business = args.delete('--business')
   const verify = args.delete('--verify')
   const selfTest = args.delete('--self-test')
-  if (args.size || (verify && selfTest)) throw new Error('Expected [--gateway=9080|9082] [--verify|--self-test]')
+  if (args.size || (verify && selfTest)) throw new Error('Expected [--business] [--gateway=9080|9082] [--verify|--self-test]')
   await checkPorts(port)
   if (!verify && !selfTest && !(process.stdin.isTTY && process.stdout.isTTY)) {
     throw new Error('Use an interactive terminal or --verify')
@@ -59,18 +60,29 @@ async function main() {
   await npm('ci', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline')
   await npm('run', 'check')
   const lab = mode => run(win ? 'mvnw.cmd' : './mvnw', [
-    '-B', '-ntp', '-pl', 'gateway-service,identity-service', '-am',
+    '-B', '-ntp', '-pl', business
+      ? 'trade-service,merchant-service,gateway-service,identity-service'
+      : 'gateway-service,identity-service', '-am',
     '-Dmaven.jar.forceCreation=true', '-Dit.test=BrowserLab',
     '-Dfailsafe.failIfNoSpecifiedTests=false', 'verify',
   ], { ...env, PC_MODE: mode })
   if (verify) {
     await npm('exec', '--', 'playwright', 'install', 'chromium', '--only-shell')
-    await npm('run', 'smoke')
-    await lab('smoke')
-    await lab('full')
+    if (business) {
+      for (const scenario of ['orders', 'review', 'staff']) {
+        console.log('Business lab ' + scenario)
+        await lab(scenario)
+        await checkPorts(port)
+      }
+    } else {
+      await npm('run', 'smoke')
+      await lab('smoke')
+      await lab('full')
+    }
   } else {
     const { terminal } = await import('./terminal.mjs')
-    await terminal(env, selfTest, () => lab('manual'))
+    await terminal(env, selfTest, () => lab(business ? 'business' : 'manual'))
+    if (business && selfTest) console.log('Business lab: combined services stopped')
   }
   await checkPorts(port)
   console.log('Lab stopped. Five loopback ports released.')

@@ -41,9 +41,10 @@ final class BrowserLab {
             options.put("NM_TLS_DIR", pki.dir("identity").toString());
             options.put("NM_ACCOUNT_DIST", dist.toString());
             if (List.of("accounts", "full", "manual").contains(mode)) options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
-            boolean orders = mode.equals("orders");
+            boolean business = mode.equals("business");
+            boolean orders = business || mode.equals("orders");
             if (orders) options.put("NM_GRPC_PORT", PcOrders.freePort());
-            boolean merchant = List.of("applications", "review", "staff").contains(mode);
+            boolean merchant = business || List.of("applications", "review", "staff").contains(mode);
             if (merchant) {
                 options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
                 options.put("NM_MERCHANT_GRPC_PORT", PcOrders.freePort());
@@ -66,7 +67,7 @@ final class BrowserLab {
                 if (service != null) optionsEdge.put("ORDER_PORT", service.port());
                 if (shops != null) {
                     optionsEdge.put("MERCHANT_PORT", shops.port());
-                    if (mode.equals("review")) shops.stageReviewers(lab);
+                    if (business || mode.equals("review")) shops.stageReviewers(lab);
                     else shops.reviewer(lab, app, mail, ADDRESS, secrets);
                 }
                 var gateway = new EdgeChild("gateway", optionsEdge);
@@ -74,7 +75,7 @@ final class BrowserLab {
                     assertEquals(Integer.parseInt(gatewayPort), gateway.port());
                     runBrowser(web, mode, lab, app, mail, secrets, service, shops);
                     if (mode.equals("staff")) shops.assertInvitations();
-                    else if (shops != null) {
+                    else if (!business && shops != null) {
                         shops.assertApplications(mode.equals("review"));
                         if (mode.equals("review")) shops.assertOperating();
                     }
@@ -117,13 +118,14 @@ final class BrowserLab {
 
     private static void runBrowser(Path web, String mode, IdentityLab lab, IdentityLab.Child app, TestMailbox mail,
                                    List<String> secrets, PcOrders orders, PcMerchant shops) throws Exception {
+        boolean interactive = List.of("manual", "business").contains(mode);
         var builder = new ProcessBuilder("node", "tests/lab.mjs").directory(web.toFile())
                 .redirectError(ProcessBuilder.Redirect.DISCARD);
         builder.environment().put("PC_MODE", mode);
         var json = JsonMapper.builder().build();
         var child = builder.start();
         // Bound a stalled browser even if the parent thread is blocked reading the command pipe.
-        child.onExit().orTimeout(mode.equals("manual") ? 55 : 10, TimeUnit.MINUTES)
+        child.onExit().orTimeout(interactive ? 55 : 10, TimeUnit.MINUTES)
                 .exceptionally(timeout -> {
                     stopTree(child);
                     return child;
@@ -141,7 +143,7 @@ final class BrowserLab {
                     System.out.println("pc " + command);
                     continue;
                 }
-                boolean poll = mode.equals("manual") && command.equals("poll-mail");
+                boolean poll = interactive && command.equals("poll-mail");
                 if (poll || "mail".equals(command)) {
                     var message = poll ? mail.poll() : mail.take();
                     if (message != null) {

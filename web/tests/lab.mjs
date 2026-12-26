@@ -197,7 +197,7 @@ async function exercise(sites) {
 
 const sites = await start()
 try {
-  if (process.env.PC_MODE === 'manual') {
+  if (['manual', 'business'].includes(process.env.PC_MODE)) {
     const { mailbox } = await import('../scripts/terminal.mjs')
     await mailbox(input)
   } else await exercise(sites)

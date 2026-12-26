@@ -9,7 +9,7 @@ concurrency:
 jobs:
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: web
@@ -79,4 +79,15 @@ jobs:
             web/reports/views/buyer-zh-CN-*.png
             web/reports/views/merchant-ja-*.png
             web/reports/views/platform-en-*.png
+          if-no-files-found: error
+      - name: Exercise orders, review and staff with real loopback services
+        working-directory: .
+        run: node web/scripts/demo.mjs --business --verify
+      - name: Verify combined business demo starts and releases all ports
+        working-directory: .
+        run: node web/scripts/demo.mjs --business --self-test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-business-${{ github.sha }}
+          path: web/reports/business/*.png
           if-no-files-found: error
