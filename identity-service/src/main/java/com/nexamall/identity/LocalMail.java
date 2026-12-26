@@ -48,6 +48,12 @@ final class LocalMail implements AutoCloseable {
         }
     }
 
+    // A one-shot process must observe both delivery and its audit before closing the HTTP client.
+    void deliverNow(Verification.Letter letter) {
+        boolean delivered = send(letter);
+        if (!record(letter, delivered) || !delivered) throw new IllegalStateException("Delivery incomplete");
+    }
+
     private boolean send(Verification.Letter letter) {
         if (port <= 0) return false;
         try {
@@ -65,7 +71,7 @@ final class LocalMail implements AutoCloseable {
         }
     }
 
-    private void record(Verification.Letter letter, boolean delivered) {
+    private boolean record(Verification.Letter letter, boolean delivered) {
         try {
             transactions.executeWithoutResult(status -> {
                 if (!delivered) {
@@ -75,8 +81,10 @@ final class LocalMail implements AutoCloseable {
                 store.audit(letter.request(), letter.domain(), letter.account(),
                         delivered ? "MAIL_DELIVERED" : "MAIL_FAILED");
             });
+            return true;
         } catch (RuntimeException unavailable) {
             LoggerFactory.getLogger(LocalMail.class).warn("delivery audit unavailable request={}", letter.request());
+            return false;
         }
     }
 

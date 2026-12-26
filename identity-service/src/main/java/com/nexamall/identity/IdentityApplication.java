@@ -14,6 +14,15 @@ public class IdentityApplication {
             args = new String[]{"--server.address=" + network.bind(), "--server.shutdown=graceful"};
         }
         String mode = System.getenv().getOrDefault("IDENTITY_MODE", "serve");
+        if ("prepare".equals(mode)) {
+            try {
+                IdentityPrepare.run(System.getenv());
+            } catch (RuntimeException failure) {
+                // Database exceptions can contain row data. Keep the one-shot process output private.
+                throw new IllegalStateException("Identity preparation failed: " + failure.getClass().getSimpleName());
+            }
+            return;
+        }
         if ("migrate".equals(mode)) {
             String user = System.getenv("SPRING_DATASOURCE_USERNAME");
             if (!"identity_migrate".equals(user)) throw new IllegalStateException("Migration role required");

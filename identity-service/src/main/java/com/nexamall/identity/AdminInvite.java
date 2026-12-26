@@ -41,10 +41,13 @@ final class AdminInvite implements ApplicationRunner {
     }
 
     private Verification.Letter issue(Email email, boolean bootstrap, String request) {
-        int inserted = db.update("""
+        int inserted = db.update(bootstrap ? """
                 INSERT INTO identity.account(id,domain,delivery_email,status,super_admin)
-                VALUES (gen_random_uuid(),'PLATFORM',?,'AWAITING_BINDING',?) ON CONFLICT DO NOTHING
-                """, email.delivery(), bootstrap);
+                VALUES (gen_random_uuid(),'PLATFORM',?,'AWAITING_BINDING',true) ON CONFLICT DO NOTHING
+                """ : """
+                INSERT INTO identity.account(id,domain,delivery_email,status)
+                VALUES (gen_random_uuid(),'PLATFORM',?,'AWAITING_BINDING') ON CONFLICT DO NOTHING
+                """, email.delivery());
         // A repeated deployment can never rotate the first administrator's invitation.
         if (bootstrap && inserted == 0) return null;
         var account = store.lock(PLATFORM, email.key());

@@ -33,6 +33,9 @@ class PcNetworkTest {
 
     @Test
     void readerCannotBecomeAWorker() {
+        assertThrows(IllegalArgumentException.class, () -> PcNetwork.check("identity", Map.of(
+                "NM_PC_NETWORK", "isolated", "NM_TLS_DIR", "/run/tls", "IDENTITY_MODE", "serve",
+                "IDENTITY_BOOTSTRAP_EMAIL", "forbidden")));
         var env = new HashMap<>(Map.of("NM_PC_NETWORK", "isolated", "NM_TLS_DIR", "/run/tls",
                 "TRADE_ROLE", "orders", "ORDER_PORT", "9445", "NM_GRPC_PORT", "9442"));
         assertEquals(PcNetwork.ISOLATED, PcNetwork.check("trade", env));

@@ -42,6 +42,9 @@ public enum PcNetwork {
         switch (role) {
             case "identity" -> {
                 require(env, "IDENTITY_MODE", "serve");
+                if (env.containsKey("IDENTITY_BOOTSTRAP_EMAIL")) {
+                    throw new IllegalArgumentException("Bootstrap is a separate job");
+                }
                 require(env, "IDENTITY_PORT", "9081");
                 require(env, "NM_STATUS_PORT", "9441");
                 require(env, "NM_GRPC_PORT", "9442");

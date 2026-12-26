@@ -15,3 +15,10 @@
 原 Dockerfile 仅复制 .dockerignore 允许的构建输入。原四服务的 lab、delivery_gate、oci 和历史摘要保持原集合。inventory、payment、channel 只参加原 Compose，trade 复用同一镜像以 TRADE_ROLE=orders 独立运行，禁止携带 local profile 或交易写操作。PC 入口共享受限静态镜像，身份页面由身份进程读取 /pages/account。
 
 从仓库根目录执行 `python -m unittest discover -s deploy/pc` 和 `./mvnw -pl gateway-service -am -Dtest=PcNetworkTest -Dsurefire.failIfNoSpecifiedTests=false test`。
+
+## 初始化次序
+
+1. `database.Databases.create` 只在空的临时 PostgreSQL 上运行，拒绝 PUBLIC 的数据库连接。每库分别创建所有者 *_migrate、*_seed 和表中的运行角色，使用独立随机口令。口令不写入清单。用 `job(db, "migrate")` 的非秘密环境加单库密码启动对应镜像。环境为 IDENTITY_MODE、MERCHANT_MODE 或 TRADE_ROLE=migrate，作业不接收常驻网络参数。
+2. `migrate()` 依次校验 Flyway 历史，应用 grants 中的实验授权和交易列权限，检查九个角色。任何一步失败即清除就绪状态，拒绝输出运行凭据。身份 10、商户 11、交易 16 与 d75aa72 一致，离线测试逐个核对该版全部 SQL 路径和内容。交易另可在新库以 PC_PREVIOUS=true 演练 15 升 16。已有数据库不重做 create，不以删除记录修复迁移。
+3. `prepare()` 只用于合成夹具。用 identity_seed 和 IDENTITY_MODE=prepare，指定每次实验固定的随机 PC_REVIEWER_ID、PC_BUYER_ID，向共享回环的收件夹具投递一次平台邀请。核对两个主体、域和状态，再以 trade_seed 和 TRADE_ROLE=prepare 准备买家 7 的三行四件快照，以 merchant_seed 授予唯一指定主体审核资格。重复执行沿用同一对 UUID。未经确认的引导邮件不会自动重发，实验需用新的隔离环境重建。
+4. 三个运行用户均无引导权限。运行时不注入引导地址、样例主体或迁移口令。身份的签名密钥、包装密钥、服务证书和数据库随同一次实验保留，重启不重新生成。

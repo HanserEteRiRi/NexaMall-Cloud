@@ -91,7 +91,7 @@ final class IdentityLab implements AutoCloseable {
     private static void requirePasswords(File directory) {
         var path = directory.toPath().resolve("pg_hba.conf");
         try {
-            Files.writeString(path, "host all identity_migrate,identity_app 127.0.0.1/32 scram-sha-256\n"
+            Files.writeString(path, "host all identity_migrate,identity_app,identity_seed 127.0.0.1/32 scram-sha-256\n"
                     + Files.readString(path));
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
@@ -108,6 +108,16 @@ final class IdentityLab implements AutoCloseable {
 
     JdbcTemplate runtime() {
         return new JdbcTemplate(new DriverManagerDataSource(url("identity"), "identity_app", appPassword));
+    }
+
+    Map<String, String> preparation() throws IOException {
+        String password = UUID.randomUUID().toString();
+        var admin = new JdbcTemplate(postgres.getPostgresDatabase());
+        admin.execute("CREATE ROLE identity_seed LOGIN PASSWORD '" + password + "'");
+        db().execute(Files.readString(Path.of("../deploy/pc/grants/identity.sql")));
+        return Map.of("SPRING_DATASOURCE_URL", url("identity"), "SPRING_DATASOURCE_USERNAME", "identity_seed",
+                "SPRING_DATASOURCE_PASSWORD", password, "PC_BUYER_ID", UUID.randomUUID().toString(),
+                "PC_REVIEWER_ID", UUID.randomUUID().toString());
     }
 
     DriverManagerDataSource otherDatabase(boolean migration) {

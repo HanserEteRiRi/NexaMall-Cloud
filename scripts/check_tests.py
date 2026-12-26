@@ -72,7 +72,7 @@ if len(business) != 6 or business & (previous | web):
     raise SystemExit("Unexpected business test inventory")
 package = set((root / "scripts/m7-f3a-tests.txt").read_text(encoding="utf-8").splitlines())
 accepted = previous | web | business
-if len(package) != 3 or package & accepted:
+if len(package) != 6 or package & accepted:
     raise SystemExit("Unexpected package test inventory")
 missing = (accepted | package) - actual
 if missing:

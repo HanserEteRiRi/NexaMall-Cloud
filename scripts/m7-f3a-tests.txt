@@ -1,3 +1,6 @@
 com.nexamall.gateway.PcNetworkTest#fixedTargetsRequireOptIn
 com.nexamall.gateway.PcNetworkTest#readerCannotBecomeAWorker
 com.nexamall.gateway.PcTlsTest#isolatedNamesAndClientRoles(Path)
+com.nexamall.identity.IdentityPrepareIT#oneInvitationOnlyAndNoAdoptionOrOverwriteAfterBinding
+com.nexamall.trade.TradeSetupIT#migrateUpgradeAndReplay
+com.nexamall.trade.TradeSetupIT#rejectConflictsAndMixedModes

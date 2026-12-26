@@ -853,3 +853,8 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 
 3c7dbad 已核对远端。隔离模式采用唯一 DNS SAN，服务仍以私有 CA、角色和主机名核对双向 TLS。网关状态、商户、订单含备用均指向对应 DNS，两个 gRPC 客户端在隔离模式直接验证目标名。保留原超时和关闭重试设置。显式隔离模式才启用容器监听。
 本机低并行离线执行 -pl gateway-service,merchant-service,identity-service,trade-service -am -Pcoverage -Dit.test=GatewayIT -Dfailsafe.failIfNoSpecifiedTests=false verify，44 项通过，SpotBugs 通过。含真实回环套接字握手 1 成功和 4 拒绝，GatewayIT 18 项含备用与权限回归。未改系统解析。此处握手只测试证书命名与角色，实际隔离网络 DNS、服务中断和恢复由 F3a.6 随镜像一起验收。
+
+## M7-F3a.3 · 分库、迁移和一次性准备
+
+5a69691 远端一致。按 deploy/pc/README.md 拆分三个迁移、三个种子和三个运行账号。隔离库撤销身份运行账号的超级管理员标记写入权限，普通邀请不写此列。重放核对预分配 UUID 和原记录。错主体不接管，真实交易写入口不参与。
+本机沿用上步 Maven 命令改为 -Dit.test=TradeSetupIT,IdentityPrepareIT,AdminIT，30 项通过，SpotBugs 通过，耗时 2 分 05 秒。临时 PostgreSQL 交易 15 升 16 再迁移、重复准备、冲突和读权限通过，3 行 4 件共 19,500 日元。身份冲突回滚、投递一次、TOTP 绑定后重跑和原管理员邀请通过。Python 清单与初始化 8 项通过，核对 d75aa72 的 37 份迁移。三库同实例连接限制和容器重启留到 F3a.6 实测。
