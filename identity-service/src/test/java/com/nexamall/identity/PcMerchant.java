@@ -110,6 +110,34 @@ final class PcMerchant implements AutoCloseable {
         }
     }
 
+    void assertTeam() {
+        var sql = db.db();
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM merchant.decision WHERE decision='APPROVED'", Integer.class));
+        assertEquals(List.of("Sample A:OPEN:1", "Sample A:OPEN:3"), sql.queryForList(
+                "SELECT name||':'||intent||':'||version FROM merchant.shop ORDER BY version", String.class));
+        assertEquals(List.of("Control:2:true", "Observer:1:true", "Spare:2:false"), sql.queryForList("""
+                SELECT r.name||':'||r.version||':'||v.enabled::text FROM merchant.staff_role r
+                JOIN merchant.role_revision v ON (v.role_id,v.version)=(r.id,r.version)
+                WHERE NOT r.template ORDER BY r.name
+                """, String.class));
+        assertTrue(sql.queryForObject("""
+                SELECT count(*)=1 FROM merchant.employment e
+                JOIN merchant.proprietor p ON p.subject=e.subject AND p.business_id<>e.business_id
+                WHERE ended_at IS NULL
+                """, Boolean.class));
+        assertEquals(List.of("PAUSE", "RESUME", "VIEW", "VIEW"), sql.queryForList(
+                "SELECT action FROM merchant.active_action ORDER BY action", String.class));
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM merchant.shop_grant WHERE revoked_at IS NULL", Integer.class));
+        assertEquals(List.of("PAUSE:Control", "RESUME:Control"), sql.queryForList("""
+                SELECT a.action||':'||r.name FROM merchant.staff_audit a JOIN merchant.staff_role r ON r.id=a.role_id
+                JOIN merchant.shop s ON s.id=a.shop_id AND s.business_id=a.business_id
+                WHERE a.action IN ('PAUSE','RESUME') AND a.version=2 ORDER BY a.action
+                """, String.class));
+        System.out.println("pc count dual-stores=2");
+        System.out.println("pc count role-sources=2");
+        System.out.println("pc count operating-sources=2");
+    }
+
     void assertApplications(boolean review) {
         var sql = db.db();
         assertEquals(List.of("REJECTED", "APPROVED", "APPROVED"), sql.queryForList(

@@ -43,7 +43,7 @@ final class BrowserLab {
             if (List.of("accounts", "full", "manual").contains(mode)) options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
             boolean orders = mode.equals("orders");
             if (orders) options.put("NM_GRPC_PORT", PcOrders.freePort());
-            boolean merchant = List.of("applications", "review").contains(mode);
+            boolean merchant = List.of("applications", "review", "staff").contains(mode);
             if (merchant) {
                 options.put("IDENTITY_BOOTSTRAP_EMAIL", ADDRESS);
                 options.put("NM_MERCHANT_GRPC_PORT", PcOrders.freePort());
@@ -73,7 +73,8 @@ final class BrowserLab {
                 try (gateway) {
                     assertEquals(Integer.parseInt(gatewayPort), gateway.port());
                     runBrowser(web, mode, lab, app, mail, secrets, service, shops);
-                    if (shops != null) {
+                    if (mode.equals("staff")) shops.assertTeam();
+                    else if (shops != null) {
                         shops.assertApplications(mode.equals("review"));
                         if (mode.equals("review")) shops.assertOperating();
                     }
@@ -151,7 +152,7 @@ final class BrowserLab {
                 } else if (shops != null && mode.equals("review") && command.equals("second-reviewer")) {
                     shops.secondReviewer(lab);
                     replies.write("assigned");
-                } else if (shops != null && mode.equals("applications") && List.of("approve", "reject").contains(command)) {
+                } else if (shops != null && List.of("applications", "staff").contains(mode) && List.of("approve", "reject").contains(command)) {
                     shops.decide(command.equals("approve"));
                     replies.write("decided");
                 } else if (orders != null && "stop-orders".equals(command)) {

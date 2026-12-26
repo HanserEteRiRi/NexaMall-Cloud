@@ -18,6 +18,56 @@ class StaffRightsIT {
     private static final String ROLES = M + "roles";
 
     @Test
+    void sourcesFollowCurrentRolesAndOwnersCanInspectDisabledGrants(@TempDir Path dir) throws Exception {
+        try (var s = new MerchantScene(dir)) {
+            var f = new StaffScene(s);
+            var staff = f.register(EMAIL);
+            String local = id(s.call(s.merchant, ROLES, "local",
+                    Map.of("name", "Local", "shop", f.a, "actions", List.of("VIEW", "PAUSE")), 200));
+            var offer = f.invite(s.merchant, EMAIL, List.of(grant(f.a, f.reader, 1), grant(f.a, local, 1)));
+            String member = id(f.accept(staff.first(), offer, "join", 200));
+            String sources = SHOPS + f.a + "/sources/page/";
+            String grants = SHOPS + f.a + "/staff/" + member + "/page/";
+            var json = JsonMapper.builder().build();
+            var roles = json.readTree(s.get(staff.first(), sources + "0", 200));
+            assertEquals(2, roles.size());
+            assertEquals(f.reader, roles.get(0).get("id").asString());
+            assertEquals(local, roles.get(1).get("id").asString());
+            assertEquals(f.a, roles.get(1).get("shop").asString());
+            assertEquals(roles, json.readTree(s.get(s.readOnly, grants + "0", 200)));
+            assertEquals("[]", s.get(staff.first(), sources + "1", 200));
+            assertEquals("[]", s.get(s.merchant, grants + "1", 200));
+            s.get(staff.first(), grants + "0", 403);
+            s.get(staff.first(), SHOPS + f.c + "/sources/page/0", 404);
+            assertEquals("[]", s.get(s.merchant, SHOPS + f.c + "/staff/" + member + "/page/0", 200));
+
+            String owner = s.secondMerchant();
+            f.onboard(owner);
+            String other = f.open(owner, "Alpha");
+            s.get(owner, grants + "0", 404);
+            s.get(owner, SHOPS + other + "/staff/" + member + "/page/0", 404);
+
+            s.call(s.merchant, ROLES + "/" + local, "disable",
+                    Map.of("version", 1, "enabled", false, "actions", List.of("VIEW", "PAUSE")), 200);
+            var remaining = json.readTree(s.get(staff.second(), sources + "0", 200));
+            assertEquals(1, remaining.size());
+            assertEquals(roles.get(0), remaining.get(0));
+            var disabled = json.readTree(s.get(s.merchant, grants + "0", 200)).get(1);
+            assertEquals(local, disabled.get("id").asString());
+            assertEquals(2, disabled.get("version").asInt());
+            assertFalse(disabled.get("enabled").asBoolean());
+            String command = M + "staff/" + member + "/";
+            s.call(s.merchant, command + "remove", "remove-local", grant(f.a, local, 2), 200);
+            assertEquals(remaining, json.readTree(s.get(s.merchant, grants + "0", 200)));
+            s.call(s.merchant, command + "remove", "remove-reader", grant(f.a, f.reader, 1), 200);
+            s.get(staff.first(), sources + "0", 404);
+            assertEquals("[]", s.get(s.merchant, grants + "0", 200));
+            s.call(s.merchant, command + "leave", "leave", Map.of("generation", 1), 200);
+            s.get(s.merchant, grants + "0", 404);
+        }
+    }
+
+    @Test
     void revocationOrdersWritesAcrossReplicasAndDoesNotEndOtherRelationships(@TempDir Path dir) throws Exception {
         try (var s = new MerchantScene(dir); var buyer = new Browser()) {
             var f = new StaffScene(s);

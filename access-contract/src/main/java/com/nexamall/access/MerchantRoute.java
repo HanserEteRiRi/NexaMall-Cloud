@@ -76,11 +76,15 @@ public record MerchantRoute(String area, String name, boolean write) {
                 && parts[6].equals("page") && PAGE.matcher(parts[7]).matches()) {
             operation = switch (area + "/" + parts[3] + "/" + parts[5]) {
                 case "merchant/shops/roles" -> "delegable";
+                case "merchant/shops/sources" -> "sources";
                 case "platform/applications/history" -> "applicantHistory";
                 case "platform/businesses/shops" -> "businessShops";
                 default -> null;
             };
         }
+        if (parts.length == 9 && owner && !write && parts[3].equals("shops") && ID.matcher(parts[4]).matches()
+                && parts[5].equals("staff") && ID.matcher(parts[6]).matches()
+                && parts[7].equals("page") && PAGE.matcher(parts[8]).matches()) operation = "staffGrants";
         if (parts.length == 7 && owner && !write && parts[3].equals("shops") && ID.matcher(parts[4]).matches()
                 && parts[5].equals("categories") && parts[6].matches("[A-Z]{1,24}")) operation = "allowed";
         return operation == null ? null : new MerchantRoute(area, operation, write);

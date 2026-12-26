@@ -41,6 +41,39 @@ final class StaffRoles {
                 rights.owned(actor),20*Integer.parseInt(path.split("/")[5]));
     }
 
+    List<Role> sources(Actor actor,String path) {
+        var fields = path.split("/");
+        String shop = fields[4];
+        String business = rights.business(shop);
+        rights.lock(business,false);
+        require(rights.actions(actor.id(),shop).contains("VIEW"),404);
+        return grants(business,shop,rights.member(business,actor.id()),false,Integer.parseInt(fields[7]));
+    }
+
+    List<Role> staffGrants(Actor actor,String path) {
+        var fields = path.split("/");
+        String shop = fields[4];
+        String member = fields[6];
+        String business = rights.owned(actor);
+        require(rights.business(shop).equals(business),404);
+        rights.lock(business,false);
+        require(Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS (SELECT FROM merchant.employment
+                    WHERE business_id=?::uuid AND id=?::uuid AND ended_at IS NULL)
+                """,Boolean.class,business,member)),404);
+        return grants(business,shop,member,true,Integer.parseInt(fields[8]));
+    }
+
+    private List<Role> grants(String business,String shop,String member,boolean includeDisabled,int page) {
+        return db.query(SELECT+"""
+                AND (? OR v.enabled) AND EXISTS (
+                    SELECT FROM merchant.shop_grant g
+                    WHERE g.business_id=r.business_id AND g.role_id=r.id AND g.scope_id=r.scope_id
+                    AND g.employment_id=?::uuid AND g.shop_id=?::uuid AND g.revoked_at IS NULL)
+                ORDER BY r.template DESC,r.id LIMIT 20 OFFSET ?
+                """,StaffRoles::map,business,includeDisabled,member,shop,page*20);
+    }
+
     List<Role> delegable(Actor actor,String path) {
         var fields = path.split("/");
         String shop = fields[4];

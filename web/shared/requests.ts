@@ -4,7 +4,7 @@ import type { Locale } from './language'
 class Failure extends Error {
   constructor(readonly status: number) { super('Request failed') }
 }
-async function result<T>(response: Response): Promise<T> {
+export async function result<T>(response: Response): Promise<T> {
   if (response.status !== 200) throw new Failure(response.status)
   return response.json() as Promise<T>
 }

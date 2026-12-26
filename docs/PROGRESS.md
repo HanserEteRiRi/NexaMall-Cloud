@@ -811,3 +811,9 @@ C.6 Verify 50824282167 通过，kind 50824307116 冷装升级成功后交易客�
 - 独立复验在 200 人各 200 单、按 UUID 聚集的样本中观察到旧查询为最早一组的首页倒扫 39,806 条主单。V16 增加 (buyer_id, id DESC)，由 V15 已唯一的三元主体标识取得 buyer_id。首页和后续页采用独立固定 SQL，避免通用计划下可空游标 OR 退化。历史迁移、详情接口与列级权限未改。
 - 本机 PC_GATEWAY_PORT=9082 PC_MODE=orders，Java 25 离线 -pl trade-service,identity-service -am -Pcoverage -Dit.test=OrderCursorIT,OrderReaderIT,BrowserLab -Dfailsafe.failIfNoSpecifiedTests=false verify。V15 先装载 40,000 条主单再升级 V16，交易只读连接内强制通用计划，最早和最近两人各翻 40 页共 400 条逐条核对，无绑定、错域和游标边界均为空。原 3 项 OrderReaderIT 与真实浏览器查单回归通过。
 - OrderCursorIT 用实际 SQL 输出四组 EXPLAIN ANALYZE BUFFERS。买家 1 和 200 的首页及第 39 页均从 purchase_buyer_cursor 取 6 行主单，深页 id 条件在索引中。顶部 shared hit 依次 7、7、7、8，200 行绑定表另有过滤。命中是缓存访问次数，不能推导生产延迟。测试约束数据结果，不锁定计划和时间。
+
+## M7-F2.4 · 逐店角色与任职
+
+- 团队页显示商户、店铺稳定编号与身份，支持复制预置、共享和专属角色、版本化修改及停用。负责人分页选成员并核对、授予或移除角色，解除任职明确影响整家商户。员工只读本人有效来源。两个按店读取入口分别校验当前本人可见性、负责人和在职归属，负责人可见未撤回的停用来源。
+- 为经真实流程建立任职，先接入单店邀请与已激活账号接受。模拟凭据输入后立即清空，重试仅在内存保留摘要和请求键。多店、代邀和回执在 F2.5 继续。
+- 本机 9082，npm run check 共 74 项、四构建及 smoke 通过。离线 -Pcoverage -pl gateway-service,merchant-service,identity-service -am -Dit.test=StaffRightsIT -Dfailsafe.failIfNoSpecifiedTests=false verify 两项通过，另以 PC_MODE=staff 和 -pl identity-service -am -Dit.test=BrowserLab 复测通过。两名商户各由页面开设 Sample A，一人同时在对方任职，先只读再增加专属权限。数据库核对角色版本 1/2/2、两条生效授权和两次操作来源，目标店暂停恢复至 OPEN V3，自有店 OPEN V1。员工上下文无角色修改、解除任职和关店操作。F2.3 的 Web 51988483637 通过，Verify 51988483671 排队被后续提交替换，按后续完整运行核验。
