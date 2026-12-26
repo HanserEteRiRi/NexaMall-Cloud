@@ -2,6 +2,7 @@ import { chromium } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import assert from 'node:assert/strict'
+import { gatewayOrigin } from '../scripts/ports.mjs'
 import { start } from '../scripts/serve.mjs'
 
 const input = createInterface({ input: process.stdin })[Symbol.asyncIterator]()
@@ -34,15 +35,24 @@ async function prepare(page, area) {
 }
 async function smoke(browser, origins) {
   const context = await browser.newContext()
+  // In identity-only diagnostics the PC handoff must not contact a busy gateway.
+  if (process.env.PC_MODE === 'identity') {
+    await context.route(gatewayOrigin + '/**', route => route.abort())
+  }
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
+  page.on('response', r => {
+    const { pathname } = new URL(r.url())
+    if (['/oauth2/token', '/oauth2/authorize', '/oauth2/jwks'].includes(pathname)) count(pathname.endsWith('token') ? 'exchange' : pathname.split('/').at(-1), r.status())
+    if (pathname.endsWith('/status')) count('gateway', r.status())
+  })
   for (const [index, area] of Object.keys(origins).entries()) {
     count('stage', index * 10 + 1)
     const origin = origins[area]
     await page.goto(origin)
     if (process.env.PC_MODE !== 'identity') {
-      const code = await page.evaluate(async area =>
-        (await fetch('http://127.0.0.1:9080/api/' + area + '/status', { credentials: 'omit' })).status, area)
+      const code = await page.evaluate(async url =>
+        (await fetch(url, { credentials: 'omit' })).status, gatewayOrigin + '/api/' + area + '/status')
       assert.equal(code, 401)
     }
     await page.locator('select').selectOption('en')
@@ -68,13 +78,32 @@ async function smoke(browser, origins) {
     const result = page.waitForResponse(r => r.url() === issuer + '/auth/' + area + '/password')
     await page.locator('button[type=submit]').click()
     const status = (await result).status()
-    count('password', status)
+    count('signin', status)
     if (area === 'platform') {
       assert.equal(status, 401)
       await page.getByRole('alert').waitFor()
     } else {
       assert.equal(status, 200)
-      await page.waitForURL(origin + '/connect')
+      if (process.env.PC_MODE !== 'identity') {
+        await page.locator('[data-session=active]').waitFor()
+        count('stage', index * 10 + 6)
+        assert.equal(page.url(), origin + '/session')
+        count('stage', index * 10 + 4)
+        assert.equal(await page.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('nm.oidc.')).length), 0)
+        count('stage', index * 10 + 5)
+        await page.reload({ waitUntil: 'commit' })
+        await page.locator('[data-session=active]').waitFor()
+        count('stage', index * 10 + 6)
+        assert.equal(page.url(), origin + '/session')
+        count('renewed', 1)
+        const sibling = await context.newPage()
+        await sibling.goto(origin + '/connect', { waitUntil: 'commit' })
+        await sibling.locator('[data-session=active]').waitFor({ timeout: 10000 })
+        await page.locator('[data-action=check]').click()
+        await page.locator('[data-session=active]').waitFor()
+        await sibling.close()
+        count('parallel-tabs', 2)
+      }
       assert.equal((await page.request.get(issuer + '/auth/' + area + '/devices')).status(), 200)
     }
   }
@@ -82,6 +111,20 @@ async function smoke(browser, origins) {
     '/account/buyer/en/invite', '/account/assets/missing.js']) {
     assert.equal((await page.request.get(issuer + path)).status(), 404)
   }
+  const data = { client_id: 'buyer-pc', grant_type: 'authorization_code', code: 'unused',
+    redirect_uri: origins.buyer + '/callback', code_verifier: 'a'.repeat(43) }
+  for (const [origin, form] of [['http://127.0.0.1:9199', data],
+    [origins.merchant, data], [origins.buyer, { ...data, redirect_uri: origins.platform + '/callback' }]]) {
+    const request = await browser.newContext()
+    try {
+      const result = await request.request.post(issuer + '/oauth2/token', {
+        form, headers: { Origin: origin },
+      })
+      assert.equal(result.status(), 403)
+      assert.equal(result.headers()['access-control-allow-origin'], undefined)
+    } finally { await request.close() }
+  }
+  count('cors-denied', 3)
   count('csrf-rejected', 3)
   count('csrf-checked', 3)
   count('closed-routes', 4)
@@ -91,6 +134,10 @@ try {
   const browser = await chromium.launch()
   try {
     await smoke(browser, sites.origins)
+  } catch (failure) {
+    const line = failure.stack?.match(/lab\.mjs:(\d+)/)?.[1] || 0
+    count('failure-line', line)
+    throw new Error('Browser assertion failed')
   } finally { await browser.close() }
 } finally {
   await sites.close()

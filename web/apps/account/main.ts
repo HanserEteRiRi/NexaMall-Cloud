@@ -1,6 +1,6 @@
 import { createApp, h, watch } from 'vue'
 import Frame from '../../shared/Frame.vue'
-import { isLocale, language } from '../../shared/language'
+import { isLocale, language, type Locale } from '../../shared/language'
 import Account from './Account.vue'
 import { accountText } from './text'
 import { portals, isArea, isPage } from './session'
@@ -11,7 +11,7 @@ const [, , pathArea, lang, step] = location.pathname.split('/')
 const area = interrupted ? new URLSearchParams(location.search).get('client_id')?.replace(/-pc$/, '') : pathArea
 const page = interrupted ? 'login' : step
 if (!isArea(area) || !isPage(area, page)) throw new Error('Unknown account page')
-const { i18n, apply } = language(area, isLocale(lang ?? null) ? lang as 'zh-CN' | 'ja' | 'en' : undefined)
+const { i18n, apply } = language(area, isLocale(lang ?? null) ? lang as Locale : undefined)
 for (const [key, copy] of Object.entries(accountText)) i18n.global.mergeLocaleMessage(key, copy)
 function update() {
   apply(i18n.global.locale.value)

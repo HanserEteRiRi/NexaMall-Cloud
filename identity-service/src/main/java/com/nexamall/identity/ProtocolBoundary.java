@@ -35,7 +35,7 @@ final class ProtocolBoundary extends OncePerRequestFilter {
                 && pc.accepts(r.getParameter("scope"));
     }
 
-    private static boolean exchange(HttpServletRequest r) {
+    static boolean exchange(HttpServletRequest r) {
         return "POST".equals(r.getMethod()) && r.getQueryString()==null
                 && r.getHeader("Authorization")==null
                 && exact(r,"grant_type","client_id","redirect_uri","code","code_verifier")

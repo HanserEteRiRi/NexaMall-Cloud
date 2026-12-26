@@ -3,6 +3,9 @@ package com.nexamall.identity;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,6 +31,7 @@ final class BrowserLab {
         var dist = web.resolve("apps/account/dist");
         if (!Files.isRegularFile(dist.resolve("index.html"))) throw new AssertionError("Build account UI first");
         String mode = System.getenv().getOrDefault("PC_MODE", "smoke");
+        String gatewayPort = preflight(web, mode);
         var pki = new TestPki(directory);
         var secrets = new ArrayList<>(List.of(ADDRESS));
         try (var mail = new TestMailbox(); var lab = new IdentityLab()) {
@@ -47,17 +51,42 @@ final class BrowserLab {
                 return;
             }
             var key = JWKSet.parse(app.get("/oauth2/jwks").body()).getKeys().getFirst().toRSAKey().toRSAPublicKey();
-            var optionsEdge = Map.of("GATEWAY_PORT", "9080", "NM_TLS_DIR", pki.dir("gateway").toString(),
+            var optionsEdge = Map.of("GATEWAY_PORT", gatewayPort, "NM_TLS_DIR", pki.dir("gateway").toString(),
                     "IDENTITY_PORT", app.statusPort(), "IDENTITY_PUBLIC_KEY", Base64.getEncoder().encodeToString(key.getEncoded()));
             var gateway = new EdgeChild("gateway", optionsEdge);
             try (gateway) {
-                assertEquals(9080, gateway.port());
+                assertEquals(Integer.parseInt(gatewayPort), gateway.port());
                 runBrowser(web, mode, app, mail, secrets);
             } finally {
                 app.close();
                 gateway.assertRedacted(secrets.toArray(String[]::new));
                 lab.assertRedacted(secrets.toArray(String[]::new));
             }
+        }
+    }
+
+    private static String preflight(Path web, String mode) throws IOException {
+        String port = System.getenv().getOrDefault("PC_GATEWAY_PORT", "9080");
+        if (!port.equals("9080") && !port.equals("9082")) {
+            throw new IllegalArgumentException("PC_GATEWAY_PORT must be 9080 or 9082");
+        }
+        for (String area : List.of("buyer", "merchant", "platform")) {
+            Path marker = web.resolve("apps/" + area + "-pc/dist/.gateway-origin");
+            if (!Files.isRegularFile(marker) || !Files.readString(marker).equals("http://127.0.0.1:" + port)) {
+                throw new AssertionError("Rebuild " + area + "-pc with PC_GATEWAY_PORT=" + port);
+            }
+        }
+        if (!mode.equals("identity")) checkAvailable(Integer.parseInt(port));
+        for (int listener : List.of(9081, 9101, 9102, 9103)) checkAvailable(listener);
+        return port;
+    }
+
+    private static void checkAvailable(int port) throws IOException {
+        try (var socket = new ServerSocket()) {
+            socket.setReuseAddress(false);
+            socket.bind(new InetSocketAddress("127.0.0.1", port));
+        } catch (IOException failure) {
+            throw new IOException("Loopback port " + port + " unavailable", failure);
         }
     }
 

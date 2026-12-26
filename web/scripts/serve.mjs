@@ -1,8 +1,10 @@
 import { once } from 'node:events'
+import { lstatSync } from 'node:fs'
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gatewayOrigin } from './ports.mjs'
 
 const host = '127.0.0.1'
 const ports = new Map([['buyer', 9101], ['merchant', 9102], ['platform', 9103]])
@@ -18,12 +20,16 @@ const headers = {
   'Content-Security-Policy': [
     "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'",
     "script-src 'self'", "style-src 'self'", "img-src 'self'", "font-src 'self'",
-    "connect-src 'self' http://127.0.0.1:9080 http://127.0.0.1:9081",
+    "connect-src 'self' " + gatewayOrigin + " http://127.0.0.1:9081",
   ].join('; '),
 }
 
 // Snapshot Vite's flat assets once. Request paths never reach the filesystem.
 async function bundle(dist) {
+  const marker = join(dist, '.gateway-origin')
+  if (!lstatSync(marker, { throwIfNoEntry: false })?.isFile() || await readFile(marker, 'utf8') !== gatewayOrigin) {
+    throw new Error(`Rebuild ${dist} with the selected PC_GATEWAY_PORT`)
+  }
   const files = new Map()
   for (const dir of ['', 'assets']) {
     const path = join(dist, dir)
@@ -72,8 +78,11 @@ export async function startSites(sites) {
     }))
   }
   try {
+    const prepared = []
     for (const { area, port, dist } of sites) {
-      const server = site(await bundle(dist))
+      prepared.push({ area, port, server: site(await bundle(dist)) })
+    }
+    for (const { area, port, server } of prepared) {
       server.listen({ host, port, exclusive: true })
       await once(server, 'listening')
       servers.push(server)

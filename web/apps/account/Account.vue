@@ -8,7 +8,7 @@ import { submit } from './session'
 import './forms.css'
 
 const props = defineProps<{ area: Area; page: string; portal: string; interrupted: boolean }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const email = ref('')
 const password = ref('')
 const otp = ref('')
@@ -31,7 +31,7 @@ async function login() {
       : submit('/auth/' + props.area + '/password', { email: email.value, password: password.value }))
     ticket.value = ''
     if (response.status === 202) ticket.value = await response.text()
-    else if (response.status === 200 && await response.text() === 'OK') location.replace(props.portal + '/connect')
+    else if (response.status === 200 && await response.text() === 'OK') location.replace(props.portal + '/connect#' + locale.value)
     else error.value = response.status === 429 ? 'limited' : response.status >= 500 ? 'offline' : 'denied'
   } catch { error.value = 'offline' }
   finally { busy.value = false; password.value = otp.value = '' }

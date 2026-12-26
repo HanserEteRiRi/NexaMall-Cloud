@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { start, startSites } from '../scripts/serve.mjs'
+import { gatewayOrigin, selectGateway } from '../scripts/ports.mjs'
 
 // Windows may assign a port rejected by the browser Fetch port list (e.g. 10080).
 function local(url, options) {
@@ -25,6 +26,7 @@ let origin
 beforeEach(async () => {
   dist = await mkdtemp(join(tmpdir(), 'nexamall-serve-'))
   await mkdir(join(dist, 'assets'))
+  await writeFile(join(dist, '.gateway-origin'), gatewayOrigin)
   await writeFile(join(dist, 'index.html'), '<main>PC</main>')
   await writeFile(join(dist, 'assets', 'app-X.js'), 'export {}')
   await writeFile(join(dist, 'assets', 'app-X.js.map'), '{}')
@@ -48,7 +50,8 @@ test('serves the SPA on refresh and callback without echoing credentials', async
     const policy = res.headers.get('content-security-policy')
     expect(policy).toContain("script-src 'self';")
     expect(policy).toContain("frame-ancestors 'none'")
-    expect(policy).toContain("connect-src 'self' http://127.0.0.1:9080 http://127.0.0.1:9081")
+    expect(policy.split('; ').find(rule => rule.startsWith('connect-src ')))
+      .toBe(`connect-src 'self' ${gatewayOrigin} http://127.0.0.1:9081`)
   }
 })
 
@@ -56,7 +59,7 @@ test('restricts static files, methods and host', async () => {
   const js = await local(origin + '/assets/app-X.js', { method: 'HEAD' })
   expect(js.headers.get('content-type')).toBe('text/javascript')
   expect(await js.text()).toBe('')
-  for (const path of ['/assets/app-X.js.map', '/private.txt', '/assets/missing', '/%2Findex.html']) {
+  for (const path of ['/.gateway-origin', '/assets/app-X.js.map', '/private.txt', '/assets/missing', '/%2Findex.html']) {
     expect((await local(origin + path)).status).toBe(404)
   }
   expect((await local(origin, { method: 'POST' })).status).toBe(405)
@@ -68,6 +71,25 @@ test('restricts static files, methods and host', async () => {
   })
   expect(status).toBe(400)
   await expect(start('unknown')).rejects.toThrow('Expected buyer')
+})
+
+test('only accepts the two explicit loopback gateway ports', () => {
+  expect(selectGateway()).toBe('http://127.0.0.1:9080')
+  expect(selectGateway('9080')).toBe(selectGateway())
+  expect(selectGateway('9082')).toBe('http://127.0.0.1:9082')
+  for (const invalid of ['', '9081', '09080', '9082 ', 'http://localhost:9082', '9080\n', 9080]) {
+    expect(() => selectGateway(invalid)).toThrow('PC_GATEWAY_PORT')
+  }
+})
+
+test('validates all builds before opening any port', async () => {
+  const sites = [{ area: 'buyer', port: Number(new URL(origin).port), dist },
+    { area: 'merchant', port: 0, dist: join(dist, 'other') }]
+  const other = sites[1].dist
+  await mkdir(other)
+  await expect(startSites(sites)).rejects.toThrow('PC_GATEWAY_PORT')
+  await writeFile(join(other, '.gateway-origin'), selectGateway(gatewayOrigin.endsWith('9080') ? '9082' : '9080'))
+  await expect(startSites(sites)).rejects.toThrow('PC_GATEWAY_PORT')
 })
 
 test('a port conflict releases earlier listeners and leaves the owner running', async () => {
